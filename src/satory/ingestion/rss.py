@@ -1,0 +1,179 @@
+import hashlib
+import html
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree
+
+import httpx
+
+from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
+
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+
+
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower()
+
+
+def _child_text(element: ElementTree.Element, *names: str) -> str | None:
+    wanted = {name.lower() for name in names}
+    for child in element:
+        if _local_name(child.tag) in wanted:
+            value = "".join(child.itertext()).strip()
+            if value:
+                return html.unescape(value)
+    return None
+
+
+def _entry_link(entry: ElementTree.Element) -> str | None:
+    for child in entry:
+        if _local_name(child.tag) != "link":
+            continue
+        href = child.attrib.get("href")
+        rel = child.attrib.get("rel", "alternate")
+        if href and rel in {"alternate", ""}:
+            return href.strip()
+        text = (child.text or "").strip()
+        if text:
+            return text
+    return None
+
+
+def _parse_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            parsed = parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
+    try:
+        root = ElementTree.fromstring(payload)
+    except ElementTree.ParseError as exc:
+        raise SourceFetchError("Feed response is not valid XML", retryable=False) from exc
+
+    root_name = _local_name(root.tag)
+    if root_name == "rss":
+        channel = next(
+            (child for child in root if _local_name(child.tag) == "channel"),
+            root,
+        )
+        entries = [child for child in channel if _local_name(child.tag) == "item"]
+        feed_language = _child_text(channel, "language")
+    elif root_name == "feed":
+        channel = root
+        entries = [child for child in root if _local_name(child.tag) == "entry"]
+        feed_language = root.attrib.get(_XML_LANG)
+    else:
+        raise SourceFetchError(
+            f"Unsupported XML feed root element: {root_name}",
+            retryable=False,
+        )
+
+    items: list[FeedItem] = []
+    for index, entry in enumerate(entries):
+        title = _child_text(entry, "title")
+        link = _entry_link(entry)
+        external_id = _child_text(entry, "guid", "id") or link
+        if not external_id:
+            fingerprint = f"{title or ''}|{_child_text(entry, 'pubDate', 'published', 'updated') or ''}"
+            external_id = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+
+        published = _child_text(entry, "pubDate", "published", "updated", "date")
+        summary = _child_text(entry, "description", "summary", "content", "encoded")
+        language = entry.attrib.get(_XML_LANG) or feed_language
+
+        items.append(
+            FeedItem(
+                external_id=external_id,
+                canonical_url=link,
+                title=title,
+                summary=summary,
+                published_at=_parse_datetime(published),
+                language=language,
+                metadata={"entry_index": str(index), "feed_format": root_name},
+            )
+        )
+    return tuple(items)
+
+
+class RSSAdapter:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        user_agent: str = "Satory/0.1 (+https://github.com/2vn88br2s8-collab/Satory)",
+        max_response_bytes: int = 10 * 1024 * 1024,
+    ) -> None:
+        self._client = client
+        self._user_agent = user_agent
+        self._max_response_bytes = max_response_bytes
+
+    async def fetch(
+        self,
+        url: str,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+    ) -> FetchResult:
+        headers = {
+            "Accept": "application/atom+xml, application/rss+xml, application/xml, text/xml",
+            "User-Agent": self._user_agent,
+        }
+        if etag:
+            headers["If-None-Match"] = etag
+        if last_modified:
+            headers["If-Modified-Since"] = last_modified
+
+        try:
+            response = await self._client.get(url, headers=headers, follow_redirects=True)
+        except httpx.HTTPError as exc:
+            raise SourceFetchError(str(exc), retryable=True) from exc
+
+        fetched_at = datetime.now(timezone.utc)
+        if response.status_code == 304:
+            return FetchResult(
+                status="not_modified",
+                http_status=304,
+                fetched_at=fetched_at,
+                items=(),
+                raw_payload=None,
+                etag=response.headers.get("ETag") or etag,
+                last_modified=response.headers.get("Last-Modified") or last_modified,
+            )
+
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            status = response.status_code
+            raise SourceFetchError(
+                f"Feed request failed with HTTP {status}",
+                status_code=status,
+                retryable=status == 429 or status >= 500,
+            ) from exc
+
+        if len(response.content) > self._max_response_bytes:
+            raise SourceFetchError(
+                f"Feed response exceeds the {self._max_response_bytes}-byte limit",
+                status_code=response.status_code,
+                retryable=False,
+            )
+
+        items = _parse_feed(response.content)
+        return FetchResult(
+            status="succeeded",
+            http_status=response.status_code,
+            fetched_at=fetched_at,
+            items=items,
+            raw_payload=response.content,
+            etag=response.headers.get("ETag"),
+            last_modified=response.headers.get("Last-Modified"),
+        )
