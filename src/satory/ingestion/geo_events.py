@@ -1,11 +1,63 @@
+import json
 import math
 from uuid import UUID
 
 from sqlalchemy import Engine, text
 
 
+def _valid_position(value: object) -> bool:
+    if not isinstance(value, list) or len(value) < 2:
+        return False
+    try:
+        longitude, latitude = float(value[0]), float(value[1])
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return (
+        math.isfinite(longitude)
+        and math.isfinite(latitude)
+        and -180 <= longitude <= 180
+        and -90 <= latitude <= 90
+    )
+
+
+def _valid_ring(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) >= 4
+        and all(_valid_position(position) for position in value)
+        and value[0][:2] == value[-1][:2]
+    )
+
+
+def _valid_geometry(geometry: object) -> bool:
+    if not isinstance(geometry, dict):
+        return False
+    geometry_type = geometry.get("type")
+    coordinates = geometry.get("coordinates")
+    if geometry_type == "Point":
+        return _valid_position(coordinates)
+    if geometry_type == "Polygon":
+        return (
+            isinstance(coordinates, list)
+            and bool(coordinates)
+            and all(_valid_ring(ring) for ring in coordinates)
+        )
+    if geometry_type == "MultiPolygon":
+        return (
+            isinstance(coordinates, list)
+            and bool(coordinates)
+            and all(
+                isinstance(polygon, list)
+                and bool(polygon)
+                and all(_valid_ring(ring) for ring in polygon)
+                for polygon in coordinates
+            )
+        )
+    return False
+
+
 class GeoEventMaterializer:
-    """Materialize point-based GeoJSON source records into canonical events."""
+    """Materialize point and alert-area GeoJSON into canonical event locations."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -40,27 +92,9 @@ class GeoEventMaterializer:
             if not isinstance(metadata, dict):
                 return False
             geometry = metadata.get("geometry")
-            if (
-                metadata.get("provider") != "GeoJSON"
-                or not isinstance(geometry, dict)
-                or geometry.get("type") != "Point"
-            ):
+            if metadata.get("provider") != "GeoJSON" or not _valid_geometry(geometry):
                 return False
-            coordinates = geometry.get("coordinates")
-            if not isinstance(coordinates, list) or len(coordinates) < 2:
-                return False
-            try:
-                longitude = float(coordinates[0])
-                latitude = float(coordinates[1])
-            except (TypeError, ValueError, OverflowError):
-                return False
-            if (
-                not math.isfinite(longitude)
-                or not math.isfinite(latitude)
-                or not -180 <= longitude <= 180
-                or not -90 <= latitude <= 90
-            ):
-                return False
+            geometry_json = json.dumps(geometry, separators=(",", ":"), allow_nan=False)
 
             connection.execute(
                 text(
@@ -246,7 +280,7 @@ class GeoEventMaterializer:
                     )
                     VALUES (
                         :event_id,
-                        ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326),
+                        ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326),
                         'event_site', 'source_coordinate', 'source_geojson',
                         :document_version_id, :valid_from
                     )
@@ -254,8 +288,7 @@ class GeoEventMaterializer:
                 ),
                 {
                     "event_id": event_id,
-                    "longitude": longitude,
-                    "latitude": latitude,
+                    "geometry_json": geometry_json,
                     "document_version_id": document_version_id,
                     "valid_from": occurred_at,
                 },
