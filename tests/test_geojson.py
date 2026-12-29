@@ -1,0 +1,104 @@
+import asyncio
+import json
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+
+from satory.ingestion.geojson import GeoJSONAdapter
+from satory.ingestion.models import SourceFetchError
+
+
+def _feature_collection() -> bytes:
+    return json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "id": "us7000test",
+                    "geometry": {"type": "Point", "coordinates": [-122.3, 37.8, 8.2]},
+                    "properties": {
+                        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test",
+                        "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000test.geojson",
+                        "title": "M 3.2 - 5 km NW of Example",
+                        "place": "5 km NW of Example",
+                        "time": 1767000000000,
+                        "updated": 1767000060000,
+                        "mag": 3.2,
+                        "magType": "ml",
+                        "type": "earthquake",
+                        "status": "reviewed",
+                        "tsunami": 0,
+                    },
+                }
+            ],
+        }
+    ).encode()
+
+
+def test_geojson_adapter_normalizes_usgs_feature() -> None:
+    payload = _feature_collection()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept"] == "application/geo+json, application/json"
+        assert "Satory/" in request.headers["user-agent"]
+        return httpx.Response(
+            200,
+            content=payload,
+            headers={
+                "Content-Type": "application/geo+json",
+                "ETag": '"usgs-test"',
+            },
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await GeoJSONAdapter(client).fetch(
+                "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson"
+            )
+
+    result = asyncio.run(run())
+    assert result.status == "succeeded"
+    assert result.http_status == 200
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.external_id == "us7000test"
+    assert item.canonical_url.endswith("/us7000test")
+    assert item.metadata["longitude"] == -122.3
+    assert item.metadata["latitude"] == 37.8
+    assert item.metadata["magnitude"] == 3.2
+    assert item.published_at == datetime.fromtimestamp(1767000000, tz=UTC)
+
+
+def test_geojson_adapter_sends_conditional_headers() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["if-none-match"] == '"cached"'
+        assert request.headers["if-modified-since"] == "Mon, 29 Dec 2026 10:00:00 GMT"
+        return httpx.Response(304, headers={"ETag": '"cached"'}, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await GeoJSONAdapter(client).fetch(
+                "https://example.org/feed.geojson",
+                etag='"cached"',
+                last_modified="Mon, 29 Dec 2026 10:00:00 GMT",
+            )
+
+    result = asyncio.run(run())
+    assert result.status == "not_modified"
+    assert result.http_status == 304
+    assert result.items == ()
+
+
+def test_geojson_adapter_rejects_non_feature_collection() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"events": []}, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await GeoJSONAdapter(client).fetch("https://example.org/events.json")
+
+    with pytest.raises(SourceFetchError, match="FeatureCollection"):
+        asyncio.run(run())
