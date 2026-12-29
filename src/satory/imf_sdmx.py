@@ -290,7 +290,7 @@ class IMFSDMXStructureClient:
 
         path = (
             f"/structure/{resource}/{quote(agency, safe='')}/"
-            f"{quote(resource_id, safe='')}/{quote(version, safe='')}/"
+            f"{quote(resource_id, safe='')}/{quote(version, safe='+')}/"
         )
         if item_id:
             path += quote(item_id, safe="")
