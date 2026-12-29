@@ -35,6 +35,7 @@ class ArticleFetchContext:
     policy_version_id: UUID
     allowed_content_hosts: tuple[str, ...]
     robots_policy: str
+    max_retention_days: int
 
 
 class PostgresIngestionRepository:
@@ -98,6 +99,7 @@ class PostgresIngestionRepository:
             allow_full_text_storage=row["allow_full_text_storage"],
             allowed_content_hosts=tuple(row["allowed_content_hosts"] or ()),
             robots_policy=row["robots_policy"],
+            max_retention_days=row["max_retention_days"],
         )
 
     def get_article_fetch_context(self, document_version_id: UUID) -> ArticleFetchContext:
@@ -110,6 +112,8 @@ class PostgresIngestionRepository:
                 d.canonical_url,
                 spv.id AS policy_version_id,
                 spv.robots_policy,
+                COALESCE(NULLIF(spv.retention_policy->>'max_retention_days', '')::integer, 365)
+                    AS max_retention_days,
                 COALESCE(
                     spv.retention_policy->'allowed_content_hosts',
                     '[]'::jsonb
