@@ -91,6 +91,7 @@ def test_search_endpoint_uses_authenticated_request_connection(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {
         "query": "article evidence",
+        "mode": "lexical",
         "count": 1,
         "results": [row],
     }
@@ -169,3 +170,20 @@ def test_hybrid_search_fuses_lexical_and_semantic_ranks(monkeypatch):
         "chunk-c",
     ]
     assert results[0]["hybrid_score"] > results[1]["hybrid_score"]
+
+
+
+def test_semantic_search_endpoint_fails_closed_without_inference_endpoint(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    monkeypatch.setattr(main.settings, "embedding_endpoint", None)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/search",
+            params={"q": "article evidence", "mode": "semantic"},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "semantic search is not configured"}
