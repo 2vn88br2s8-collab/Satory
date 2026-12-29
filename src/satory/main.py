@@ -30,7 +30,9 @@ def ready() -> dict[str, str]:
 
 
 @app.get("/api/v1/me", tags=["identity"])
-def me(request: Annotated[AuthenticatedRequest, Depends(get_request_context)]) -> dict[str, str | None]:
+def me(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, str | None]:
     return {
         "user_id": str(request.user_id),
         "display_name": request.display_name,
