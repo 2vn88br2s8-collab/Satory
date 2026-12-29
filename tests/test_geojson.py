@@ -213,3 +213,31 @@ def test_source_adapters_reject_redirects_without_following_them(
     with pytest.raises(SourceFetchError, match="redirects are disabled"):
         asyncio.run(run())
     assert requests == [url]
+
+
+def test_rss_adapter_returns_not_modified_for_http_304() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["if-none-match"] == '"cached"'
+        assert request.headers["if-modified-since"] == "Mon, 29 Dec 2026 10:00:00 GMT"
+        return httpx.Response(304, headers={"ETag": '"cached"'}, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await RSSAdapter(client).fetch(
+                "https://example.org/feed.xml",
+                etag='"cached"',
+                last_modified="Mon, 29 Dec 2026 10:00:00 GMT",
+            )
+
+    result = asyncio.run(run())
+    assert result.status == "not_modified"
+    assert result.http_status == 304
+    assert result.items == ()
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_source_adapters_reject_non_positive_response_limits(limit: int) -> None:
+    with pytest.raises(ValueError, match="limit must be positive"):
+        RSSAdapter(httpx.AsyncClient(), max_response_bytes=limit)
+    with pytest.raises(ValueError, match="limits must be positive"):
+        GeoJSONAdapter(httpx.AsyncClient(), max_response_bytes=limit)
