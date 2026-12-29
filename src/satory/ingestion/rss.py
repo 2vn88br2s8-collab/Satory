@@ -64,7 +64,7 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
         root = ElementTree.fromstring(payload)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
         raise SourceFetchError(
-            "Feed response is not safe, well-formed XML", retryable=False
+            "Feed response is not valid XML or contains unsafe XML constructs", retryable=False
         ) from exc
 
     root_name = _local_name(root.tag)
