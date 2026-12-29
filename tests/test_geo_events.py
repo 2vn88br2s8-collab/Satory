@@ -64,6 +64,7 @@ def test_geo_event_materializer_creates_version_and_point_location():
     )
     assert "ST_GeomFromGeoJSON" in connection.execute.call_args_list[7].args[0].text
     assert location_params["document_version_id"] == document_version_id
+    assert location_params["location_role"] == "event_site"
 
 
 def test_geo_event_materializer_rejects_out_of_range_coordinates():
@@ -177,3 +178,15 @@ def test_geo_event_materializer_rejects_invalid_alert_area_rings():
         ]]],
     })
     assert not _valid_geometry({"type": "GeometryCollection", "geometries": []})
+
+
+def test_geo_event_materializer_uses_alert_onset_and_expiry():
+    from satory.ingestion.geo_events import _parse_datetime
+
+    assert _parse_datetime("2026-12-29T10:05:00-06:00") == datetime(
+        2026, 12, 29, 16, 5, tzinfo=UTC
+    )
+    assert _parse_datetime("2026-12-29T10:30:00Z") == datetime(
+        2026, 12, 29, 10, 30, tzinfo=UTC
+    )
+    assert _parse_datetime("invalid") is None
