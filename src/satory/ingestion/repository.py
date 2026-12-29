@@ -396,6 +396,30 @@ class PostgresIngestionRepository:
                 )
 
                 if (
+                    item.metadata.get("provider") == "GeoJSON"
+                    and (item.metadata.get("geometry") or {}).get("type") == "Point"
+                ):
+                    connection.execute(
+                        text(
+                            """
+                            INSERT INTO osint.processing_jobs (
+                                job_type, object_type, object_id, status, priority,
+                                max_attempts, idempotency_key
+                            )
+                            VALUES (
+                                'materialize_geo_event', 'document_version', :version_id,
+                                'queued', 1, 5, :idempotency_key
+                            )
+                            ON CONFLICT (idempotency_key) DO NOTHING
+                            """
+                        ),
+                        {
+                            "version_id": version_id,
+                            "idempotency_key": f"geo_event:{version_id}",
+                        },
+                    )
+
+                if (
                     endpoint.allow_full_text_storage is True
                     and endpoint.policy_version_id is not None
                     and endpoint.robots_policy == "allow"
