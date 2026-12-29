@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import re
 from calendar import monthrange
 from dataclasses import dataclass
@@ -45,6 +44,7 @@ class WorldBankResult:
     country_selector: str
     indicator_codes: tuple[str, ...]
     pagination: dict[str, int]
+    provider_metadata: dict[str, Any]
     observations: tuple[WorldBankObservation, ...]
     raw_pages: tuple[bytes, ...]
     fetched_at: datetime
@@ -171,10 +171,16 @@ class WorldBankIndicatorsClient:
         max_pages: int = 100,
         max_records: int = 100_000,
         max_response_bytes: int = MAX_RESPONSE_BYTES,
+        max_total_response_bytes: int = 50 * 1024 * 1024,
     ) -> None:
         if not 1 <= per_page <= DEFAULT_PER_PAGE:
             raise ValueError("per_page must be between 1 and 1000")
-        if max_pages < 1 or max_records < 1 or max_response_bytes < 1:
+        if (
+            max_pages < 1
+            or max_records < 1
+            or max_response_bytes < 1
+            or max_total_response_bytes < 1
+        ):
             raise ValueError("World Bank safety limits must be positive")
         self._client = client
         self._pin_dns = pin_dns
@@ -183,6 +189,7 @@ class WorldBankIndicatorsClient:
         self._max_pages = max_pages
         self._max_records = max_records
         self._max_response_bytes = max_response_bytes
+        self._max_total_response_bytes = max_total_response_bytes
 
     @staticmethod
     def _validate_selectors(country: str, indicators: str, date_range: str | None) -> None:
@@ -194,8 +201,9 @@ class WorldBankIndicatorsClient:
             or any(not re.fullmatch(r"[A-Za-z0-9_.]+", code) for code in codes)
         ):
             raise ValueError("indicator selector must contain 1 to 60 valid codes")
-        if date_range and not re.fullmatch(r"\d{4}(?::\d{4})?", date_range):
-            raise ValueError("date range must be YYYY or YYYY:YYYY")
+        period = r"\d{4}(?:[Qq][1-4]|M(?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2]))?"
+        if date_range and not re.fullmatch(rf"{period}(?::{period})?", date_range):
+            raise ValueError("date range must use annual, quarterly or monthly periods")
 
     async def fetch_indicator(
         self,
@@ -241,6 +249,7 @@ class WorldBankIndicatorsClient:
             observations: list[WorldBankObservation] = []
             raw_pages: list[bytes] = []
             pagination = {"page": 1, "pages": 1, "per_page": self._per_page, "total": 0}
+            provider_metadata: dict[str, Any] = {}
             total_bytes = 0
             fetched_at = datetime.now(UTC)
 
@@ -289,7 +298,7 @@ class WorldBankIndicatorsClient:
                             )
                         body.extend(chunk)
                 total_bytes += len(body)
-                if total_bytes > self._max_response_bytes * self._max_pages:
+                if total_bytes > self._max_total_response_bytes:
                     raise SourceFetchError(
                         "World Bank extraction exceeds the total byte limit",
                         retryable=False,
@@ -304,6 +313,11 @@ class WorldBankIndicatorsClient:
                 page_meta, page_observations = parse_world_bank_page(payload)
                 if page == 1:
                     pagination = page_meta
+                    provider_metadata = {
+                        key: value
+                        for key, value in payload[0].items()
+                        if key not in {"page", "pages", "per_page", "total"}
+                    }
                     if pagination["total"] > self._max_records:
                         raise SourceFetchError(
                             "World Bank extraction exceeds the configured record limit",
@@ -340,6 +354,7 @@ class WorldBankIndicatorsClient:
             country_selector=country,
             indicator_codes=tuple(indicators.split(";")),
             pagination=pagination,
+            provider_metadata=provider_metadata,
             observations=tuple(observations),
             raw_pages=tuple(raw_pages),
             fetched_at=fetched_at,
