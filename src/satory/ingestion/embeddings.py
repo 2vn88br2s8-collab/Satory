@@ -42,7 +42,7 @@ class HttpEmbeddingProvider:
             self._endpoint,
             json={"inputs": list(texts)},
             headers=headers,
-            timeout=120.0,
+            timeout=httpx.Timeout(120.0, connect=5.0),
         )
         response.raise_for_status()
         payload = response.json()
