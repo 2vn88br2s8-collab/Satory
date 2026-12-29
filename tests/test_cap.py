@@ -5,7 +5,6 @@ import httpx
 import pytest
 
 from satory.ingestion.cap import parse_cap_alert
-from satory.ingestion.models import SourceFetchError
 from satory.ingestion.rss import RSSAdapter
 
 
