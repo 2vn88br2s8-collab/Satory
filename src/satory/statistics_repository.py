@@ -539,6 +539,7 @@ class PostgresStatisticsRepository:
                     "external_id": f"EUROSTAT:{dataset_external_code}",
                     "canonical_url": endpoint.url,
                     "storage_uri": storage_uri,
+                    "media_type": media_type,
                     "byte_size": len(result.raw_payload),
                     "sha256": digest,
                     "fetched_at": result.fetched_at,
@@ -759,14 +760,21 @@ class PostgresStatisticsRepository:
 
         digest = hashlib.sha256(result.raw_payload).digest()
         provider = str(result.provider_metadata.get("provider") or "UNdata")
-        publisher = (
-            "Organisation for Economic Co-operation and Development"
-            if provider == "OECD"
-            else "United Nations Statistics Division"
+        publisher = {
+            "OECD": "Organisation for Economic Co-operation and Development",
+            "FRED": "Federal Reserve Bank of St. Louis",
+        }.get(provider, "United Nations Statistics Division")
+        media_type = "application/x-ndjson" if provider == "FRED" else "text/csv"
+        provider_format = (
+            str(result.provider_metadata.get("format") or "FRED API v2 JSON")
+            if provider == "FRED"
+            else "SDMX CSV"
         )
         dataset_external_code = result.dataflow_id
         dataset_name = str(
-            endpoint.config.get("dataset_name") or result.dataflow_id
+            endpoint.config.get("dataset_name")
+            or result.provider_metadata.get("release_name")
+            or result.dataflow_id
         )
         version_label = result.fetched_at.isoformat()
 
@@ -854,7 +862,7 @@ class PostgresStatisticsRepository:
                     )
                     VALUES (
                         :source_id, :fetch_run_id, :external_id, :canonical_url,
-                        :storage_uri, 'text/csv', :byte_size, :sha256,
+                        :storage_uri, :media_type, :byte_size, :sha256,
                         :fetched_at, NULL, 'en', :retention_until,
                         CAST(:metadata AS jsonb)
                     )
@@ -886,7 +894,7 @@ class PostgresStatisticsRepository:
 
             schema_definition = {
                 "provider": f"{provider} SDMX REST",
-                "format": "SDMX CSV",
+                "format": provider_format,
                 "dataflow_id": dataset_external_code,
                 "series_key": result.series_key,
                 "filters": result.filters,
