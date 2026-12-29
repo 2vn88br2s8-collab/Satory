@@ -213,3 +213,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only Eurostat JSON-stat source with approved storage policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000170',
+    'Satory CI Eurostat statistics source',
+    'statistics',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000171',
+    '00000000-0000-4000-8000-000000000170',
+    'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp',
+    'rest',
+    'eurostat_jsonstat',
+    true,
+    interval '1 day',
+    '{"dataset_code":"nama_10_gdp","filters":{"geo":"DE","time":"2024"},"language":"EN"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000172',
+    '00000000-0000-4000-8000-000000000170',
+    'https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
