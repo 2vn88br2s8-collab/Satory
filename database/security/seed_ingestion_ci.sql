@@ -385,3 +385,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only CKAN catalog source with approved metadata snapshot policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000220',
+    'Satory CI CKAN catalog source',
+    'catalog',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000221',
+    '00000000-0000-4000-8000-000000000220',
+    'https://data.gov.uk/api/3/action/package_search',
+    'rest',
+    'ckan_catalog_json',
+    true,
+    interval '1 day',
+    '{"query":"statistics","rows":10,"max_pages":2}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000222',
+    '00000000-0000-4000-8000-000000000220',
+    'https://guidance.data.gov.uk/get_data/api_documentation/',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
