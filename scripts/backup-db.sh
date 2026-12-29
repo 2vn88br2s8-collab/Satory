@@ -18,8 +18,7 @@ docker compose exec -T db pg_dump \
   --username "$db_user" \
   --dbname "$db_name" \
   --format=custom \
-  --no-owner \
-  --no-acl > "$temporary"
+  --no-owner > "$temporary"
 
 if [ ! -s "$temporary" ]; then
   echo "Backup file is empty; refusing to publish it." >&2
