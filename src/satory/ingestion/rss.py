@@ -3,6 +3,7 @@ import html
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
+from xml.etree.ElementTree import Element
 
 import httpx
 from defusedxml import ElementTree
@@ -19,7 +20,7 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].lower()
 
 
-def _child_text(element: ElementTree.Element, *names: str) -> str | None:
+def _child_text(element: Element, *names: str) -> str | None:
     wanted = {name.lower() for name in names}
     for child in element:
         if _local_name(child.tag) in wanted:
