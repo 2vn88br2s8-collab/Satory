@@ -31,9 +31,9 @@ class SourceRegistryRepository:
     ) -> CandidateSource:
         if not endpoint_url.startswith("https://"):
             raise ValueError("Source endpoint must use HTTPS")
-        if access_method not in {"rss", "atom"}:
-            raise ValueError("Only RSS and Atom access methods are currently supported")
-        if feed_format not in {"rss", "atom", "xml"}:
+        if access_method not in {"rss", "atom", "rest"}:
+            raise ValueError("Unsupported source access method")
+        if feed_format not in {"rss", "atom", "xml", "json", "geojson"}:
             raise ValueError("Unsupported feed format")
         if poll_seconds < 60:
             raise ValueError("Poll interval must be at least 60 seconds")
