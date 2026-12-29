@@ -169,3 +169,18 @@ Implemented:
 - This connector fetches **metadata only**; no IMF Data Portal data endpoint or authentication flow is enabled. The IMF Data API remains a candidate pending an authorized portal account and documented access flow.
 - Synthetic SDMX 3.0 XML tests verify dataflow/DSD/codelist parsing, key construction, unknown-code rejection and XML entity protection. No live IMF request has been verified.
 - GitHub Actions run [#478](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52618654417) passed Python/Ruff, frontend build and PostgreSQL integration.
+
+
+## Fourth statistical API adapter — OECD SDMX CSV
+
+Official references:
+- [OECD SDMX API explainer](https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html): public REST access to OECD datasets; no API key is required for public datasets. Rate limits and OECD data licensing/terms still apply.
+- [OECD SDMX public service](https://sdmx.oecd.org/public/rest/v1/): SDMX REST data and structure services. Data queries can request `csvfilewithlabels` and `dimensionAtObservation=AllDimensions`.
+
+Implemented:
+- `src/satory/oecd.py`: bounded OECD SDMX REST CSV client using the fixed `sdmx.oecd.org` host, DNS pinning, HTTPS, no redirects, response byte/row caps, explicit dataflow reference, series key and time bounds.
+- Reuses the shared SDMX CSV normalizer with provider-specific mapping for `MEASURE`, `REF_AREA`, `UNIT_MEASURE`, label columns, `TIME_PERIOD`, observation values and status attributes.
+- `OECDIngestionService` routes OECD results through the same policy-gated immutable snapshot persistence as UNdata, with OECD-specific publisher and indicator namespaces.
+- `oecd_sdmx_csv` is wired through registry, scheduler and worker. Initial national-accounts dataflow is a disabled candidate until DSD/codelists are inspected and a narrow series key and dataset reuse policy are approved.
+- Synthetic PostgreSQL integration verifies raw CSV, dataset/version, dimensions, Germany/France places, exact numeric value, provisional/missing status and duplicate snapshot idempotence. No live OECD API request has been verified.
+- GitHub Actions run [#493](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52620051606) passed Python/Ruff, frontend build and PostgreSQL integration.
