@@ -17,7 +17,7 @@ from satory.ingestion.models import SourceFetchError
 
 
 PAGE_ONE = {
-    "has_more": True,
+    "has_more": "true",
     "next_cursor": "UNRATE,2024-01-01",
     "release": {
         "release_id": 52,
@@ -40,7 +40,7 @@ PAGE_ONE = {
     ],
 }
 PAGE_TWO = {
-    "has_more": False,
+    "has_more": "false",
     "release": PAGE_ONE["release"],
     "series": [
         {
