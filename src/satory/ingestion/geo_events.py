@@ -321,7 +321,9 @@ class GeoEventMaterializer:
                     )
                     VALUES (
                         :event_id,
-                        ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326),
+                        ST_Force2D(
+                            ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326)
+                        ),
                         :location_role, :precision_level, 'source_geojson',
                         :document_version_id, :valid_from, :valid_to
                     )
