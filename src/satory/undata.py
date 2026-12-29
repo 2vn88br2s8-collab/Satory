@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -37,10 +36,10 @@ _ATTRIBUTE_COLUMNS = {
     "OBS_FOOTNOTE",
     "UNIT_MULT",
     "DECIMALS",
-    "TIME_PERIOD",
-    "TIME",
     "REF_AREA_NAME",
+    "REF_AREA_LABEL",
     "GEO_NAME",
+    "GEO_LABEL",
     "INDICATOR_LABEL",
     "INDICATOR_NAME",
     "SERIES_LABEL",
@@ -181,7 +180,13 @@ def parse_undata_csv(
             if raw_country_code and re.fullmatch(r"[A-Z]{2}", raw_country_code)
             else None
         )
-        country_name = row.get("REF_AREA_NAME") or row.get("GEO_NAME") or None
+        country_name = (
+            row.get("REF_AREA_NAME")
+            or row.get("REF_AREA_LABEL")
+            or row.get("GEO_NAME")
+            or row.get("GEO_LABEL")
+            or None
+        )
         unit = row.get("UNIT_MEASURE") or row.get("UNIT") or None
 
         dimension_columns = [
