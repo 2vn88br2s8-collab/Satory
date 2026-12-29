@@ -100,3 +100,18 @@ def test_firms_adapter_rejects_unreviewed_product() -> None:
 
     with pytest.raises(SourceFetchError, match="Unsupported NASA FIRMS product"):
         asyncio.run(run())
+
+
+def test_firms_adapter_does_not_leak_key_in_transport_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection failed", request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            adapter = FirmsCSVAdapter(client, map_key="secret-map-key", pin_dns=False)
+            await adapter.fetch(BASE_URL)
+
+    with pytest.raises(SourceFetchError) as error:
+        asyncio.run(run())
+    assert "secret-map-key" not in str(error.value)
+    assert error.value.__cause__ is None
