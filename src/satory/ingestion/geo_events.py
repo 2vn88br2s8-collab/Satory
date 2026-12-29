@@ -332,7 +332,11 @@ class GeoEventMaterializer:
                     "geometry_json": geometry_json,
                     "location_role": location_role,
                     "precision_level": (
-                        "source_geometry" if location_role == "affected_area" else "source_coordinate"
+                        (
+                            "source_geometry"
+                            if location_role == "affected_area"
+                            else "source_coordinate"
+                        )
                     ),
                     "document_version_id": document_version_id,
                     "valid_from": occurred_from,
