@@ -79,7 +79,8 @@ class PostgresIngestionRepository:
               AND s.status = 'active'
               AND se.access_method IN ('rss', 'atom', 'rest')
               AND se.format IN (
-                  'rss', 'atom', 'xml', 'geojson', 'worldbank_json', 'eurostat_jsonstat'
+                  'rss', 'atom', 'xml', 'geojson', 'worldbank_json',
+                  'eurostat_jsonstat', 'undata_sdmx_csv'
               )
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
