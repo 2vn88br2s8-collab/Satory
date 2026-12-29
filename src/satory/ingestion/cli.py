@@ -19,7 +19,7 @@ async def _run(endpoint_id: UUID) -> None:
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         service = RSSIngestionService(
             PostgresIngestionRepository(get_ingestion_engine()),
-            RSSAdapter(client),
+            RSSAdapter(client, pin_dns=True),
             create_object_store(settings),
         )
         summary = await service.fetch_endpoint(endpoint_id)
