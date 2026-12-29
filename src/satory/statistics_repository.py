@@ -821,9 +821,8 @@ class PostgresStatisticsRepository:
                     "source_id": endpoint.source_id,
                     "external_code": dataset_external_code,
                     "name": dataset_name,
-                    "description": (
-                        f"UNdata SDMX dataflow {dataset_external_code}."
-                    ),
+                    "description": f"{provider} SDMX dataflow {dataset_external_code}.",
+                    "publisher": publisher,
                     "license_id": policy["license_id"],
                 },
             ).scalar_one()
