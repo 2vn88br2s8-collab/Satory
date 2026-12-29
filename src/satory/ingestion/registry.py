@@ -33,8 +33,10 @@ class SourceRegistryRepository:
             raise ValueError("Source endpoint must use HTTPS")
         if access_method not in {"rss", "atom", "rest"}:
             raise ValueError("Unsupported source access method")
-        if feed_format not in {"rss", "atom", "xml", "json", "geojson"}:
-            raise ValueError("Unsupported feed format")
+        if access_method in {"rss", "atom"} and feed_format not in {"rss", "atom", "xml"}:
+            raise ValueError("RSS/Atom access requires an XML feed format")
+        if access_method == "rest" and feed_format != "geojson":
+            raise ValueError("REST access currently requires GeoJSON format")
         if poll_seconds < 60:
             raise ValueError("Poll interval must be at least 60 seconds")
         if country_code is not None and len(country_code) != 2:
