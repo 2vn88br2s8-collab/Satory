@@ -194,6 +194,7 @@ class GeoJSONAdapter:
                 properties.get("url")
                 or property_id
                 or properties.get("detail")
+                or properties.get("link")
                 or (feature_id if feature_id and feature_id.startswith("https://") else None)
             )
             if not external_id or not canonical_url:
@@ -228,6 +229,11 @@ class GeoJSONAdapter:
                 "longitude": longitude,
                 "latitude": latitude,
                 "depth_km": depth_km,
+                "eonet_categories": properties.get("categories"),
+                "eonet_sources": properties.get("sources"),
+                "eonet_closed": properties.get("closed"),
+                "eonet_magnitude_value": properties.get("magnitudeValue"),
+                "eonet_magnitude_unit": properties.get("magnitudeUnit"),
                 "magnitude": properties.get("mag"),
                 "magnitude_type": properties.get("magType"),
                 "place": properties.get("place"),
@@ -288,6 +294,7 @@ class GeoJSONAdapter:
                         or properties.get("sent")
                         or properties.get("effective")
                         or properties.get("onset")
+                        or properties.get("date")
                     ),
                     language=_as_text(properties.get("language")) or "en",
                     metadata=metadata,
