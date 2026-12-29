@@ -55,7 +55,7 @@ VALUES
 
 SET LOCAL ROLE satory_app;
 
-DO $
+DO $auth$
 DECLARE
     resolved_user_id uuid;
 BEGIN
@@ -64,7 +64,7 @@ BEGIN
         RAISE EXCEPTION 'OIDC subject resolver returned an unexpected user id';
     END IF;
 END
-$;
+$auth$;
 
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000002', true);
 SELECT set_config('app.workspace_id', '00000000-0000-4000-8000-000000000010', true);
