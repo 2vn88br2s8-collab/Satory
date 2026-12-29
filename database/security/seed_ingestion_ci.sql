@@ -141,6 +141,20 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000143',
+    '00000000-0000-4000-8000-000000000140',
+    'https://ci.invalid/alerts/active',
+    'rest',
+    'geojson',
+    true,
+    '{"coverage":"synthetic NWS polygon fixture"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO osint.source_policy_versions (
     id, source_id, terms_url, retention_policy, redistribution_policy,
     robots_policy, reviewed_at, valid_from
