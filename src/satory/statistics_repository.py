@@ -24,10 +24,11 @@ class StatisticsPersistSummary:
     duplicate_snapshot: bool
 
 
-def _period_datetime(value) -> datetime | None:
+def _period_datetime(value, *, end_of_period: bool = False) -> datetime | None:
     if value is None:
         return None
-    return datetime.combine(value, time.min, tzinfo=UTC)
+    boundary = time.max if end_of_period else time.min
+    return datetime.combine(value, boundary, tzinfo=UTC)
 
 
 def _published_datetime(value: object) -> datetime | None:
@@ -324,7 +325,7 @@ class PostgresStatisticsRepository:
                         "indicator_id": indicator_ids[observation.indicator_code],
                         "place_id": place_ids.get((observation.country_code or "").upper()),
                         "period_start": _period_datetime(observation.period_start),
-                        "period_end": _period_datetime(observation.period_end),
+                        "period_end": _period_datetime(observation.period_end, end_of_period=True),
                         "published_at": published_at,
                         "value_numeric": value_numeric,
                         "value_text": value_text,
