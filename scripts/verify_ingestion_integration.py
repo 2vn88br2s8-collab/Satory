@@ -3,7 +3,8 @@ import hashlib
 import json
 from dataclasses import replace
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -26,6 +27,9 @@ from satory.ingestion.service import RSSIngestionService
 from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satory.ingestion.storage import FileObjectStore
+from satory.statistics import WorldBankObservation, WorldBankResult
+from satory.statistics_repository import PostgresStatisticsRepository
+from satory.statistics_service import WorldBankIngestionService
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
@@ -35,6 +39,8 @@ APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
 STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
 APPROVED_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000123")
+WORLD_BANK_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000160")
+WORLD_BANK_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000161")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -73,6 +79,18 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticWorldBankClient:
+    """Deterministic World Bank response for database integration tests."""
+
+    def __init__(self, result: WorldBankResult) -> None:
+        self._result = result
+
+    async def fetch_indicator(self, *, country, indicators, date_range=None):
+        if country != "all" or indicators != "SP.POP.TOTL":
+            raise AssertionError("World Bank client received unexpected endpoint config")
+        return self._result
 
 
 class StaticEmbeddingProvider:
@@ -952,6 +970,140 @@ async def run_check() -> None:
             pass
         else:
             raise AssertionError("A superseded source policy was allowed to fetch an article")
+
+        world_bank_endpoint = repository.get_enabled_endpoint(WORLD_BANK_ENDPOINT_ID)
+        world_bank_result = WorldBankResult(
+            country_selector="all",
+            indicator_codes=("SP.POP.TOTL",),
+            pagination={"page": 1, "pages": 1, "per_page": 1000, "total": 2},
+            provider_metadata={"lastupdated": "2026-12-01"},
+            observations=(
+                WorldBankObservation(
+                    country_code="US",
+                    country_iso3="USA",
+                    country_name="United States",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    value=Decimal("334914895"),
+                    unit="people",
+                    observation_status=None,
+                    decimal_places=0,
+                    footnote=None,
+                ),
+                WorldBankObservation(
+                    country_code="GB",
+                    country_iso3="GBR",
+                    country_name="United Kingdom",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    value=None,
+                    unit="people",
+                    observation_status="F",
+                    decimal_places=0,
+                    footnote="Synthetic missing/forecast fixture.",
+                ),
+            ),
+            raw_pages=(
+                b'{"page":1,"pages":1,"per_page":1000,"total":2}\\n'
+                b'{"fixture":"synthetic World Bank observation page"}',
+            ),
+            fetched_at=datetime.now(UTC),
+        )
+        statistics_service = WorldBankIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticWorldBankClient(world_bank_result),
+        )
+        first_statistics = await statistics_service.fetch_endpoint(WORLD_BANK_ENDPOINT_ID)
+        second_statistics = await statistics_service.fetch_endpoint(WORLD_BANK_ENDPOINT_ID)
+        if first_statistics.observations_saved != 2 or first_statistics.duplicate_snapshot:
+            raise AssertionError("World Bank snapshot did not persist both observations")
+        if second_statistics.observations_saved != 0 or not second_statistics.duplicate_snapshot:
+            raise AssertionError("Repeated World Bank snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            statistics_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'WDI') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('US','GB')) AS places
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+            missing_observation = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'footnote' AS footnote
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_iso3' = 'GBR'
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+            numeric_observation = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_iso3' = 'USA'
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+        expected_statistics = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 6,
+            "places": 2,
+        }
+        if dict(statistics_counts) != expected_statistics:
+            raise AssertionError(
+                f"Unexpected statistical persistence counts: {dict(statistics_counts)}"
+            )
+        if missing_observation["value_json"] != {"missing": True}:
+            raise AssertionError("Null statistical observation was not preserved as missing")
+        if missing_observation["quality_flag"] != "forecast":
+            raise AssertionError("World Bank forecast status was not preserved")
+        if not missing_observation["footnote"]:
+            raise AssertionError("World Bank observation footnote was not preserved")
+        if numeric_observation["value_numeric"] != Decimal("334914895"):
+            raise AssertionError("World Bank numeric observation was not persisted exactly")
+        if numeric_observation["country_code"] != "US":
+            raise AssertionError("World Bank country observation was not linked to its place")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
