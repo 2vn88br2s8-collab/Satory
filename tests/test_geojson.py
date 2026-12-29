@@ -49,10 +49,7 @@ def test_geojson_adapter_normalizes_usgs_feature() -> None:
         return httpx.Response(
             200,
             content=payload,
-            headers={
-                "Content-Type": "application/geo+json",
-                "ETag": '"usgs-test"',
-            },
+            headers={"Content-Type": "application/geo+json", "ETag": '"usgs-test"'},
             request=request,
         )
 
@@ -104,4 +101,22 @@ def test_geojson_adapter_rejects_non_feature_collection() -> None:
             await GeoJSONAdapter(client).fetch("https://example.org/events.json")
 
     with pytest.raises(SourceFetchError, match="FeatureCollection"):
+        asyncio.run(run())
+
+
+def test_geojson_adapter_rejects_excessive_feature_count() -> None:
+    payload = json.dumps(
+        {"type": "FeatureCollection", "features": [{}, {}, {}]}
+    ).encode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=payload, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await GeoJSONAdapter(client, max_features=2).fetch(
+                "https://example.org/events.geojson"
+            )
+
+    with pytest.raises(SourceFetchError, match="feature-count limit"):
         asyncio.run(run())
