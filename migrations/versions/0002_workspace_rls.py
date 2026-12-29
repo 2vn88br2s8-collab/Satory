@@ -54,6 +54,11 @@ AS $$
     )
 $$;
 
+REVOKE ALL ON FUNCTION osint.request_user_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION osint.request_workspace_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION osint.is_workspace_member(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION osint.is_workspace_admin(uuid, uuid) FROM PUBLIC;
+
 GRANT EXECUTE ON FUNCTION osint.request_user_id() TO satory_app;
 GRANT EXECUTE ON FUNCTION osint.request_workspace_id() TO satory_app;
 GRANT EXECUTE ON FUNCTION osint.is_workspace_member(uuid, uuid) TO satory_app;
@@ -228,12 +233,7 @@ ALTER TABLE osint.alert_deliveries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY alert_deliveries_self ON osint.alert_deliveries
     FOR SELECT
     USING (user_id = osint.request_user_id());
-CREATE POLICY alert_deliveries_update_self ON osint.alert_deliveries
-    FOR UPDATE
-    USING (user_id = osint.request_user_id())
-    WITH CHECK (user_id = osint.request_user_id());
-
-ALTER TABLE osint.alerts ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE osint.alerts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY alerts_delivered_to_user ON osint.alerts
     FOR SELECT
     USING (
@@ -250,11 +250,18 @@ CREATE POLICY research_runs_workspace_access ON osint.research_runs
     USING (
         workspace_id = osint.request_workspace_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     )
     WITH CHECK (
         workspace_id = osint.request_workspace_id()
-        AND requested_by = osint.request_user_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     );
 
 ALTER TABLE osint.research_steps ENABLE ROW LEVEL SECURITY;
@@ -265,6 +272,10 @@ CREATE POLICY research_steps_parent_access ON osint.research_steps
             SELECT 1 FROM osint.research_runs AS rr
             WHERE rr.id = research_run_id
               AND rr.workspace_id = osint.request_workspace_id()
+              AND (
+                  rr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(rr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -287,6 +298,10 @@ CREATE POLICY research_evidence_parent_access ON osint.research_evidence
             SELECT 1 FROM osint.research_runs AS rr
             WHERE rr.id = research_run_id
               AND rr.workspace_id = osint.request_workspace_id()
+              AND (
+                  rr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(rr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -309,6 +324,10 @@ CREATE POLICY research_reports_parent_access ON osint.research_reports
             SELECT 1 FROM osint.research_runs AS rr
             WHERE rr.id = research_run_id
               AND rr.workspace_id = osint.request_workspace_id()
+              AND (
+                  rr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(rr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -329,11 +348,18 @@ CREATE POLICY scenario_runs_workspace_access ON osint.scenario_runs
     USING (
         workspace_id = osint.request_workspace_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     )
     WITH CHECK (
         workspace_id = osint.request_workspace_id()
-        AND requested_by = osint.request_user_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     );
 
 ALTER TABLE osint.scenario_assumptions ENABLE ROW LEVEL SECURITY;
@@ -344,6 +370,10 @@ CREATE POLICY scenario_assumptions_parent_access ON osint.scenario_assumptions
             SELECT 1 FROM osint.scenario_runs AS sr
             WHERE sr.id = scenario_run_id
               AND sr.workspace_id = osint.request_workspace_id()
+              AND (
+                  sr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(sr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -366,6 +396,10 @@ CREATE POLICY scenario_outputs_parent_access ON osint.scenario_outputs
             SELECT 1 FROM osint.scenario_runs AS sr
             WHERE sr.id = scenario_run_id
               AND sr.workspace_id = osint.request_workspace_id()
+              AND (
+                  sr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(sr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -390,6 +424,10 @@ CREATE POLICY scenario_output_evidence_parent_access ON osint.scenario_output_ev
             JOIN osint.scenario_runs AS sr ON sr.id = so.scenario_run_id
             WHERE so.id = scenario_output_id
               AND sr.workspace_id = osint.request_workspace_id()
+              AND (
+                  sr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(sr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -412,11 +450,18 @@ CREATE POLICY planning_runs_workspace_access ON osint.planning_runs
     USING (
         workspace_id = osint.request_workspace_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     )
     WITH CHECK (
         workspace_id = osint.request_workspace_id()
-        AND requested_by = osint.request_user_id()
         AND osint.is_workspace_member(workspace_id, osint.request_user_id())
+        AND (
+            requested_by = osint.request_user_id()
+            OR osint.is_workspace_admin(workspace_id, osint.request_user_id())
+        )
     );
 
 ALTER TABLE osint.planning_options ENABLE ROW LEVEL SECURITY;
@@ -427,6 +472,10 @@ CREATE POLICY planning_options_parent_access ON osint.planning_options
             SELECT 1 FROM osint.planning_runs AS pr
             WHERE pr.id = planning_run_id
               AND pr.workspace_id = osint.request_workspace_id()
+              AND (
+                  pr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(pr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -451,6 +500,10 @@ CREATE POLICY planning_evaluations_parent_access ON osint.planning_evaluations
             JOIN osint.planning_runs AS pr ON pr.id = po.planning_run_id
             WHERE po.id = planning_option_id
               AND pr.workspace_id = osint.request_workspace_id()
+              AND (
+                  pr.requested_by = osint.request_user_id()
+                  OR osint.is_workspace_admin(pr.workspace_id, osint.request_user_id())
+              )
         )
     )
     WITH CHECK (
@@ -487,8 +540,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     osint.planning_options,
     osint.planning_evaluations
 TO satory_app;
-GRANT UPDATE ON osint.alert_deliveries TO satory_app;
-"""
+ """
 
 def upgrade() -> None:
     op.get_bind().exec_driver_sql(RLS_SQL)

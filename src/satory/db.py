@@ -19,3 +19,18 @@ def get_engine() -> Engine:
 def check_database() -> None:
     with get_engine().connect() as connection:
         connection.execute(text("SELECT 1"))
+
+
+def set_rls_context(connection, *, user_id, workspace_id) -> None:
+    """Set transaction-local identity for PostgreSQL row-level security policies.
+
+    Call only after authenticating the user and verifying workspace membership.
+    Both values are cleared automatically when the transaction ends.
+    """
+    connection.execute(
+        text(
+            "SELECT set_config('app.user_id', :user_id, true), "
+            "set_config('app.workspace_id', :workspace_id, true)"
+        ),
+        {"user_id": str(user_id), "workspace_id": str(workspace_id)},
+    )
