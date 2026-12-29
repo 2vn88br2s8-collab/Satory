@@ -8,6 +8,7 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
@@ -132,6 +133,46 @@ async def run_check() -> None:
             raise AssertionError("ETag validator was not persisted")
         if not first.raw_storage_uri.startswith("file://"):
             raise AssertionError("Raw feed object was not stored in the file object store")
+
+        queue = ProcessingJobQueue(engine)
+        worker_id = "satory-ci-worker"
+        job = queue.claim_one(worker_id)
+        if job is None or job.job_type != "extract_document" or job.attempts != 1:
+            raise AssertionError(f"Unexpected first queue claim: {job}")
+        if queue.fail(job.id, worker_id, "simulated transient error", retry_delay_seconds=0) != "queued":
+            raise AssertionError("Transient job failure was not returned to the queue")
+
+        retry = queue.claim_one(worker_id)
+        if retry is None or retry.id != job.id or retry.attempts != 2:
+            raise AssertionError(f"Unexpected retry claim: {retry}")
+
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    UPDATE osint.processing_jobs
+                    SET started_at = now() - interval '10 minutes'
+                    WHERE id = :job_id
+                    """
+                ),
+                {"job_id": retry.id},
+            )
+        if queue.recover_expired(lease_seconds=60) != 1:
+            raise AssertionError("Expired worker lease was not recovered")
+
+        final_claim = queue.claim_one(worker_id)
+        if final_claim is None or final_claim.attempts != 3:
+            raise AssertionError(f"Unexpected post-recovery claim: {final_claim}")
+        if not queue.complete(final_claim.id, worker_id):
+            raise AssertionError("Worker could not complete its claimed job")
+
+        with engine.connect() as connection:
+            final_job_status = connection.execute(
+                text("SELECT status FROM osint.processing_jobs WHERE id = :job_id"),
+                {"job_id": job.id},
+            ).scalar_one()
+        if final_job_status != "succeeded":
+            raise AssertionError(f"Expected succeeded job, got {final_job_status}")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
