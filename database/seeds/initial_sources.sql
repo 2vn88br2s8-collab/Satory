@@ -159,3 +159,39 @@ VALUES (
     'not_applicable', now(), now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- World Bank Indicators API v2: disabled until dataset-specific terms and retention are reviewed.
+INSERT INTO osint.sources (
+    id, name, source_type, status, default_language,
+    coverage_geography, coverage_topics, expected_interval
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000250',
+    'World Bank Indicators API v2',
+    'statistics',
+    'candidate',
+    'en',
+    '{"scope":"global","country_coverage":"provider-defined"}'::jsonb,
+    ARRAY['statistics','development','population','economy','health','education'],
+    interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000251',
+    '00000000-0000-4000-8000-000000000250',
+    'https://api.worldbank.org/v2/country/all/indicator/SP.POP.TOTL',
+    'rest',
+    'worldbank_json',
+    30,
+    1000,
+    interval '1 day',
+    false,
+    '{"country":"all","indicators":"SP.POP.TOTL","dataset_external_code":"WDI","dataset_name":"World Development Indicators","status_note":"candidate; review dataset-specific reuse terms and retention before activation"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
