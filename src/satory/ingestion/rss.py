@@ -151,10 +151,20 @@ class RSSAdapter:
         try:
             if self._pin_dns:
                 parsed = urlsplit(url)
-                if parsed.scheme != "https" or not parsed.hostname:
-                    raise SourceFetchError("Source endpoint must be an HTTPS URL", retryable=False)
+                if (
+                    parsed.scheme != "https"
+                    or not parsed.hostname
+                    or parsed.username is not None
+                    or parsed.password is not None
+                    or parsed.fragment
+                ):
+                    raise SourceFetchError(
+                        "Source endpoint must be a credential-free HTTPS URL without a fragment",
+                        retryable=False,
+                    )
                 try:
-                    addresses = await self._resolver(parsed.hostname, parsed.port or 443)
+                    port = parsed.port or 443
+                    addresses = await self._resolver(parsed.hostname, port)
                 except ValueError as exc:
                     raise SourceFetchError(str(exc), retryable=False) from exc
                 request_client = httpx.AsyncClient(transport=_PinnedHTTPTransport(addresses), follow_redirects=False, trust_env=False, timeout=self._client.timeout, headers=self._client.headers)
