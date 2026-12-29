@@ -28,6 +28,10 @@ class FakeClient:
         yield self.responses.pop(0)
 
 
+async def allow_public_test_host(*_):
+    return None
+
+
 def make_policy(**overrides):
     values = {
         "allow_full_text_storage": True,
@@ -43,7 +47,7 @@ def make_policy(**overrides):
 @pytest.mark.asyncio
 async def test_denied_by_default_does_not_make_network_request():
     client = FakeClient([])
-    fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
+    fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     with pytest.raises(PermissionError):
         await fetcher.fetch(
             "https://news.example.org/story",
