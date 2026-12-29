@@ -23,6 +23,14 @@ def test_authentication_fails_closed_when_oidc_is_not_configured():
     assert error.value.status_code == 503
 
 
+def _verified_claims(kwargs):
+    assert kwargs["algorithms"] == ["RS256"]
+    assert kwargs["audience"] == "satory-api"
+    assert kwargs["issuer"] == "https://identity.example.test/"
+    assert kwargs["options"]["require"] == ["exp", "iat", "sub"]
+    return {"sub": "oidc|user-123"}
+
+
 def test_access_token_requires_verified_oidc_claims(monkeypatch):
     class SigningKey:
         key = "test-public-key"
@@ -36,11 +44,7 @@ def test_access_token_requires_verified_oidc_claims(monkeypatch):
     monkeypatch.setattr(
         jwt,
         "decode",
-        lambda *args, **kwargs: {
-            "sub": "oidc|user-123",
-            "iss": "https://identity.example.test/",
-            "aud": "satory-api",
-        },
+        lambda *args, **kwargs: _verified_claims(kwargs),
     )
 
     claims = verify_access_token("signed-token", _settings())
