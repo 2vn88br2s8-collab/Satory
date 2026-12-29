@@ -115,6 +115,7 @@ class RSSAdapter:
         user_agent: str = "Satory/0.1 (+https://github.com/2vn88br2s8-collab/Satory)",
         max_response_bytes: int = 10 * 1024 * 1024,
         pin_dns: bool = False,
+        resolver=resolve_public_host,
     ) -> None:
         if max_response_bytes < 1:
             raise ValueError("Feed response byte limit must be positive")
@@ -122,6 +123,7 @@ class RSSAdapter:
         self._user_agent = user_agent
         self._max_response_bytes = max_response_bytes
         self._pin_dns = pin_dns
+        self._resolver = resolver
 
     async def fetch(
         self,
@@ -152,7 +154,7 @@ class RSSAdapter:
                 if parsed.scheme != "https" or not parsed.hostname:
                     raise SourceFetchError("Source endpoint must be an HTTPS URL", retryable=False)
                 try:
-                    addresses = await resolve_public_host(parsed.hostname, parsed.port or 443)
+                    addresses = await self._resolver(parsed.hostname, parsed.port or 443)
                 except ValueError as exc:
                     raise SourceFetchError(str(exc), retryable=False) from exc
                 request_client = httpx.AsyncClient(transport=_PinnedHTTPTransport(addresses), follow_redirects=False, trust_env=False, timeout=self._client.timeout, headers=self._client.headers)
