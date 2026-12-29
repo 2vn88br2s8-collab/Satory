@@ -123,6 +123,7 @@ def parse_undata_csv(
     dataflow_id: str,
     series_key: str,
     max_rows: int = MAX_ROWS,
+    provider: str = "UNdata",
 ) -> tuple[dict[str, Any], list[UNDataObservation]]:
     if max_rows < 1:
         raise ValueError("max_rows must be positive")
@@ -160,21 +161,34 @@ def parse_undata_csv(
         if not value_text and not status:
             continue
 
-        indicator_code = (
-            row.get("INDICATOR")
-            or row.get("SERIES")
-            or row.get("SERIES_CODE")
-            or dataflow_id
+        indicator_code = next(
+            (
+                row.get(column)
+                for column in (
+                    "INDICATOR", "MEASURE", "SERIES", "SERIES_CODE",
+                    "SUBJECT", "NA_ITEM", "TRANSACTION",
+                )
+                if row.get(column)
+            ),
+            dataflow_id,
         )
-        indicator_name = (
-            row.get("INDICATOR_LABEL")
-            or row.get("INDICATOR_NAME")
-            or row.get("SERIES_LABEL")
-            or indicator_code
+        indicator_name = next(
+            (
+                row.get(column)
+                for column in (
+                    "INDICATOR_LABEL", "MEASURE_LABEL", "INDICATOR_NAME",
+                    "SERIES_LABEL", "SUBJECT_LABEL", "NA_ITEM_LABEL",
+                    "TRANSACTION_LABEL",
+                )
+                if row.get(column)
+            ),
+            indicator_code,
         )
         period_label = row.get("TIME_PERIOD") or row.get("TIME") or None
         period_start, period_end = _period_bounds(period_label)
-        raw_country_code = row.get("REF_AREA") or row.get("GEO") or None
+        raw_country_code = (
+            row.get("REF_AREA") or row.get("GEO") or row.get("LOCATION") or None
+        )
         country_code = (
             raw_country_code
             if raw_country_code and re.fullmatch(r"[A-Z]{2}", raw_country_code)
@@ -185,17 +199,28 @@ def parse_undata_csv(
             or row.get("REF_AREA_LABEL")
             or row.get("GEO_NAME")
             or row.get("GEO_LABEL")
+            or row.get("LOCATION_LABEL")
             or None
         )
-        unit = row.get("UNIT_MEASURE") or row.get("UNIT") or None
+        unit = (
+            row.get("UNIT_MEASURE_LABEL")
+            or row.get("UNIT_LABEL")
+            or row.get("UNIT_MEASURE")
+            or row.get("UNIT")
+            or None
+        )
 
         dimension_columns = [
             header
             for header in headers
-            if header not in _ATTRIBUTE_COLUMNS
+            if header not in _ATTRIBUTE_COLUMNS and not header.endswith("_LABEL")
         ]
         dimensions = tuple(
-            UNDataDimension(code=header, value=row[header], label=None)
+            UNDataDimension(
+                code=header,
+                value=row[header],
+                label=row.get(f"{header}_LABEL") or None,
+            )
             for header in dimension_columns
             if row.get(header)
         )
@@ -223,7 +248,7 @@ def parse_undata_csv(
         )
 
     metadata = {
-        "provider": "UNdata",
+        "provider": provider,
         "dataflow_id": dataflow_id,
         "series_key": series_key,
         "headers": headers,
@@ -362,6 +387,7 @@ class UNDataClient:
             dataflow_id=dataflow_id,
             series_key=series_key,
             max_rows=self._max_rows,
+            provider="UNdata",
         )
         return UNDataResult(
             dataflow_id=dataflow_id,
