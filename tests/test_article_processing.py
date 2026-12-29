@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -189,3 +190,47 @@ async def test_failed_database_persistence_deletes_uploaded_article_object():
         await service.process_version(context.document_version_id)
 
     assert len(store.objects) == 0
+
+
+
+@pytest.mark.asyncio
+async def test_final_redirect_host_is_revalidated_before_storage():
+    context = make_context()
+    article = replace(
+        make_article(),
+        canonical_url="https://unapproved.example.net/story",
+    )
+    repository = MagicMock()
+    repository.get_article_fetch_context.side_effect = [context, context]
+    store = FakeObjectStore()
+    service = ArticleFetchService(repository, store, FakeFetcher(article))
+
+    with pytest.raises(PermissionError, match="approved host list"):
+        await service.process_version(context.document_version_id)
+
+    assert store.objects == []
+    repository._engine.begin.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_policy_revoked_before_storage_does_not_upload_object():
+    context = make_context()
+    repository = MagicMock()
+    repository.get_article_fetch_context.side_effect = [context, context]
+    connection = MagicMock()
+    duplicate_check = MagicMock()
+    duplicate_check.first.return_value = None
+    policy_check = MagicMock()
+    policy_check.first.return_value = None
+    connection.execute.side_effect = [MagicMock(), duplicate_check, policy_check]
+    transaction = MagicMock()
+    transaction.__enter__.return_value = connection
+    repository._engine.begin.return_value = transaction
+
+    store = FakeObjectStore()
+    service = ArticleFetchService(repository, store, FakeFetcher(make_article()))
+
+    with pytest.raises(PermissionError, match="withdrawn before persistence"):
+        await service.process_version(context.document_version_id)
+
+    assert store.objects == []
