@@ -314,3 +314,66 @@ def test_dns_pinned_source_rejects_credentials_and_fragments(
     with pytest.raises(SourceFetchError, match="credential-free HTTPS URL"):
         asyncio.run(run())
     assert resolved == []
+
+
+def test_geojson_adapter_preserves_nws_alert_geometry_and_properties():
+    payload = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "id": "https://api.weather.gov/alerts/CI.TEST.1",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [-101.0, 39.0],
+                        [-99.0, 39.0],
+                        [-99.0, 41.0],
+                        [-101.0, 41.0],
+                        [-101.0, 39.0],
+                    ]],
+                },
+                "properties": {
+                    "id": "https://api.weather.gov/alerts/CI.TEST.1",
+                    "event": "Tornado Warning",
+                    "headline": "Synthetic warning",
+                    "description": "Test alert description",
+                    "areaDesc": "Test County, KS",
+                    "severity": "Severe",
+                    "urgency": "Immediate",
+                    "certainty": "Observed",
+                    "status": "Actual",
+                    "messageType": "Alert",
+                    "sent": "2026-12-29T10:00:00-06:00",
+                    "effective": "2026-12-29T10:00:00-06:00",
+                    "onset": "2026-12-29T10:05:00-06:00",
+                    "expires": "2026-12-29T10:30:00-06:00",
+                },
+            }
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept"] == "application/geo+json, application/json"
+        return httpx.Response(200, json=payload, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await GeoJSONAdapter(client).fetch(
+                "https://api.weather.gov/alerts/active",
+                access_method="rest",
+                feed_format="geojson",
+            )
+
+    result = asyncio.run(run())
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.canonical_url == "https://api.weather.gov/alerts/CI.TEST.1"
+    assert item.title == "Synthetic warning"
+    assert item.metadata["event_type"] == "Tornado Warning"
+    assert item.metadata["geometry"]["type"] == "Polygon"
+    assert item.metadata["alert_severity"] == "Severe"
+    assert item.metadata["alert_urgency"] == "Immediate"
+    assert item.metadata["alert_area_description"] == "Test County, KS"
+    assert item.metadata["alert_onset"] == "2026-12-29T10:05:00-06:00"
+    assert item.metadata["alert_expires"] == "2026-12-29T10:30:00-06:00"
