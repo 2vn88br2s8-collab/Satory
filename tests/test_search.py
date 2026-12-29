@@ -45,7 +45,7 @@ def test_search_service_uses_safe_websearch_query_and_bounds_limit():
     assert results == [row]
     assert connection.params == {"query": "quoted article", "limit": 50}
     assert "websearch_to_tsquery" in connection.statement
-    assert "article_fetch_results" in connection.statement
+    assert "article_fetch_result_id" in connection.statement
 
 
 def test_search_service_returns_empty_without_querying_for_blank_text():
