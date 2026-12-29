@@ -7,6 +7,7 @@ import httpx
 
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.eurostat_service import EurostatIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -22,7 +23,6 @@ from satory.ingestion.storage import create_object_store
 from satory.search import BGE_M3_MODEL_KEY
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
-from satory.eurostat_service import EurostatIngestionService
 
 logger = logging.getLogger("satory.worker")
 
