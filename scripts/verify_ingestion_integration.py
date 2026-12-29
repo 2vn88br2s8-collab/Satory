@@ -16,6 +16,8 @@ from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResu
 from satory.eurostat_service import EurostatIngestionService
 from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
 from satory.undata_service import UNDataIngestionService
+from satory.oecd import OECDStatisticsClient
+from satory.oecd_service import OECDIngestionService
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService
@@ -49,6 +51,8 @@ EUROSTAT_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000170")
 EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000171")
 UNDATA_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000180")
 UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000181")
+OECD_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000190")
+OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000191")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -87,6 +91,25 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticOECDClient:
+    """Deterministic OECD SDMX CSV response for database integration tests."""
+
+    def __init__(self, result: UNDataResult) -> None:
+        self._result = result
+
+    async def fetch_dataset(
+        self, dataflow_ref, *, series_key, start_period=None, end_period=None
+    ):
+        if (
+            dataflow_ref != "OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0"
+            or series_key != "A.DE+FR.."
+            or start_period != "2020"
+            or end_period != "2024"
+        ):
+            raise AssertionError("OECD client received unexpected endpoint config")
+        return self._result
 
 
 class StaticUNDataClient:
@@ -1448,6 +1471,165 @@ async def run_check() -> None:
             raise AssertionError("UNdata provisional status was not preserved")
         if provisional_undata["country_code"] != "DE":
             raise AssertionError("UNdata country observation was not linked to its place")
+
+        oecd_endpoint = repository.get_enabled_endpoint(OECD_ENDPOINT_ID)
+        oecd_dimensions_de = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "DE", "Germany"),
+            UNDataDimension("MEASURE", "GDP", "Gross domestic product"),
+            UNDataDimension("UNIT_MEASURE", "MIO_EUR", "Million euro"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        oecd_dimensions_fr = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "FR", "France"),
+            UNDataDimension("MEASURE", "GDP", "Gross domestic product"),
+            UNDataDimension("UNIT_MEASURE", "MIO_EUR", "Million euro"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        oecd_result = UNDataResult(
+            dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+            series_key="A.DE+FR..",
+            filters={
+                "startPeriod": "2020",
+                "endPeriod": "2024",
+                "dimensionAtObservation": "AllDimensions",
+            },
+            provider_metadata={
+                "provider": "OECD",
+                "dataflow_id": "OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                "series_key": "A.DE+FR..",
+                "headers": [
+                    "FREQ", "REF_AREA", "MEASURE", "UNIT_MEASURE",
+                    "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS",
+                ],
+                "returned_observations": 2,
+            },
+            observations=(
+                UNDataObservation(
+                    dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                    indicator_code="GDP",
+                    indicator_name="Gross domestic product",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("4200000.25"),
+                    status="p",
+                    dimensions=oecd_dimensions_de,
+                    attributes={"OBS_STATUS": "p"},
+                ),
+                UNDataObservation(
+                    dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                    indicator_code="GDP",
+                    indicator_name="Gross domestic product",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="Million euro",
+                    value=None,
+                    status="m",
+                    dimensions=oecd_dimensions_fr,
+                    attributes={"OBS_STATUS": "m"},
+                ),
+            ),
+            raw_payload=b"FREQ,REF_AREA,OBS_VALUE\\nA,DE,4200000.25\\nA,FR,\\n",
+            fetched_at=datetime.now(UTC),
+        )
+        oecd_service = OECDIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticOECDClient(oecd_result),
+        )
+        first_oecd = await oecd_service.fetch_endpoint(OECD_ENDPOINT_ID)
+        second_oecd = await oecd_service.fetch_endpoint(OECD_ENDPOINT_ID)
+        if first_oecd.observations_saved != 2 or first_oecd.duplicate_snapshot:
+            raise AssertionError("OECD snapshot did not persist both observations")
+        if second_oecd.observations_saved != 0 or not second_oecd.duplicate_snapshot:
+            raise AssertionError("Repeated OECD snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            oecd_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id) AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+            missing_oecd = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'provider' AS provider
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+            provisional_oecd = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code, i.code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    JOIN osint.indicators i ON i.id = o.indicator_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+        expected_oecd = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 10,
+            "places": 2,
+        }
+        if dict(oecd_counts) != expected_oecd:
+            raise AssertionError(f"Unexpected OECD persistence counts: {dict(oecd_counts)}")
+        if missing_oecd["value_json"] != {"missing": True}:
+            raise AssertionError("OECD missing observation was not preserved")
+        if missing_oecd["quality_flag"] != "missing" or missing_oecd["provider"] != "OECD":
+            raise AssertionError("OECD missing status/provider was not preserved")
+        if provisional_oecd["value_numeric"] != Decimal("4200000.25"):
+            raise AssertionError("OECD numeric observation was not persisted")
+        if provisional_oecd["quality_flag"] != "provisional":
+            raise AssertionError("OECD provisional status was not preserved")
+        if provisional_oecd["country_code"] != "DE":
+            raise AssertionError("OECD country observation was not linked to its place")
+        if not provisional_oecd["code"].startswith("OECD:"):
+            raise AssertionError("OECD indicator was not namespaced by provider")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
