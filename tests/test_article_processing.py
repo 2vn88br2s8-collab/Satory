@@ -17,6 +17,9 @@ class FakeObjectStore:
         self.objects.append((key, payload))
         return f"file:///objects/{key}"
 
+    def delete(self, key):
+        self.objects = [(stored_key, payload) for stored_key, payload in self.objects if stored_key != key]
+
 
 class FakeFetcher:
     def __init__(self, article):
@@ -71,6 +74,7 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     first_chunk_index.scalar_one.return_value = 4
     chunk_insert = MagicMock()
     connection.execute.side_effect = [
+        MagicMock(),
         duplicate_check,
         policy_check,
         raw_object_insert,
@@ -91,16 +95,17 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     assert saved is True
     assert len(store.objects) == 1
     assert store.objects[0][1] == fetcher.article.raw_html
-    assert connection.execute.call_count == 6
-    raw_params = connection.execute.call_args_list[2].args[1]
-    result_params = connection.execute.call_args_list[3].args[1]
-    chunk_params = connection.execute.call_args_list[5].args[1]
+    assert connection.execute.call_count == 7
+    raw_params = connection.execute.call_args_list[3].args[1]
+    result_params = connection.execute.call_args_list[4].args[1]
+    chunk_params = connection.execute.call_args_list[6].args[1]
     assert raw_params["sha256"] == result_params["content_sha256"]
     assert result_params["policy_version_id"] == context.policy_version_id
     assert result_params["extracted_text"] == "Extracted article body."
     assert chunk_params["document_version_id"] == context.document_version_id
     assert chunk_params["chunk_index"] == 4
     assert chunk_params["article_fetch_result_id"] == article_result_id
+    assert store.objects
 
 
 @pytest.mark.asyncio
@@ -151,3 +156,29 @@ def test_article_text_chunks_preserve_offsets_and_overlap():
         assert source[start:end] == chunk_text
     assert chunks[0][1] == 0
     assert chunks[-1][2] == len(source)
+
+
+
+@pytest.mark.asyncio
+async def test_failed_database_persistence_deletes_uploaded_article_object():
+    context = make_context()
+    repository = MagicMock()
+    repository.get_article_fetch_context.side_effect = [context, context]
+    connection = MagicMock()
+    connection.execute.side_effect = [
+        MagicMock(),
+        MagicMock(),
+        MagicMock(first=lambda: (1,)),
+        RuntimeError("database insert failed"),
+    ]
+    transaction = MagicMock()
+    transaction.__enter__.return_value = connection
+    repository._engine.begin.return_value = transaction
+
+    store = FakeObjectStore()
+    service = ArticleFetchService(repository, store, FakeFetcher(make_article()))
+
+    with pytest.raises(RuntimeError, match="database insert failed"):
+        await service.process_version(context.document_version_id)
+
+    assert len(store.objects) == 0
