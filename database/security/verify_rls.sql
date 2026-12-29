@@ -54,6 +54,18 @@ VALUES
     ('00000000-0000-4000-8000-000000000031', '00000000-0000-4000-8000-000000000002', 'test', now());
 
 SET LOCAL ROLE satory_app;
+
+DO $
+DECLARE
+    resolved_user_id uuid;
+BEGIN
+    SELECT osint.resolve_user_id('rls-test-user-2') INTO resolved_user_id;
+    IF resolved_user_id <> '00000000-0000-4000-8000-000000000002'::uuid THEN
+        RAISE EXCEPTION 'OIDC subject resolver returned an unexpected user id';
+    END IF;
+END
+$;
+
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000002', true);
 SELECT set_config('app.workspace_id', '00000000-0000-4000-8000-000000000010', true);
 
