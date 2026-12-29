@@ -1,0 +1,102 @@
+# Government and private analytical/statistical source registry
+
+**Status:** discovery baseline; no claim of complete global coverage.  
+**Last reviewed:** 2026-12-29.  
+**Integration policy:** candidates remain disabled until endpoint, access, licence, retention, redistribution, rate limits and provenance have been reviewed.
+
+## Objective
+
+Build a country-by-country directory of public institutions and private data providers. Prefer primary statistical releases and original datasets over secondary summaries. An institution may publish multiple datasets through different portals and formats; a website is not evidence that a stable public API exists.
+
+The registry must distinguish:
+- **Institution** — the issuing body and its legal/organizational identity.
+- **Dataset** — a named statistical or analytical product, with its own methodology and revision policy.
+- **Endpoint** — a concrete API, bulk-download, feed or document location.
+- **Observation** — a value with unit, geography, reference period, release time and revision vintage.
+- **Assessment** — an authored interpretation, kept separate from the underlying observation.
+
+## Institution classes to inventory in every country
+
+| Class | Bodies and datasets to discover |
+|---|---|
+| National statistics | National statistical office, census bureau, population register statistics, household and business surveys, national accounts, CPI/PPI, labour, migration, trade and regional statistics |
+| Monetary and financial | Central bank, treasury, debt office, financial supervisor, securities regulator, deposit insurer, exchange and public financial stability reports |
+| Government ministries | Finance, economy, trade, customs, labour, energy, agriculture, transport, health, education, environment, defence procurement and social protection |
+| Regulators and infrastructure | Competition, telecom, utilities, energy markets, aviation, maritime, rail, water, food/drug, environmental and data-protection regulators |
+| Geospatial and science | Geological survey, mapping/cadastre, hydrometeorological service, oceanographic institute, public research labs, space agency and national archives |
+| International institutions | UN agencies, World Bank Group, IMF, OECD, BIS, WTO, WHO, FAO, ILO, UNESCO, UNCTAD, UN Comtrade, regional development banks and regional statistical offices |
+| Public research | Universities, publicly funded research institutes, observatories, parliamentary research services and audit offices |
+| Private analytical providers | Economic forecasters, market-data vendors, credit/risk agencies, industry research, commodity/energy analysts, polling firms, corporate intelligence and specialist research databases |
+| Civil society and think tanks | Policy institutes, humanitarian research organizations, election monitors, academic consortia and independently funded think tanks |
+
+Do not assume every entity is independent or impartial. Record ownership, funding, mandate, methodology and conflicts where disclosed.
+
+## Reusable international APIs — discovery baseline
+
+| Provider | Coverage / data | Access and constraints | Initial status |
+|---|---|---|---|
+| [World Bank Indicators API v2](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api) | Nearly 16,000 time-series indicators across 45+ databases | Public API; no API key required; query and pagination limits apply | High-priority adapter |
+| [World Bank SDMX API](https://datahelpdesk.worldbank.org/knowledgebase/articles/1886701-sdmx-api-queries) | WDI SDMX data and metadata | SDMX REST; current public dataset availability is narrower than the Indicators API | High-priority discovery |
+| [Eurostat APIs](https://ec.europa.eu/eurostat/en/web/user-guides/data-browser/api-data-access/api-introduction) | EU and partner-country statistics | Free REST; Statistics JSON-stat, SDMX 2.1/3.0 and catalogue APIs; data may be revised and current API is not a historical-vintage archive | High-priority adapter |
+| [UNdata API](https://data.un.org/Host.aspx?Content=API) | UN statistical datamarts, broad country and topic coverage | SDMX REST/SOAP; governed by UNdata Terms of Use; some legacy service hosts may be inaccessible | High-priority discovery |
+| [IMF SDMX Central](https://sdmxcentral.imf.org/sdmx/v2/) | IMF data structures, dataflows and SDMX services | SDMX REST; inspect each dataset's availability and terms | High-priority discovery |
+| [OECD SDMX services](https://sdmx.oecd.org/public/) | OECD statistics and metadata | Public REST service is documented; verify external reachability and each dataset's reuse terms before activation | Candidate |
+| [FRED API](https://fred.stlouisfed.org/docs/api/fred/) | US and international macroeconomic/financial time series | Account/API key required; use a dedicated backend secret; respect series-level source and reuse terms | Candidate |
+| [WMO SWIC CAP directory](https://severeweather.wmo.int/sources.html) | Official national/regional CAP warning feeds | Directory lists 151 issuing organizations; coverage is not universal and varies by hazard and feed accessibility | Alert-source registry |
+| [GDACS API](https://www.gdacs.org/gdacsapi/swagger/index.html) | International disaster events and alert levels | Public GeoJSON/RSS; acknowledge GDACS and review disclaimer/terms; API has request-size/pagination constraints | Disabled candidate |
+
+International aggregators are not substitutes for national primary sources. For each country, identify its statistics office, central bank, treasury/debt office, customs/trade authority, key ministries and relevant regulators. Compare national releases with international harmonized series; preserve both rather than silently choosing one.
+
+## Private providers — vendor due diligence queue
+
+These are examples to investigate, not connected APIs or approved subscriptions:
+
+- Financial and market data: Bloomberg, LSEG, S&P Global Market Intelligence, Moody's, Fitch, FactSet, ICE and Morningstar.
+- Country and macroeconomic forecasts: Oxford Economics, Economist Intelligence Unit, CEIC, Haver Analytics and specialized country-risk providers.
+- Industry and company research: PitchBook, CB Insights, Euromonitor, BMI/Fitch Solutions, Rystad Energy and Wood Mackenzie.
+- Polling and public opinion: Gallup, Ipsos, YouGov and national polling organizations.
+- Corporate and beneficial ownership: commercial company registries and compliance-data providers, subject to lawful use and data protection rules.
+
+For each vendor, record API availability, contract scope, permitted users, redistribution restrictions, derived-data rights, retention, attribution, rate limits, SLA, geography, update cadence, historical depth and total cost. **No paid trial, account, subscription, data purchase or tasking order may be initiated without explicit user approval.** Never scrape or redistribute licensed datasets contrary to their terms.
+
+## Country coverage workflow
+
+1. Enumerate countries and territories using stable ISO 3166 codes; keep disputed/partially recognized territories as explicit records rather than silently merging them.
+2. Discover primary institutions from official government directories, central-bank directories, national statistical office directories, SDMX registries and international organization membership lists.
+3. For each institution, search for API documentation, data catalogue, bulk download, SDMX, CKAN, OData, DCAT, RSS, CSV/TSV, XLSX, JSON, Parquet, GeoPackage and public reports.
+4. Register each dataset and endpoint independently. Record languages, units, classifications, geographic granularity, reference periods, publication cadence, revision policy and historical depth.
+5. Store original provider identifiers and links. Keep publication time, observation/reference time, retrieval time and revision/vintage distinct.
+6. Compare cross-provider values only after checking definitions, methodology, units, seasonal adjustment, base years and territorial boundaries.
+7. Assign a source-quality assessment with evidence; do not infer reliability from government/private status alone.
+8. Maintain explicit coverage gaps and last-verified dates. A missing source or empty API response is not evidence that the country has no data.
+
+## Required source metadata
+
+Every source candidate should record:
+- canonical institution name, aliases, country/territory, parent body, ownership/mandate and official domain;
+- topic taxonomy and dataset names/identifiers;
+- endpoint URL, access method, format, API version, authentication class and credential owner;
+- licence/terms URL, attribution, storage/retention, excerpt and redistribution permissions;
+- cost model, rate limits, quotas, pagination and service-level commitments;
+- languages, geographic coverage, granularity, units, time frequency, historical depth and update schedule;
+- methodology, known breaks/revisions, source lineage and upstream dependencies;
+- last checked time, validation evidence, operational status and reason for any disabled state.
+
+## Integration sequence
+
+1. CAP/WMO and international warning-source normalization; maintain country-level alert gaps separately from statistics.
+2. SDMX foundation and metadata/dataflow discovery, then World Bank, Eurostat, UNdata and IMF adapters.
+3. Country registry expansion: national statistics offices and central banks first, followed by finance/customs/trade, labour, energy, agriculture, health and environment.
+4. Add CKAN/DCAT catalogue discovery and safe bulk-data ingestion for institutions without APIs.
+5. Add paid private data providers only after vendor and licence review and explicit approval of any cost.
+6. Add research/think-tank and polling publications as attributed documents and assessments, not as canonical official statistics.
+
+## Non-negotiable interpretation rules
+
+- Preserve the original unit, definition, population, geography and reference period.
+- Distinguish preliminary, revised, estimated, forecast and final values.
+- Keep observation, source statement, analyst assessment and model inference as separate evidence classes.
+- Do not treat a private forecast as an official statistic or an official release as automatically unbiased.
+- Do not combine series with incompatible definitions without a documented transformation.
+- Keep raw datasets and full-text documents only within reviewed licence and retention policies.
+- API credentials remain backend-only; never expose keys in browser bundles, logs, URLs or public repository history.
