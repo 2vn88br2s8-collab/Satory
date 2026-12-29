@@ -18,6 +18,7 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
+from satory.search import BGE_M3_MODEL_KEY
 
 logger = logging.getLogger("satory.worker")
 
@@ -35,6 +36,11 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
         object_store = create_object_store(settings)
         embedding_service = None
         if settings.embedding_endpoint:
+            if (
+                settings.embedding_model_key != BGE_M3_MODEL_KEY
+                or settings.embedding_dimension != 1024
+            ):
+                raise RuntimeError("Worker embedding settings do not match the BGE-M3 vector index")
             embedding_provider = HttpEmbeddingProvider(
                 client,
                 settings.embedding_endpoint,
