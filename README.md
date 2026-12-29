@@ -110,10 +110,10 @@ The worker supports RSS/Atom fetching and converts permitted feed titles/summari
 The database bootstrap seeds three official feeds:
 
 - **Enabled:** US National Weather Service active land alerts (Atom). The API is open data, requires an identifying User-Agent, and recommends no more than one refresh every 30 seconds; Satory polls every 60 seconds.
-- **Candidate, disabled:** USGS earthquakes for the past hour (Atom). The feed index documents real-time Atom feeds and the feed lifecycle policy.
+- **Enabled:** USGS earthquakes for the past hour (GeoJSON REST feed). The feed index documents real-time GeoJSON feeds and the feed lifecycle policy.
 - **Candidate, disabled:** GDACS global disaster events for the past 24 hours (RSS). GDACS refreshes its feeds every six minutes; its own terms warn that automated notifications and impact estimates may contain errors and require confirmation from official sources.
 
-Only the reviewed NWS source is active by default. USGS and GDACS remain disabled until their source-specific storage terms are reviewed and approved. More global feeds and REST/GeoJSON connectors will be added in later stages.
+NWS alerts and USGS earthquakes are active under their published source terms. GDACS remains disabled until its source-specific storage and redistribution terms are reviewed. The worker now supports RSS/Atom and GeoJSON REST feeds; more global sources and API formats will be added in later stages.
 
 
 ### Database backups and restore
