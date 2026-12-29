@@ -46,3 +46,15 @@ def get_ingestion_engine() -> Engine:
         pool_size=3,
         max_overflow=2,
     )
+
+
+@lru_cache
+def get_admin_engine() -> Engine:
+    settings = get_settings()
+    database_url = settings.migration_database_url or settings.database_url
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=1,
+    )

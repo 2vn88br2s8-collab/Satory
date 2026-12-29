@@ -29,6 +29,17 @@ class PostgresIngestionRepository:
             SELECT se.id, se.source_id, se.endpoint_url, se.config
             FROM osint.source_endpoints AS se
             JOIN osint.sources AS s ON s.id = se.source_id
+            JOIN LATERAL (
+                SELECT spv.retention_policy, spv.robots_policy
+                FROM osint.source_policy_versions AS spv
+                WHERE spv.source_id = s.id
+                  AND spv.reviewed_at IS NOT NULL
+                  AND spv.recorded_to IS NULL
+                  AND spv.valid_from <= now()
+                  AND (spv.valid_to IS NULL OR spv.valid_to > now())
+                ORDER BY spv.valid_from DESC, spv.recorded_from DESC
+                LIMIT 1
+            ) AS policy ON true
             WHERE se.id = :endpoint_id
               AND se.is_enabled = true
               AND s.status = 'active'

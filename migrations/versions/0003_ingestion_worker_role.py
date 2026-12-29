@@ -27,7 +27,7 @@ def upgrade() -> None:
             );
 
         GRANT USAGE ON SCHEMA osint TO satory_worker;
-        GRANT SELECT ON osint.sources, osint.source_endpoints TO satory_worker;
+        GRANT SELECT ON osint.sources, osint.source_endpoints, osint.source_policy_versions TO satory_worker;
         GRANT UPDATE (config) ON osint.source_endpoints TO satory_worker;
         GRANT SELECT, INSERT ON osint.fetch_runs TO satory_worker;
         GRANT UPDATE (

@@ -8,11 +8,11 @@ import httpx
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.ingestion.jobs import ProcessingJobQueue
+from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
-from satory.ingestion.models import SourceFetchError
 from satory.ingestion.storage import FileObjectStore
 
 logger = logging.getLogger("satory.worker")

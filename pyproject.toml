@@ -19,6 +19,8 @@ dependencies = [
 
 [project.scripts]
 satory-ingest-rss = "satory.ingestion.cli:main"
+satory-worker = "satory.ingestion.worker:main"
+satory-source = "satory.ingestion.registry_cli:main"
 
 [project.optional-dependencies]
 ingestion = [
