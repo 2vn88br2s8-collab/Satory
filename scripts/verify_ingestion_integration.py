@@ -14,6 +14,8 @@ from sqlalchemy import text
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
 from satory.eurostat_service import EurostatIngestionService
+from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satory.undata_service import UNDataIngestionService
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService
@@ -45,6 +47,8 @@ WORLD_BANK_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000160")
 WORLD_BANK_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000161")
 EUROSTAT_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000170")
 EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000171")
+UNDATA_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000180")
+UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000181")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -83,6 +87,25 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticUNDataClient:
+    """Deterministic UNdata CSV response for database integration tests."""
+
+    def __init__(self, result: UNDataResult) -> None:
+        self._result = result
+
+    async def fetch_dataflow(
+        self, dataflow_id, *, series_key, start_period=None, end_period=None
+    ):
+        if (
+            dataflow_id != "UNSD,DF_TEST,1.0"
+            or series_key != "A.DE+FR.SP.POP.TOTL.PS"
+            or start_period != "2020"
+            or end_period != "2024"
+        ):
+            raise AssertionError("UNdata client received unexpected endpoint config")
+        return self._result
 
 
 class StaticEurostatClient:
@@ -1268,6 +1291,163 @@ async def run_check() -> None:
             raise AssertionError("Eurostat provisional status was not preserved")
         if provisional_eurostat["country_code"] != "DE":
             raise AssertionError("Eurostat country observation was not linked to its place")
+
+        undata_endpoint = repository.get_enabled_endpoint(UNDATA_ENDPOINT_ID)
+        undata_dimensions_de = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "DE", "Germany"),
+            UNDataDimension("INDICATOR", "SP.POP.TOTL", "Population, total"),
+            UNDataDimension("UNIT_MEASURE", "PS", "Persons"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        undata_dimensions_fr = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "FR", "France"),
+            UNDataDimension("INDICATOR", "SP.POP.TOTL", "Population, total"),
+            UNDataDimension("UNIT_MEASURE", "PS", "Persons"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        undata_result = UNDataResult(
+            dataflow_id="UNSD,DF_TEST,1.0",
+            series_key="A.DE+FR.SP.POP.TOTL.PS",
+            filters={"startPeriod": "2020", "endPeriod": "2024"},
+            provider_metadata={
+                "provider": "UNdata",
+                "dataflow_id": "UNSD,DF_TEST,1.0",
+                "series_key": "A.DE+FR.SP.POP.TOTL.PS",
+                "headers": [
+                    "FREQ", "REF_AREA", "INDICATOR", "UNIT_MEASURE",
+                    "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS",
+                ],
+                "returned_observations": 2,
+            },
+            observations=(
+                UNDataObservation(
+                    dataflow_id="UNSD,DF_TEST,1.0",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="PS",
+                    value=Decimal("84000000"),
+                    status="p",
+                    dimensions=undata_dimensions_de,
+                    attributes={"OBS_STATUS": "p", "OBS_COMMENT": "Provisional"},
+                ),
+                UNDataObservation(
+                    dataflow_id="UNSD,DF_TEST,1.0",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="PS",
+                    value=None,
+                    status="m",
+                    dimensions=undata_dimensions_fr,
+                    attributes={"OBS_STATUS": "m", "OBS_COMMENT": "Missing"},
+                ),
+            ),
+            raw_payload=b"FREQ,REF_AREA,OBS_VALUE\\nA,DE,84000000\\nA,FR,\\n",
+            fetched_at=datetime.now(UTC),
+        )
+        undata_service = UNDataIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticUNDataClient(undata_result),
+        )
+        first_undata = await undata_service.fetch_endpoint(UNDATA_ENDPOINT_ID)
+        second_undata = await undata_service.fetch_endpoint(UNDATA_ENDPOINT_ID)
+        if first_undata.observations_saved != 2 or first_undata.duplicate_snapshot:
+            raise AssertionError("UNdata snapshot did not persist both observations")
+        if second_undata.observations_saved != 0 or not second_undata.duplicate_snapshot:
+            raise AssertionError("Repeated UNdata snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            undata_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'UNSD,DF_TEST,1.0') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+            missing_undata = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'status' AS status,
+                           o.metadata->'attributes'->>'OBS_COMMENT' AS comment
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+            provisional_undata = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+        expected_undata = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 10,
+            "places": 2,
+        }
+        if dict(undata_counts) != expected_undata:
+            raise AssertionError(
+                f"Unexpected UNdata persistence counts: {dict(undata_counts)}"
+            )
+        if missing_undata["value_json"] != {"missing": True}:
+            raise AssertionError("UNdata missing observation was not preserved")
+        if missing_undata["quality_flag"] != "missing" or missing_undata["status"] != "m":
+            raise AssertionError("UNdata missing status was not preserved")
+        if missing_undata["comment"] != "Missing":
+            raise AssertionError("UNdata observation attributes were not preserved")
+        if provisional_undata["value_numeric"] != Decimal("84000000"):
+            raise AssertionError("UNdata numeric observation was not persisted")
+        if provisional_undata["quality_flag"] != "provisional":
+            raise AssertionError("UNdata provisional status was not preserved")
+        if provisional_undata["country_code"] != "DE":
+            raise AssertionError("UNdata country observation was not linked to its place")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
