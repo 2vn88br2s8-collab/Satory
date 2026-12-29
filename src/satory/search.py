@@ -30,10 +30,7 @@ class PostgresSearchService:
                     dc.char_start,
                     dc.char_end,
                     dc.article_fetch_result_id,
-                    COALESCE(
-                        afr.policy_version_id::text,
-                        dv.metadata->>'source_policy_version_id'
-                    ) AS policy_version_id,
+                    dv.metadata->>'source_policy_version_id' AS policy_version_id,
                     ts_rank_cd(
                         to_tsvector('simple'::regconfig, dc.text_content),
                         search_query.tsq
@@ -43,8 +40,6 @@ class PostgresSearchService:
                   ON dv.id = dc.document_version_id
                 JOIN osint.documents AS d ON d.id = dv.document_id
                 JOIN osint.sources AS s ON s.id = d.source_id
-                LEFT JOIN osint.article_fetch_results AS afr
-                  ON afr.id = dc.article_fetch_result_id
                 CROSS JOIN search_query
                 WHERE search_query.tsq <> ''::tsquery
                   AND to_tsvector('simple'::regconfig, dc.text_content)
