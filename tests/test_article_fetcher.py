@@ -190,8 +190,8 @@ async def test_pinned_transport_uses_ip_socket_and_original_hostname_for_tls(tmp
         .issuer_name(subject)
         .public_key(private_key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before_utc(now - timedelta(minutes=1))
-        .not_valid_after_utc(now + timedelta(days=1))
+        .not_valid_before((now - timedelta(minutes=1)).replace(tzinfo=None))
+        .not_valid_after((now + timedelta(days=1)).replace(tzinfo=None))
         .add_extension(
             x509.SubjectAlternativeName([x509.DNSName("news.example.org")]),
             critical=False,
