@@ -232,9 +232,15 @@ class GeoJSONAdapter:
 class MultiSourceAdapter:
     """Dispatch supported source endpoints to RSS/Atom or GeoJSON adapters."""
 
-    def __init__(self, client: httpx.AsyncClient) -> None:
-        self._rss = RSSAdapter(client, pin_dns=True)
-        self._geojson = GeoJSONAdapter(client, pin_dns=True)
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        pin_dns: bool = True,
+        resolver=resolve_public_host,
+    ) -> None:
+        self._rss = RSSAdapter(client, pin_dns=pin_dns, resolver=resolver)
+        self._geojson = GeoJSONAdapter(client, pin_dns=pin_dns, resolver=resolver)
 
     async def fetch(
         self,
