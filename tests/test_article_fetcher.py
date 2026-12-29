@@ -82,7 +82,11 @@ async def test_robots_404_is_treated_as_no_robots_file():
     client = FakeClient(
         [
             FakeResponse(404),
-            FakeResponse(200, {"content-type": "text/html"}, b"<html><body><article><h1>Headline</h1><p>This is a sufficiently long article body for extraction tests.</p></article></body></html>"),
+            FakeResponse(200, {"content-type": "text/html"}, (
+                b"<html><body><article><h1>Headline</h1>"
+                b"<p>This is a sufficiently long article body for extraction tests.</p>"
+                b"</article></body></html>"
+            )),
         ]
     )
     fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
