@@ -136,3 +136,20 @@ Implemented:
 - Synthetic PostgreSQL integration verifies dataset/version/raw object, 4 dimensions per observation, Germany/France place links, provisional value, explicit missing value and duplicate snapshot idempotence. It does not call Eurostat live.
 - GitHub Actions run [#454](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52615393449) passed Python/Ruff, frontend build and PostgreSQL integration.
 - **Not yet implemented:** Eurostat SDMX 3.0 dataflow/DSD/codelist catalogue discovery and asynchronous extraction. The current adapter is the smaller Statistics API JSON-stat path; large queries must be narrowed until async handling is added.
+
+
+## Third statistical API adapter — UNdata SDMX REST CSV
+
+Official references:
+- [UNdata API manual](https://data.un.org/Host.aspx?Content=API): REST and SOAP SDMX services; CSV is supported for data-only requests and the service is governed by UNdata Terms of Use.
+- [UNdata SDMX service endpoints](https://data.un.org/legacy/ws/): current external service listing and REST base.
+- [UNSD API catalogue](https://unstats.un.org/unsd/api/): UNdata and other official UNSD API entries.
+
+Implemented:
+- `src/satory/undata.py`: bounded CSV parser/client for the UNdata SDMX REST service. It preserves all returned dimensions, observation attributes, values, units, time periods, ISO2 geographies where present, and status-only missing observations.
+- The client uses the current `/legacy/ws/rest/data` route, requires an explicit DSD-ordered series key, validates dataflow/key/time selectors, pins DNS, rejects redirects, and caps response bytes and row count.
+- `src/satory/undata_service.py` and `PostgresStatisticsRepository.persist_undata_result` store raw CSV, immutable dataset versions, indicators, observations and every returned dimension. Snapshot hashes make repeated identical pulls idempotent.
+- `undata_sdmx_csv` is wired through source registry, scheduler and worker. The initial UNdata Energy dataflow is a disabled candidate because its DSD/codelists and exact series key must be discovered before activation.
+- UNdata does **not** expose every datamart through SDMX: each datamart needs a Data Structure Definition and codelist mapping. The current adapter downloads configured data slices; it does not yet automate dataflow/DSD/codelist discovery.
+- Synthetic PostgreSQL integration verifies dataset/version/raw object, dimensional observations, country-place links, provisional/missing flags, attributes and duplicate snapshot idempotence. No live UNdata request has been verified.
+- GitHub Actions run [#472](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52617496003) passed Python/Ruff, frontend build and PostgreSQL integration.
