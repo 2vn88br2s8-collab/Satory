@@ -43,6 +43,7 @@ class GeoJSONAdapter:
         max_response_bytes: int = 10 * 1024 * 1024,
         max_features: int = 20_000,
         pin_dns: bool = False,
+        resolver=resolve_public_host,
     ) -> None:
         if max_response_bytes < 1 or max_features < 1:
             raise ValueError("GeoJSON response and feature limits must be positive")
@@ -51,6 +52,7 @@ class GeoJSONAdapter:
         self._max_response_bytes = max_response_bytes
         self._max_features = max_features
         self._pin_dns = pin_dns
+        self._resolver = resolver
 
     async def fetch(
         self,
@@ -82,7 +84,7 @@ class GeoJSONAdapter:
                 if parsed.scheme != "https" or not parsed.hostname:
                     raise SourceFetchError("Source endpoint must be an HTTPS URL", retryable=False)
                 try:
-                    addresses = await resolve_public_host(parsed.hostname, parsed.port or 443)
+                    addresses = await self._resolver(parsed.hostname, parsed.port or 443)
                 except ValueError as exc:
                     raise SourceFetchError(str(exc), retryable=False) from exc
                 request_client = httpx.AsyncClient(transport=_PinnedHTTPTransport(addresses), follow_redirects=False, trust_env=False, timeout=self._client.timeout, headers=self._client.headers)
