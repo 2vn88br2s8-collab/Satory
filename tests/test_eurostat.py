@@ -91,7 +91,7 @@ def test_jsonstat_rejects_cell_explosion_and_invalid_indexes() -> None:
             **JSONSTAT["dimension"],
             "geo": {
                 "label": "Geopolitical entity",
-                "category": {"index": {"DE": 1, "FR": 0}, "label": {}},
+                "category": {"index": {"DE": 1, "FR": 2}, "label": {}},
             },
         },
     }
