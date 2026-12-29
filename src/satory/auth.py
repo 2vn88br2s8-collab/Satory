@@ -9,6 +9,7 @@ from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError, PyJWKClientError
 from sqlalchemy import text
+from sqlalchemy.engine import Connection
 
 from satory.core.config import Settings, get_settings
 from satory.db import get_engine, set_rls_context
@@ -24,6 +25,7 @@ class AuthenticatedRequest:
     display_name: str | None
     workspace_id: UUID | None
     workspace_role: str | None
+    connection: Connection
 
 
 @lru_cache(maxsize=8)
@@ -134,4 +136,5 @@ def get_request_context(
             display_name=user["display_name"],
             workspace_id=workspace_id,
             workspace_role=role,
+            connection=connection,
         )
