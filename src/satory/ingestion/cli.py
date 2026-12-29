@@ -7,7 +7,7 @@ from uuid import UUID
 import httpx
 
 from satory.core.config import get_settings
-from satory.db import get_engine
+from satory.db import get_ingestion_engine
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
@@ -18,7 +18,7 @@ async def _run(endpoint_id: UUID) -> None:
     settings = get_settings()
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         service = RSSIngestionService(
-            PostgresIngestionRepository(get_engine()),
+            PostgresIngestionRepository(get_ingestion_engine()),
             RSSAdapter(client),
             FileObjectStore(settings.raw_storage_root),
         )

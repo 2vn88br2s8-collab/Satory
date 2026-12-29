@@ -11,6 +11,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    ingestion_database_url: str | None = None
     database_url: str = (
         "postgresql+psycopg://satory_app:change-this-app-password@localhost:5432/satory"
     )

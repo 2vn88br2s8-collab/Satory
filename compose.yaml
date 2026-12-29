@@ -8,6 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-admin-password}
       POSTGRES_DB: ${POSTGRES_DB:-satory}
       SATORY_APP_DB_PASSWORD: ${SATORY_APP_DB_PASSWORD:-change-this-app-password}
+      SATORY_WORKER_DB_PASSWORD: ${SATORY_WORKER_DB_PASSWORD:-change-this-worker-password}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -35,6 +36,19 @@ services:
     volumes:
       - satory_raw_data:/var/lib/satory/raw
     restart: unless-stopped
+
+  worker:
+    build: .
+    profiles: ["tools"]
+    entrypoint: ["satory-ingest-rss"]
+    environment:
+      SATORY_DATABASE_URL: ${SATORY_INGESTION_DATABASE_URL:-postgresql+psycopg://satory_worker:change-this-worker-password@db:5432/satory}
+      SATORY_RAW_STORAGE_ROOT: /var/lib/satory/raw
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - satory_raw_data:/var/lib/satory/raw
 
 volumes:
   satory_pgdata:

@@ -34,3 +34,15 @@ def set_rls_context(connection: Connection, *, user_id: str, workspace_id: str) 
         ),
         {"user_id": str(user_id), "workspace_id": str(workspace_id)},
     )
+
+
+@lru_cache
+def get_ingestion_engine() -> Engine:
+    settings = get_settings()
+    database_url = settings.ingestion_database_url or settings.database_url
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_size=3,
+        max_overflow=2,
+    )
