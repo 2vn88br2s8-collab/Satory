@@ -170,3 +170,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only World Bank statistical endpoint with an approved storage policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000160',
+    'Satory CI World Bank statistics source',
+    'statistics',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000161',
+    '00000000-0000-4000-8000-000000000160',
+    'https://api.worldbank.org/v2/country/all/indicator/SP.POP.TOTL',
+    'rest',
+    'worldbank_json',
+    true,
+    interval '1 day',
+    '{"country":"all","indicators":"SP.POP.TOTL","dataset_external_code":"WDI","dataset_name":"World Development Indicators"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000162',
+    '00000000-0000-4000-8000-000000000160',
+    'https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
