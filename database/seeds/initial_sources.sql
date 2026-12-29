@@ -21,7 +21,7 @@ VALUES
     '00000000-0000-4000-8000-000000000204',
     'USGS Earthquake Feeds — All earthquakes, past hour',
     'natural_hazard',
-    'candidate',
+    'active',
     NULL,
     'en',
     '{"scope":"global"}'::jsonb,
@@ -61,14 +61,14 @@ VALUES
 (
     '00000000-0000-4000-8000-000000000205',
     '00000000-0000-4000-8000-000000000204',
-    'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.atom',
-    'atom',
-    'atom',
+    'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson',
+    'rest',
+    'geojson',
     1,
     1440,
     interval '60 seconds',
-    false,
-    '{"feed_window":"past hour","status_note":"candidate; policy review required"}'::jsonb
+    true,
+    '{"feed_window":"past hour","adapter":"geojson"}'::jsonb
 ),
 (
     '00000000-0000-4000-8000-000000000207',
@@ -82,7 +82,15 @@ VALUES
     false,
     '{"feed_window":"past 24 hours","status_note":"candidate; policy review required"}'::jsonb
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    endpoint_url = EXCLUDED.endpoint_url,
+    access_method = EXCLUDED.access_method,
+    format = EXCLUDED.format,
+    rate_limit_per_minute = EXCLUDED.rate_limit_per_minute,
+    rate_limit_daily = EXCLUDED.rate_limit_daily,
+    poll_interval = EXCLUDED.poll_interval,
+    is_enabled = EXCLUDED.is_enabled,
+    config = EXCLUDED.config;
 
 INSERT INTO osint.source_policy_versions (
     id, source_id, terms_url, retention_policy, redistribution_policy,
@@ -92,6 +100,16 @@ VALUES (
     '00000000-0000-4000-8000-000000000203',
     '00000000-0000-4000-8000-000000000201',
     'https://www.weather.gov/documentation/services-web-alerts',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":365}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":true,"link_to_source":true,"attribution_required":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+),
+(
+    '00000000-0000-4000-8000-000000000208',
+    '00000000-0000-4000-8000-000000000204',
+    'https://earthquake.usgs.gov/earthquakes/feed/policy.php',
     '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":365}'::jsonb,
     '{"republish_full_text":false,"republish_summary":true,"link_to_source":true,"attribution_required":true}'::jsonb,
     'not_applicable',
