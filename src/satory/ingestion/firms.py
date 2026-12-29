@@ -107,8 +107,12 @@ def parse_firms_csv(
                 ).encode()
             ).hexdigest()
             metadata: dict[str, Any] = {
-                "provider": "NASA FIRMS",
+                "provider": "GeoJSON",
+                "data_provider": "NASA FIRMS",
                 "source": source,
+                "geometry": {"type": "Point", "coordinates": [longitude, latitude]},
+                "event_type": "thermal_anomaly",
+                "event_status": "detected",
                 "latitude": latitude,
                 "longitude": longitude,
                 "satellite": satellite,
