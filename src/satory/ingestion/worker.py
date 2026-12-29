@@ -22,6 +22,7 @@ from satory.ingestion.storage import create_object_store
 from satory.search import BGE_M3_MODEL_KEY
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
+from satory.eurostat_service import EurostatIngestionService
 
 logger = logging.getLogger("satory.worker")
 
@@ -38,9 +39,15 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         object_store = create_object_store(settings)
+        statistics_repository = PostgresStatisticsRepository(engine)
         statistics_service = WorldBankIngestionService(
             repository,
-            PostgresStatisticsRepository(engine),
+            statistics_repository,
+            object_store,
+        )
+        eurostat_service = EurostatIngestionService(
+            repository,
+            statistics_repository,
             object_store,
         )
         embedding_service = None
@@ -123,6 +130,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     endpoint = repository.get_enabled_endpoint(job.object_id)
                     if endpoint.format == "worldbank_json":
                         await statistics_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "eurostat_jsonstat":
+                        await eurostat_service.fetch_endpoint(job.object_id)
                     else:
                         await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
