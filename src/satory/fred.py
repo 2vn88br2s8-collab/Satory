@@ -157,7 +157,7 @@ def parse_fred_release_page(payload: bytes) -> tuple[dict[str, Any], list[FREDSe
                 for source in sources
                 if isinstance(source, dict)
             ],
-            "has_more": bool(data.get("has_more", False)),
+            "has_more": data.get("has_more") is True or data.get("has_more") == "true",
             "next_cursor": data.get("next_cursor"),
         },
         series_list,
@@ -179,7 +179,7 @@ class FREDClient:
         max_pages: int = 100,
         max_observations: int = 2_000_000,
     ) -> None:
-        if api_token is not None and not re.fullmatch(r"[a-z0-9]{32}", api_token):
+        if api_token is not None and not re.fullmatch(r"[A-Za-z0-9]{32}", api_token):
             raise ValueError("FRED API v2 token must be 32 lowercase alphanumeric characters")
         if min(max_page_bytes, max_total_bytes, max_pages, max_observations) < 1:
             raise ValueError("FRED safety limits must be positive")
@@ -231,7 +231,7 @@ class FREDClient:
             release_metadata: dict[str, Any] | None = None
             total_bytes = 0
             total_observations = 0
-            fetched_at = datetime.now(UTC)
+            fetched_at = None
 
             for _page_number in range(self._max_pages):
                 params: dict[str, str | int] = {
@@ -303,10 +303,12 @@ class FREDClient:
                     entry["metadata"] = series
                     for observation in series.observations:
                         previous = entry["observations"].get(observation.date)
-                        if previous is not None and previous != observation:
-                            raise SourceFetchError(
-                                "FRED pagination returned conflicting duplicate observations"
-                            )
+                        if previous is not None:
+                            if previous != observation:
+                                raise SourceFetchError(
+                                    "FRED pagination returned conflicting duplicate observations"
+                                )
+                            continue
                         entry["observations"][observation.date] = observation
                         total_observations += 1
                         if total_observations > self._max_observations:
@@ -339,6 +341,7 @@ class FREDClient:
 
         if release_metadata is None:
             raise SourceFetchError("FRED API returned no release page")
+        fetched_at = datetime.now(UTC)
         series_results = tuple(
             FREDSeries(
                 series_id=entry["metadata"].series_id,
