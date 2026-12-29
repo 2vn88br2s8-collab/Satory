@@ -495,11 +495,23 @@ async def run_check() -> None:
             search_results = PostgresSearchService().search(
                 connection, "Full article text", limit=10
             )
-        article_hits = [
+        article_version_hits = [
             result
             for result in search_results
             if result["document_version_id"] == article_row["id"]
         ]
+        article_hits = [
+            result
+            for result in article_version_hits
+            if result["content_origin"] == "article_body"
+        ]
+        summary_hits = [
+            result
+            for result in article_version_hits
+            if result["content_origin"] == "feed_title_summary"
+        ]
+        if not summary_hits or any(result["excerpt"] is not None for result in summary_hits):
+            raise AssertionError("Search exposed feed summary without redistribution permission")
         if len(article_hits) != 1:
             with engine.connect() as connection:
                 search_diagnostics = connection.execute(
