@@ -6,7 +6,6 @@ import pytest
 from satory.ingestion.cap import parse_cap_alert
 from satory.ingestion.rss import RSSAdapter
 
-
 CAP = b"""<?xml version="1.0" encoding="UTF-8"?>
 <alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
   <identifier>issuer.example/123</identifier>
