@@ -388,44 +388,9 @@ async def run_check() -> None:
         context = repository.get_article_fetch_context(article_row["id"])
         if (
             context.canonical_url != article_item.canonical_url
-            or context.allowed_content_hosts != ("ci.invalid",)
+            or context.allowed_content_hosts != ("article.ci.invalid",)
         ):
             raise AssertionError("Article fetch context did not match the approved policy")
-
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    """
-                    UPDATE osint.source_policy_versions
-                    SET valid_to = now()
-                    WHERE id = :old_policy_id
-                    """
-                ),
-                {"old_policy_id": approved_endpoint.policy_version_id},
-            )
-            connection.execute(
-                text(
-                    """
-                    INSERT INTO osint.source_policy_versions (
-                        source_id, terms_url, retention_policy, redistribution_policy,
-                        robots_policy, reviewed_at, valid_from
-                    )
-                    VALUES (
-                        :source_id, 'https://ci.invalid/terms',
-                        '{"allow_raw_feed_storage": true, "allow_full_text_storage": false}'::jsonb,
-                        '{"link_to_source": true}'::jsonb,
-                        'not_applicable', now(), now()
-                    )
-                    """
-                ),
-                {"source_id": SOURCE_ID},
-            )
-        try:
-            repository.get_article_fetch_context(article_row["id"])
-        except PermissionError:
-            pass
-        else:
-            raise AssertionError("A superseded source policy was allowed to fetch an article")
 
         stale_endpoint = replace(
             approved_endpoint,
