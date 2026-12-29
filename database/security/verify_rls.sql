@@ -85,7 +85,7 @@ BEGIN
         RAISE EXCEPTION 'Analyst should see only their own delivered alert; found %', visible_alert_count;
     END IF;
 END
-$;
+$$;
 
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000001', true);
 
@@ -106,7 +106,7 @@ BEGIN
         RAISE EXCEPTION 'Research owner should see only their own delivered alert; found %', visible_alert_count;
     END IF;
 END
-$;
+$$;
 
 RESET ROLE;
 ROLLBACK;
