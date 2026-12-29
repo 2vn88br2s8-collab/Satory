@@ -5,8 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY pyproject.toml alembic.ini ./
 COPY src ./src
+COPY migrations ./migrations
+COPY database ./database
 RUN pip install --no-cache-dir .
 
 RUN useradd --create-home --uid 10001 appuser
