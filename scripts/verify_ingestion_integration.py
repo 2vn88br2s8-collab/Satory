@@ -415,15 +415,19 @@ async def run_check() -> None:
         ):
             raise AssertionError("Article fetch context did not match the approved policy")
 
-        approved_extraction_job = queue.claim_one(
-            worker_id, job_types=("extract_document",)
-        )
-        if approved_extraction_job is None or approved_extraction_job.object_id != article_row["id"]:
-            raise AssertionError("Approved article summary extraction job was not claimable")
-        if extraction.process_version(approved_extraction_job.object_id) < 1:
-            raise AssertionError("Approved article feed summary did not produce a chunk")
-        if not queue.complete(approved_extraction_job.id, worker_id):
-            raise AssertionError("Could not complete approved article summary extraction")
+        approved_summary_completed = False
+        while True:
+            summary_job = queue.claim_one(worker_id, job_types=("extract_document",))
+            if summary_job is None:
+                break
+            if extraction.process_version(summary_job.object_id) < 1:
+                raise AssertionError("Article feed summary did not produce a chunk")
+            if not queue.complete(summary_job.id, worker_id):
+                raise AssertionError("Could not complete article summary extraction")
+            if summary_job.object_id == article_row["id"]:
+                approved_summary_completed = True
+        if not approved_summary_completed:
+            raise AssertionError("Approved article summary extraction job was not processed")
 
         approved_fetch_job = queue.claim_one(worker_id, job_types=("fetch_article",))
         if approved_fetch_job is None or approved_fetch_job.object_id != article_row["id"]:
