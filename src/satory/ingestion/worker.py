@@ -8,10 +8,10 @@ import httpx
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.ingestion.extraction import DocumentExtractionService
+from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
@@ -31,7 +31,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         service = RSSIngestionService(
             repository,
-            RSSAdapter(client),
+            MultiSourceAdapter(client),
             create_object_store(settings),
         )
         logger.info("Worker started: %s", worker_id)
