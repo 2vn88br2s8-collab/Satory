@@ -119,3 +119,20 @@ Implemented in `src/satory/statistics.py`:
 - PostgreSQL integration now uses a synthetic World Bank fixture to verify raw-object retention, dataset/version creation, numeric and missing/forecast observations, country-place links, dimensions and duplicate-snapshot idempotence. This is not a live provider call.
 - GitHub Actions run [#436](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52613623342) passed Python/Ruff, frontend build and PostgreSQL schema + statistical persistence integration.
 - No live World Bank API connectivity or production data has been verified. Next: add Eurostat SDMX/JSON-stat, UNdata and IMF SDMX using the same versioned statistical storage model, then country-specific national statistics offices and central banks.
+
+
+## Second statistical API adapter — Eurostat JSON-stat 2.0
+
+Official API documentation:
+- [Eurostat API introduction](https://ec.europa.eu/eurostat/en/web/user-guides/data-browser/api-data-access/api-introduction): public API access is free; datasets refresh twice daily; the provider exposes only the latest observation version, not historical vintages.
+- [Statistics API detailed guide](https://ec.europa.eu/eurostat/en/web/user-guides/data-browser/api-data-access/api-detailed-guidelines/api-statistics): REST endpoint returns JSON-stat 2.0.
+- [SDMX API overview](https://ec.europa.eu/eurostat/en/web/user-guides/data-browser/api-data-access/api-introduction): SDMX 2.1/3.0 and Catalogue API provide dataflow/metadata discovery; large extractions can require asynchronous processing.
+
+Implemented:
+- `src/satory/eurostat.py`: bounded REST client and JSON-stat 2.0 parser for dense and sparse values, dimension indexes/labels, units, geography, periods and status flags. Explicit status-only missing cells are preserved; invalid dimension indexes, oversized Cartesian cell counts and oversized responses are rejected.
+- `src/satory/eurostat_service.py`: policy-gated endpoint ingestion, raw JSON-stat object storage and immutable dataset snapshot persistence.
+- `eurostat_jsonstat` is wired through source registry, scheduler and worker. Initial `nama_10_gdp` source is a disabled candidate pending dataset-specific terms/retention review.
+- Statistical observations retain all Eurostat dimensions (frequency, unit, geo, time and any dataset-specific dimensions), link ISO2 geographies to country places where possible, preserve provisional/missing status and exact values, and deduplicate snapshots by content hash.
+- Synthetic PostgreSQL integration verifies dataset/version/raw object, 4 dimensions per observation, Germany/France place links, provisional value, explicit missing value and duplicate snapshot idempotence. It does not call Eurostat live.
+- GitHub Actions run [#454](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52615393449) passed Python/Ruff, frontend build and PostgreSQL integration.
+- **Not yet implemented:** Eurostat SDMX 3.0 dataflow/DSD/codelist catalogue discovery and asynchronous extraction. The current adapter is the smaller Statistics API JSON-stat path; large queries must be narrowed until async handling is added.
