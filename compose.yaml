@@ -25,13 +25,17 @@ services:
     build: .
     environment:
       SATORY_DATABASE_URL: ${SATORY_DATABASE_URL:-postgresql+psycopg://satory_app:change-this-app-password@db:5432/satory}
+      SATORY_RAW_STORAGE_ROOT: /var/lib/satory/raw
       SATORY_MIGRATION_DATABASE_URL: ${SATORY_MIGRATION_DATABASE_URL:-postgresql+psycopg://satory_admin:change-this-admin-password@db:5432/satory}
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - satory_raw_data:/var/lib/satory/raw
     restart: unless-stopped
 
 volumes:
   satory_pgdata:
+  satory_raw_data:
