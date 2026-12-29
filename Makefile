@@ -1,4 +1,4 @@
-.PHONY: up down logs db-init test lint
+.PHONY: up down logs db-init test lint backup restore
 
 up:
 	docker compose up -d --build
@@ -17,3 +17,10 @@ test:
 
 lint:
 	ruff check src tests
+
+backup:
+	sh scripts/backup-db.sh
+
+restore:
+	@test -n "$(BACKUP)" || (echo "Set BACKUP=/path/to/file.dump" >&2; exit 2)
+	SATORY_CONFIRM_RESTORE="$${SATORY_CONFIRM_RESTORE:-}" sh scripts/restore-db.sh "$(BACKUP)"
