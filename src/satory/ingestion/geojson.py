@@ -1,7 +1,7 @@
 import json
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
