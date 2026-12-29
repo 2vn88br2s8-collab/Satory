@@ -87,6 +87,17 @@ class PostgresMapService:
                     ll.source_document_version_id,
                     d.canonical_url AS source_url,
                     s.name AS source_name,
+                    dv.metadata->>'alert_severity' AS alert_severity,
+                    dv.metadata->>'alert_urgency' AS alert_urgency,
+                    dv.metadata->>'alert_certainty' AS alert_certainty,
+                    dv.metadata->>'alert_status' AS alert_status,
+                    dv.metadata->>'alert_message_type' AS alert_message_type,
+                    dv.metadata->>'alert_effective' AS alert_effective,
+                    dv.metadata->>'alert_onset' AS alert_onset,
+                    dv.metadata->>'alert_expires' AS alert_expires,
+                    dv.metadata->>'alert_ends' AS alert_ends,
+                    dv.metadata->>'alert_area_description' AS alert_area_description,
+                    dv.metadata->>'alert_response' AS alert_response,
                     ST_AsGeoJSON(ll.geom)::jsonb AS geometry
                 FROM latest_locations AS ll
                 JOIN osint.events AS e ON e.id = ll.event_id
@@ -152,6 +163,17 @@ class PostgresMapService:
                         ),
                         "source_url": row["source_url"],
                         "source_name": row["source_name"],
+                        "alert_severity": row["alert_severity"],
+                        "alert_urgency": row["alert_urgency"],
+                        "alert_certainty": row["alert_certainty"],
+                        "alert_status": row["alert_status"],
+                        "alert_message_type": row["alert_message_type"],
+                        "alert_effective": row["alert_effective"],
+                        "alert_onset": row["alert_onset"],
+                        "alert_expires": row["alert_expires"],
+                        "alert_ends": row["alert_ends"],
+                        "alert_area_description": row["alert_area_description"],
+                        "alert_response": row["alert_response"],
                     },
                 }
             )
