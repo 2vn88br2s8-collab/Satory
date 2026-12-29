@@ -11,7 +11,7 @@ from satory.db import get_ingestion_engine
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
-from satory.ingestion.storage import FileObjectStore
+from satory.ingestion.storage import create_object_store
 
 
 async def _run(endpoint_id: UUID) -> None:
@@ -20,7 +20,7 @@ async def _run(endpoint_id: UUID) -> None:
         service = RSSIngestionService(
             PostgresIngestionRepository(get_ingestion_engine()),
             RSSAdapter(client),
-            FileObjectStore(settings.raw_storage_root),
+            create_object_store(settings),
         )
         summary = await service.fetch_endpoint(endpoint_id)
     print(json.dumps(asdict(summary), default=str, ensure_ascii=False, indent=2))
