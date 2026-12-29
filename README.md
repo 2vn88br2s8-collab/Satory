@@ -1,0 +1,55 @@
+# Satori
+
+**Global Intelligence & Situational Awareness Platform**
+
+Satori is an open-source platform concept for building a continuously updated, evidence-grounded picture of global events, relationships, risks, and change over time. It combines open-source information, structured datasets, geospatial context, historical reconstruction, and user-directed analytical workflows.
+
+## Product principles
+
+- **Global scope:** countries, territories, institutions, companies, public actors, events, resources, infrastructure, and cross-border relationships.
+- **Evidence first:** important claims should be traceable to source documents and specific supporting passages.
+- **Source transparency:** preserve provenance, publication and observation times, licensing, coverage, latency, and known limitations.
+- **Epistemic separation:** distinguish verified facts, attributed statements, analytical assessments, hypotheses, and machine-generated inferences.
+- **Competing evidence:** expose corroboration, contradictions, source independence, uncertainty, and information gaps.
+- **Historical depth:** reconstruct what happened and what was knowable at a given point in time; preserve late-arriving evidence separately.
+- **Human-directed foresight:** future scenarios and strategic planning are initiated and parameterized by the user. The system does not autonomously make decisions or take action.
+- **Responsible monitoring:** automated signals are prompts for verification, not claims of certainty.
+
+## Planned capabilities
+
+- Layered interactive world map with time navigation, filters, areas of interest, provenance, and confidence indicators.
+- Political, diplomatic, conflict, economic, trade, energy, resource, transport, humanitarian, environmental, and information layers.
+- Global emergency and crisis monitoring.
+- Historical timelines, state snapshots, playback, and date-to-date comparison.
+- Entity and relationship profiles with versioned history.
+- Source and document ingestion, deduplication, extraction, claim-level evidence, and research workflows.
+- User-configurable passive, active-monitoring, and research modes.
+- User-initiated scenario modeling and strategic option analysis.
+- Public satellite and Earth-observation catalogues and products.
+- Carefully qualified public aviation and maritime context, accounting for incomplete coverage and licensing constraints.
+
+## Architecture direction
+
+The initial direction is a modular monolith:
+
+- Python 3.12 application layer.
+- PostgreSQL 16 as the canonical system of record.
+- PostGIS for spatial data and pgvector for semantic retrieval.
+- S3-compatible object storage for source originals and media.
+- SQLAlchemy 2 and Alembic for persistence and migrations.
+- Background ingestion and processing jobs with durable state and retries.
+- Search, graph, and analytical projections derived from canonical records.
+
+The database design distinguishes sources, documents and versions, events, claims, evidence, observations, relationships, geometries, and temporal versions.
+
+## Repository status
+
+This repository is an initial project foundation. The database DDL is a draft and must be reviewed and tested against a disposable PostgreSQL 16 environment before production use. Required PostgreSQL extensions must be installed by the database administrator. Workspace isolation and row-level security must be completed before exposing multi-user access.
+
+## Documentation
+
+Project requirements and architecture decisions are being developed alongside this repository. Implementation should follow reviewed specifications and preserve traceability from analytical outputs to their underlying evidence.
+
+## License
+
+No license has been selected yet. Until a license is added, default copyright applies; do not assume the code is licensed for reuse.
