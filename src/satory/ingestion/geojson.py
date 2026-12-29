@@ -39,10 +39,14 @@ class GeoJSONAdapter:
         *,
         user_agent: str = "Satory/0.1 (+https://github.com/2vn88br2s8-collab/Satory)",
         max_response_bytes: int = 10 * 1024 * 1024,
+        max_features: int = 20_000,
     ) -> None:
+        if max_response_bytes < 1 or max_features < 1:
+            raise ValueError("GeoJSON response and feature limits must be positive")
         self._client = client
         self._user_agent = user_agent
         self._max_response_bytes = max_response_bytes
+        self._max_features = max_features
 
     async def fetch(
         self,
@@ -110,6 +114,12 @@ class GeoJSONAdapter:
         if not isinstance(features, list):
             raise SourceFetchError(
                 "JSON response is not a GeoJSON FeatureCollection",
+                retryable=False,
+            )
+        if len(features) > self._max_features:
+            raise SourceFetchError(
+                f"GeoJSON feature-count limit of {self._max_features} exceeded",
+                status_code=response.status_code,
                 retryable=False,
             )
 
