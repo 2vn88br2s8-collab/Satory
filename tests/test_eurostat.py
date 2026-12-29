@@ -11,7 +11,6 @@ from satory.eurostat import (
 )
 from satory.ingestion.models import SourceFetchError
 
-
 JSONSTAT = {
     "version": "2.0",
     "class": "dataset",
@@ -120,7 +119,10 @@ def test_eurostat_client_requests_official_jsonstat_api() -> None:
             )
 
     result = asyncio.run(run())
-    assert "ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp" in observed["url"]
+    assert (
+        "ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp"
+        in observed["url"]
+    )
     assert observed["params"] == {
         "format": "JSON",
         "lang": "EN",
