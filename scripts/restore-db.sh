@@ -30,7 +30,6 @@ docker compose exec -T db pg_restore \
   --clean \
   --if-exists \
   --no-owner \
-  --no-acl \
   --exit-on-error - < "$backup_file"
 
 echo "Restore completed. Starting API..."
