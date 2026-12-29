@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Annotated
 from uuid import UUID
 
 import jwt
@@ -60,8 +61,8 @@ def verify_access_token(token: str, settings: Settings) -> dict:
 
 
 def get_request_context(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    workspace_id: UUID | None = Header(default=None, alias="X-Workspace-ID"),
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    workspace_id: Annotated[UUID | None, Header(alias="X-Workspace-ID")] = None,
 ) -> Iterator[AuthenticatedRequest]:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
