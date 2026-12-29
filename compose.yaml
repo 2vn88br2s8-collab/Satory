@@ -1,0 +1,34 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: infra/postgres/Dockerfile
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-satory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}
+      POSTGRES_DB: ${POSTGRES_DB:-satory}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - satory_pgdata:/var/lib/postgresql/data
+      - ./database:/workspace/database:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U satory -d satory"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment:
+      SATORY_DATABASE_URL: ${SATORY_DATABASE_URL:-postgresql+psycopg://satory:change-this-local-password@db:5432/satory}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+volumes:
+  satory_pgdata:
