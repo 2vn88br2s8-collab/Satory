@@ -196,3 +196,8 @@ CAP is a transport/message standard, not a guarantee of truth, authenticity or c
 ## Government and private statistics / analysis institutions
 
 See [the country-by-country institutional source registry](institutional-registry.md) for the discovery taxonomy, international APIs (World Bank, Eurostat, UNdata, IMF, OECD, FRED), private-provider due diligence queue, required metadata and phased integration plan. It is a discovery baseline, not a claim that these providers have already been connected.
+
+
+## Public webcams and street-level imagery
+
+See [the global webcam source plan](webcams.md). Windy Webcams API v3 supports viewport map clusters and camera details; the backend-only adapter and authenticated map endpoint are implemented, but no API key or live feed has been configured. KartaView is a separate historical street-imagery source, not a live webcam network. Municipal and road-authority traffic cameras must be discovered country by country. No source provides complete live coverage of every street.
