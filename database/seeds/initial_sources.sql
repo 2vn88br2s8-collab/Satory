@@ -30,6 +30,14 @@ VALUES
     ARRAY['earthquakes','cyclones','floods','disaster_alerts'],
     interval '6 minutes'
 )
+,(
+    '00000000-0000-4000-8000-000000000220',
+    'NASA EONET — Global natural events',
+    'natural_hazard', 'candidate', NULL, 'en',
+    '{"scope":"global"}'::jsonb,
+    ARRAY['wildfires','severe_storms','volcanoes','floods','droughts','ice'],
+    interval '15 minutes'
+)
 ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     expected_interval = EXCLUDED.expected_interval,
@@ -82,6 +90,13 @@ VALUES
     'https://www.gdacs.org/xml/rss_24h.xml',
     'rss', 'rss', 1, 240, interval '6 minutes', false,
     '{"feed_window":"past 24 hours","status_note":"candidate; policy review required"}'::jsonb
+)
+,(
+    '00000000-0000-4000-8000-000000000221',
+    '00000000-0000-4000-8000-000000000220',
+    'https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open',
+    'rest', 'geojson', 1, 96, interval '15 minutes', false,
+    '{"provider":"NASA EONET v3","coverage":"global curated natural events","status_note":"candidate; licence and retention review required"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE SET
     endpoint_url = EXCLUDED.endpoint_url,
