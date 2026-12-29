@@ -1,11 +1,25 @@
 import hashlib
 from dataclasses import dataclass
+from typing import Any, Protocol
 from uuid import UUID
 
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.storage import ObjectStore
+
+
+class SourceAdapter(Protocol):
+    async def fetch(
+        self,
+        url: str,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+        access_method: str,
+        feed_format: str,
+        config: dict[str, Any] | None = None,
+    ):
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +35,7 @@ class RSSIngestionService:
     def __init__(
         self,
         repository: PostgresIngestionRepository,
-        adapter: RSSAdapter,
+        adapter: SourceAdapter,
         object_store: ObjectStore,
     ) -> None:
         self._repository = repository
@@ -37,6 +51,9 @@ class RSSIngestionService:
                 endpoint.url,
                 etag=endpoint.config.get("etag"),
                 last_modified=endpoint.config.get("last_modified"),
+                access_method=endpoint.access_method,
+                feed_format=endpoint.format,
+                config=endpoint.config,
             )
             if result.status == "not_modified":
                 self._repository.finish_not_modified(endpoint, fetch_run_id, result)
@@ -46,7 +63,11 @@ class RSSIngestionService:
                 raise SourceFetchError("Successful feed response has no payload")
 
             digest = hashlib.sha256(result.raw_payload).hexdigest()
-            suffix = "atom" if (result.media_type or "").lower().find("atom") >= 0 else "xml"
+            media_type = (result.media_type or "").lower()
+            if "json" in media_type:
+                suffix = "geojson" if "geo+json" in media_type else "json"
+            else:
+                suffix = "atom" if "atom" in media_type else "xml"
             storage_uri = self._object_store.put(
                 f"{endpoint.source_id}/{digest}.{suffix}",
                 result.raw_payload,
