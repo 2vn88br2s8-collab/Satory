@@ -109,3 +109,63 @@ def test_search_endpoint_rejects_invalid_limit(monkeypatch):
         main.app.dependency_overrides.pop(main.get_request_context, None)
 
     assert response.status_code == 422
+
+
+
+def test_semantic_search_uses_pinned_model_and_vector_index():
+    row = {
+        "document_chunk_id": "chunk-1",
+        "content_origin": "article_body",
+        "policy_version_id": "policy-1",
+    }
+    connection = FakeConnection([row])
+    vector = [1.0] + [0.0] * 1023
+
+    results = PostgresSearchService().semantic_search(
+        connection, vector, limit=8
+    )
+
+    assert results == [row]
+    assert connection.params["limit"] == 8
+    assert connection.params["query_vector"].startswith("[1,0,0")
+    assert "BAAI/bge-m3@" in connection.statement
+    assert "vector(1024)" in connection.statement
+
+
+def test_semantic_search_rejects_wrong_vector_dimension():
+    connection = FakeConnection([])
+
+    try:
+        PostgresSearchService().semantic_search(connection, [0.1, 0.2])
+    except ValueError as exc:
+        assert "1024 dimensions" in str(exc)
+    else:
+        raise AssertionError("Invalid query vector dimension was accepted")
+    assert connection.statement is None
+
+
+def test_hybrid_search_fuses_lexical_and_semantic_ranks(monkeypatch):
+    service = PostgresSearchService()
+    lexical_rows = [
+        {"document_chunk_id": "chunk-a", "rank": 0.9, "content_origin": "article_body"},
+        {"document_chunk_id": "chunk-b", "rank": 0.7, "content_origin": "feed_title_summary"},
+    ]
+    semantic_rows = [
+        {"document_chunk_id": "chunk-a", "rank": 0.8, "content_origin": "article_body"},
+        {"document_chunk_id": "chunk-c", "rank": 0.6, "content_origin": "article_body"},
+    ]
+    monkeypatch.setattr(service, "search", lambda *args, **kwargs: lexical_rows)
+    monkeypatch.setattr(
+        service, "semantic_search", lambda *args, **kwargs: semantic_rows
+    )
+
+    results = service.hybrid_search(
+        FakeConnection([]), "article query", [1.0] + [0.0] * 1023, limit=3
+    )
+
+    assert [row["document_chunk_id"] for row in results] == [
+        "chunk-a",
+        "chunk-b",
+        "chunk-c",
+    ]
+    assert results[0]["hybrid_score"] > results[1]["hybrid_score"]
