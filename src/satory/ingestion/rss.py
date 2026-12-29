@@ -113,6 +113,8 @@ class RSSAdapter:
         user_agent: str = "Satory/0.1 (+https://github.com/2vn88br2s8-collab/Satory)",
         max_response_bytes: int = 10 * 1024 * 1024,
     ) -> None:
+        if max_response_bytes < 1:
+            raise ValueError("Feed response byte limit must be positive")
         self._client = client
         self._user_agent = user_agent
         self._max_response_bytes = max_response_bytes
@@ -138,49 +140,62 @@ class RSSAdapter:
         if last_modified:
             headers["If-Modified-Since"] = last_modified
 
+        fetched_at = datetime.now(UTC)
         try:
-            response = await self._client.get(url, headers=headers, follow_redirects=True)
+            async with self._client.stream(
+                "GET", url, headers=headers, follow_redirects=False
+            ) as response:
+                status = response.status_code
+                response_headers = response.headers
+                if 300 <= status < 400 and status != 304:
+                    raise SourceFetchError(
+                        "Source redirects are disabled; register the destination as a reviewed endpoint",
+                        status_code=status,
+                        retryable=False,
+                    )
+                if status == 304:
+                    return FetchResult(
+                        status="not_modified",
+                        http_status=304,
+                        fetched_at=fetched_at,
+                        items=(),
+                        raw_payload=None,
+                        etag=response_headers.get("ETag") or etag,
+                        last_modified=response_headers.get("Last-Modified") or last_modified,
+                        media_type=response_headers.get("Content-Type"),
+                    )
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    raise SourceFetchError(
+                        f"Feed request failed with HTTP {status}",
+                        status_code=status,
+                        retryable=status in {408, 425, 429} or status >= 500,
+                    ) from exc
+
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(body) + len(chunk) > self._max_response_bytes:
+                        raise SourceFetchError(
+                            f"Feed response exceeds the {self._max_response_bytes}-byte limit",
+                            status_code=status,
+                            retryable=False,
+                        )
+                    body.extend(chunk)
+                raw_payload = bytes(body)
+        except SourceFetchError:
+            raise
         except httpx.HTTPError as exc:
             raise SourceFetchError(str(exc), retryable=True) from exc
 
-        fetched_at = datetime.now(UTC)
-        if response.status_code == 304:
-            return FetchResult(
-                status="not_modified",
-                http_status=304,
-                fetched_at=fetched_at,
-                items=(),
-                raw_payload=None,
-                etag=response.headers.get("ETag") or etag,
-                last_modified=response.headers.get("Last-Modified") or last_modified,
-                media_type=response.headers.get("Content-Type"),
-            )
-
-        try:
-            response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            status = response.status_code
-            raise SourceFetchError(
-                f"Feed request failed with HTTP {status}",
-                status_code=status,
-                retryable=status in {408, 425, 429} or status >= 500,
-            ) from exc
-
-        if len(response.content) > self._max_response_bytes:
-            raise SourceFetchError(
-                f"Feed response exceeds the {self._max_response_bytes}-byte limit",
-                status_code=response.status_code,
-                retryable=False,
-            )
-
-        items = _parse_feed(response.content)
+        items = _parse_feed(raw_payload)
         return FetchResult(
             status="succeeded",
-            http_status=response.status_code,
+            http_status=status,
             fetched_at=fetched_at,
             items=items,
-            raw_payload=response.content,
-            etag=response.headers.get("ETag"),
-            last_modified=response.headers.get("Last-Modified"),
-            media_type=response.headers.get("Content-Type"),
+            raw_payload=raw_payload,
+            etag=response_headers.get("ETag"),
+            last_modified=response_headers.get("Last-Modified"),
+            media_type=response_headers.get("Content-Type"),
         )
