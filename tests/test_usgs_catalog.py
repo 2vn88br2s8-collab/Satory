@@ -42,7 +42,7 @@ def test_nws_active_alert_geojson_endpoint_is_registered():
     sql = SEED.read_text(encoding="utf-8")
     endpoint_id = "00000000-0000-4000-8000-000000000211"
     block_start = sql.index(f"'{endpoint_id}'")
-    block_end = sql.index("\\n),", block_start)
+    block_end = sql.index("\n),", block_start)
     endpoint_block = sql[block_start:block_end]
 
     assert "'US National Weather Service — Active Alerts'" in sql
