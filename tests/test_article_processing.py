@@ -158,7 +158,6 @@ def test_article_text_chunks_preserve_offsets_and_overlap():
     assert chunks[-1][2] == len(source)
 
 
-
 @pytest.mark.asyncio
 async def test_failed_database_persistence_deletes_uploaded_article_object():
     context = make_context()
