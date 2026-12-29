@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
     s3_prefix: str = "satory/raw"
+    embedding_endpoint: str | None = None
+    embedding_api_key: str | None = None
+    embedding_model_key: str = (
+        "BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181"
+    )
+    embedding_dimension: int = 1024
 
 
 @lru_cache
