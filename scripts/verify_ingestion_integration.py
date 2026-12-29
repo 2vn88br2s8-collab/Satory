@@ -145,7 +145,46 @@ async def run_check() -> None:
                             "onset": "2026-12-29T10:05:00-06:00",
                             "expires": "2026-12-29T10:30:00-06:00",
                         },
-                    }
+                    },
+                    {
+                        "type": "Feature",
+                        "id": "https://api.weather.gov/alerts/CI.TEST.2",
+                        "geometry": {
+                            "type": "MultiPolygon",
+                            "coordinates": [
+                                [[
+                                    [-103.0, 39.0],
+                                    [-102.0, 39.0],
+                                    [-102.0, 40.0],
+                                    [-103.0, 40.0],
+                                    [-103.0, 39.0],
+                                ]],
+                                [[
+                                    [-97.0, 39.0],
+                                    [-96.0, 39.0],
+                                    [-96.0, 40.0],
+                                    [-97.0, 40.0],
+                                    [-97.0, 39.0],
+                                ]],
+                            ],
+                        },
+                        "properties": {
+                            "id": "https://api.weather.gov/alerts/CI.TEST.2",
+                            "event": "Flood Warning",
+                            "headline": "Synthetic NWS flood warning",
+                            "description": "Synthetic multi-area alert fixture.",
+                            "areaDesc": "Two test counties, KS",
+                            "severity": "Moderate",
+                            "urgency": "Expected",
+                            "certainty": "Likely",
+                            "status": "Actual",
+                            "messageType": "Alert",
+                            "sent": "2026-12-29T08:00:00-06:00",
+                            "effective": "2026-12-29T08:00:00-06:00",
+                            "onset": "2026-12-29T09:00:00-06:00",
+                            "expires": "2026-12-29T10:00:00-06:00",
+                        },
+                    },
                 ],
             }
             return httpx.Response(
@@ -382,6 +421,7 @@ async def run_check() -> None:
             "https://ci.invalid/usgs/usgs-ci-significant-day",
             "https://ci.invalid/usgs/usgs-ci-magnitude-45",
             "https://api.weather.gov/alerts/CI.TEST.1",
+            "https://api.weather.gov/alerts/CI.TEST.2",
         )
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(handler)
@@ -391,9 +431,11 @@ async def run_check() -> None:
             )
             for endpoint_id in (GEOJSON_ENDPOINT_ID, *usgs_endpoint_ids, NWS_GEOJSON_ENDPOINT_ID):
                 geojson_result = await geojson_service.fetch_endpoint(endpoint_id)
-                if geojson_result.items_saved != 1:
+                expected_items = 2 if endpoint_id == NWS_GEOJSON_ENDPOINT_ID else 1
+                if geojson_result.items_saved != expected_items:
                     raise AssertionError(
-                        f"GeoJSON endpoint {endpoint_id} did not ingest one feature"
+                        f"GeoJSON endpoint {endpoint_id} saved {geojson_result.items_saved}; "
+                        f"expected {expected_items}"
                     )
 
         materializer = GeoEventMaterializer(engine)
@@ -437,8 +479,8 @@ async def run_check() -> None:
                 limit=20,
             )
         map_features = map_result["features"]
-        if len(map_features) != 5:
-            raise AssertionError("Map query did not return four point events and one NWS alert area")
+        if len(map_features) != 6:
+            raise AssertionError("Map query did not return four point events and two NWS alert areas")
         point_features = [
             feature for feature in map_features
             if feature["geometry"]["type"] == "Point"
@@ -447,29 +489,43 @@ async def run_check() -> None:
             feature for feature in map_features
             if feature["geometry"]["type"] == "Polygon"
         ]
-        if len(point_features) != 4 or len(alert_features) != 1:
-            raise AssertionError("Map query did not preserve point and polygon geometry types")
+        if len(point_features) != 4 or len(alert_features) != 2:
+            raise AssertionError("Map query did not preserve point and alert-area geometries")
         if any(
             feature["properties"]["event_type"] != "earthquake"
             for feature in point_features
         ):
             raise AssertionError("Earthquake map event type was not preserved")
-        if alert_features[0]["properties"]["event_type"] != "Tornado Warning":
-            raise AssertionError("NWS alert event type was not preserved")
-        if alert_features[0]["properties"]["location_role"] != "affected_area":
-            raise AssertionError("NWS alert polygon was not classified as an affected area")
-        if alert_features[0]["properties"]["source_url"] != (
-            "https://api.weather.gov/alerts/CI.TEST.1"
+        alerts_by_url = {
+            feature["properties"]["source_url"]: feature for feature in alert_features
+        }
+        tornado_alert = alerts_by_url["https://api.weather.gov/alerts/CI.TEST.1"]
+        flood_alert = alerts_by_url["https://api.weather.gov/alerts/CI.TEST.2"]
+        if tornado_alert["geometry"]["type"] != "Polygon":
+            raise AssertionError("NWS Polygon geometry was not preserved")
+        if flood_alert["geometry"]["type"] != "MultiPolygon":
+            raise AssertionError("NWS MultiPolygon geometry was not preserved")
+        if any(
+            feature["properties"]["location_role"] != "affected_area"
+            for feature in alert_features
         ):
-            raise AssertionError("NWS alert source provenance was not preserved")
-        if alert_features[0]["properties"]["occurred_from"] != datetime(
+            raise AssertionError("NWS alert areas were not classified as affected areas")
+        if tornado_alert["properties"]["event_type"] != "Tornado Warning":
+            raise AssertionError("NWS alert event type was not preserved")
+        if tornado_alert["properties"]["occurred_from"] != datetime(
             2026, 12, 29, 16, 5, tzinfo=UTC
         ):
             raise AssertionError("NWS alert onset was not preserved")
-        if alert_features[0]["properties"]["occurred_to"] != datetime(
+        if tornado_alert["properties"]["occurred_to"] != datetime(
             2026, 12, 29, 16, 30, tzinfo=UTC
         ):
             raise AssertionError("NWS alert expiry was not preserved")
+        if tornado_alert["properties"]["alert_severity"] != "Severe":
+            raise AssertionError("NWS alert severity was not exposed on the map")
+        if tornado_alert["properties"]["alert_urgency"] != "Immediate":
+            raise AssertionError("NWS alert urgency was not exposed on the map")
+        if flood_alert["properties"]["alert_certainty"] != "Likely":
+            raise AssertionError("NWS alert certainty was not exposed on the map")
         map_coordinates = {
             tuple(feature["geometry"]["coordinates"][:2])
             for feature in point_features
