@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 from dataclasses import replace
 import tempfile
 from datetime import UTC, datetime
@@ -14,17 +15,21 @@ from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService
 from satory.ingestion.extraction import DocumentExtractionService
+from satory.ingestion.geo_events import GeoEventMaterializer
+from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import FeedItem, FetchResult
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
+from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satory.ingestion.storage import FileObjectStore
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
+GEOJSON_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000131")
 APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
 STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
@@ -84,6 +89,36 @@ async def run_check() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
+        if request.url.path == "/geo.json":
+            geojson_payload = {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "id": "satory-ci-earthquake-1",
+                        "geometry": {
+                            "type": "Point",
+                            "coordinates": [30.5234, 50.4501, 10.0],
+                        },
+                        "properties": {
+                            "url": "https://ci.invalid/earthquakes/satory-ci-earthquake-1",
+                            "title": "Satory CI earthquake map event",
+                            "place": "Synthetic test location near Kyiv",
+                            "time": 1798542000000,
+                            "mag": 4.2,
+                            "magType": "ml",
+                            "type": "earthquake",
+                            "status": "reviewed",
+                        },
+                    }
+                ],
+            }
+            return httpx.Response(
+                200,
+                content=json.dumps(geojson_payload).encode("utf-8"),
+                headers={"Content-Type": "application/geo+json"},
+                request=request,
+            )
         calls += 1
         if calls == 1:
             return httpx.Response(
