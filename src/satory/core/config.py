@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     app_name: str = "Satory API"
     environment: str = "development"
     raw_storage_root: Path = Path("/var/lib/satory/raw")
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
 
 
 @lru_cache
