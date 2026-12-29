@@ -19,6 +19,12 @@ def test_parse_firms_csv_normalizes_detection_and_marks_uncertainty() -> None:
     assert item.published_at.isoformat() == "2026-12-29T15:32:00+00:00"
     assert item.metadata["latitude"] == 47.1234
     assert item.metadata["longitude"] == 32.5678
+    assert item.metadata["provider"] == "GeoJSON"
+    assert item.metadata["data_provider"] == "NASA FIRMS"
+    assert item.metadata["geometry"] == {
+        "type": "Point",
+        "coordinates": [32.5678, 47.1234],
+    }
     assert item.metadata["brightness"] == 321.4
     assert item.metadata["brightness_t31"] == 289.2
     assert item.metadata["frp_mw"] == 12.7
