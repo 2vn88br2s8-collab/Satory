@@ -1,9 +1,11 @@
 import json
+from urllib.parse import urlsplit
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
+from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 from satory.ingestion.rss import RSSAdapter
 
@@ -40,6 +42,7 @@ class GeoJSONAdapter:
         user_agent: str = "Satory/0.1 (+https://github.com/2vn88br2s8-collab/Satory)",
         max_response_bytes: int = 10 * 1024 * 1024,
         max_features: int = 20_000,
+        pin_dns: bool = False,
     ) -> None:
         if max_response_bytes < 1 or max_features < 1:
             raise ValueError("GeoJSON response and feature limits must be positive")
@@ -47,6 +50,7 @@ class GeoJSONAdapter:
         self._user_agent = user_agent
         self._max_response_bytes = max_response_bytes
         self._max_features = max_features
+        self._pin_dns = pin_dns
 
     async def fetch(
         self,
@@ -71,8 +75,18 @@ class GeoJSONAdapter:
             headers["If-Modified-Since"] = last_modified
 
         fetched_at = datetime.now(UTC)
+        request_client = self._client
         try:
-            async with self._client.stream(
+            if self._pin_dns:
+                parsed = urlsplit(url)
+                if parsed.scheme != "https" or not parsed.hostname:
+                    raise SourceFetchError("Source endpoint must be an HTTPS URL", retryable=False)
+                try:
+                    addresses = await resolve_public_host(parsed.hostname, parsed.port or 443)
+                except ValueError as exc:
+                    raise SourceFetchError(str(exc), retryable=False) from exc
+                request_client = httpx.AsyncClient(transport=_PinnedHTTPTransport(addresses), follow_redirects=False, trust_env=False, timeout=self._client.timeout, headers=self._client.headers)
+            async with request_client.stream(
                 "GET", url, headers=headers, follow_redirects=False
             ) as response:
                 status = response.status_code
@@ -118,6 +132,9 @@ class GeoJSONAdapter:
             raise
         except httpx.HTTPError as exc:
             raise SourceFetchError(str(exc), retryable=True) from exc
+        finally:
+            if request_client is not self._client:
+                await request_client.aclose()
 
         try:
             payload = json.loads(raw_payload)
@@ -214,8 +231,8 @@ class MultiSourceAdapter:
     """Dispatch supported source endpoints to RSS/Atom or GeoJSON adapters."""
 
     def __init__(self, client: httpx.AsyncClient) -> None:
-        self._rss = RSSAdapter(client)
-        self._geojson = GeoJSONAdapter(client)
+        self._rss = RSSAdapter(client, pin_dns=True)
+        self._geojson = GeoJSONAdapter(client, pin_dns=True)
 
     async def fetch(
         self,
