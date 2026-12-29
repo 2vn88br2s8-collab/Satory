@@ -3,6 +3,7 @@ import ssl
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -216,10 +217,10 @@ async def test_pinned_transport_uses_ip_socket_and_original_hostname_for_tls(tmp
     )
 
     async def handle_connection(reader, writer):
-        await reader.readuntil(b"\\r\\n\\r\\n")
+        await reader.readuntil(b"\r\n\r\n")
         writer.write(
-            b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n"
-            b"Connection: close\\r\\n\\r\\nOK"
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+            b"Connection: close\r\n\r\nOK"
         )
         await writer.drain()
         writer.close()
