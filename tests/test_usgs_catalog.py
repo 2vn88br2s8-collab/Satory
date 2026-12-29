@@ -58,10 +58,10 @@ def test_nasa_eonet_is_registered_as_disabled_global_candidate() -> None:
     source_id = "00000000-0000-4000-8000-000000000220"
     endpoint_id = "00000000-0000-4000-8000-000000000221"
     source_start = sql.index(f"'{source_id}'")
-    source_end = sql.index("\\n),", source_start)
+    source_end = sql.index("\n),", source_start)
     source_block = sql[source_start:source_end]
     endpoint_start = sql.index(f"'{endpoint_id}'")
-    endpoint_end = sql.index("\\n),", endpoint_start)
+    endpoint_end = sql.index("\n),", endpoint_start)
     endpoint_block = sql[endpoint_start:endpoint_end]
 
     assert "'NASA EONET — Global natural events'" in source_block
