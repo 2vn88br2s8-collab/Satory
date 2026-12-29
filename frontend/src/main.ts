@@ -167,7 +167,7 @@ async function loadWebcamGeoJson(): Promise<object> {
     );
     const updated = escapeHtml(camera.last_updated_on ?? "время обновления неизвестно");
     const detail = camera.detail_url ?? "https://www.windy.com/webcams";
-    const image = camera.image_url
+    const image = camera.image_url && camera.detail_url
       ? '<a href="' + escapeHtml(detail) + '" target="_blank" rel="noopener noreferrer">' +
         '<img src="' + escapeHtml(camera.image_url) + '" alt="' + title +
         '" style="display:block;max-width:260px;width:100%;height:auto"></a>'
@@ -198,6 +198,22 @@ async function loadWebcamGeoJson(): Promise<object> {
     };
   });
   return { type: "FeatureCollection", features };
+}
+
+let webcamRefreshInFlight = false;
+
+async function refreshWebcams(): Promise<void> {
+  if (!active.webcams || webcamRefreshInFlight) return;
+  webcamRefreshInFlight = true;
+  try {
+    await setLayer("webcams", true, true);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    const label = document.querySelector<HTMLDivElement>(".coordinates");
+    if (label) label.textContent = "WEBCAMS · " + message;
+  } finally {
+    webcamRefreshInFlight = false;
+  }
 }
 
 async function setLayer(id: LayerId, enabled: boolean, refresh = false): Promise<void> {
@@ -266,13 +282,14 @@ viewer.camera.moveEnd.addEventListener(() => {
   const lon = (center.longitude * 180) / Math.PI;
   const node = document.querySelector<HTMLDivElement>("#coordinates");
   if (node) node.textContent = "CAMERA · " + lat.toFixed(2) + "° / " + lon.toFixed(2) + "°";
-  if (active.webcams) {
-    void setLayer("webcams", true, true).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      const label = document.querySelector<HTMLDivElement>(".coordinates");
-      if (label) label.textContent = "WEBCAMS · " + message;
-    });
-  }
+  if (active.webcams) void refreshWebcams();
 });
 
-window.addEventListener("beforeunload", () => viewer.destroy(), { once: true });
+const webcamRefreshTimer = window.setInterval(() => {
+  void refreshWebcams();
+}, 8 * 60 * 1000);
+
+window.addEventListener("beforeunload", () => {
+  window.clearInterval(webcamRefreshTimer);
+  viewer.destroy();
+}, { once: true });
