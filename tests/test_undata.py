@@ -138,7 +138,7 @@ def test_undata_client_caps_response_and_rejects_redirects() -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(redirect)) as client:
             return await UNDataClient(
                 client=client, pin_dns=False
-            ).fetch_dataflow("DF_TEST")
+            ).fetch_dataflow("DF_TEST", series_key=".")
 
     with pytest.raises(SourceFetchError, match="redirects are disabled"):
         asyncio.run(run_redirect())
