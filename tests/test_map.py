@@ -1,0 +1,127 @@
+from types import SimpleNamespace
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+import satory.main as main
+from satory.map import PostgresMapService
+
+
+class FakeResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+
+class FakeConnection:
+    def __init__(self, rows):
+        self.rows = rows
+        self.statement = None
+        self.params = None
+
+    def execute(self, statement, params):
+        self.statement = str(statement)
+        self.params = params
+        return FakeResult(self.rows)
+
+
+def test_map_service_returns_geojson_feature_collection():
+    event_id = uuid4()
+    connection = FakeConnection(
+        [
+            {
+                "event_id": event_id,
+                "event_status": "open",
+                "summary": "Earthquake near Kyiv",
+                "title": "Magnitude 4.2 earthquake",
+                "description": "Test event",
+                "event_type": "earthquake",
+                "occurred_from": None,
+                "occurred_to": None,
+                "location_role": "event_site",
+                "accuracy_m": None,
+                "precision_level": "source_coordinate",
+                "location_method": "source_geojson",
+                "source_document_version_id": uuid4(),
+                "source_url": "https://example.org/event/1",
+                "source_name": "Test source",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [30.5234, 50.4501],
+                },
+            }
+        ]
+    )
+
+    result = PostgresMapService().events(
+        connection,
+        west=20,
+        south=40,
+        east=40,
+        north=60,
+        limit=9000,
+    )
+
+    assert result["type"] == "FeatureCollection"
+    assert len(result["features"]) == 1
+    feature = result["features"][0]
+    assert feature["id"] == str(event_id)
+    assert feature["geometry"]["coordinates"] == [30.5234, 50.4501]
+    assert feature["properties"]["event_type"] == "earthquake"
+    assert connection.params["limit"] == 5000
+    assert "ST_Intersects" in connection.statement
+
+
+def test_map_endpoint_returns_authenticated_geojson(monkeypatch):
+    event_id = str(uuid4())
+    feature_collection = {
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "id": event_id, "geometry": None, "properties": {}}],
+    }
+    context = SimpleNamespace(connection=object())
+    calls = []
+
+    def fake_events(connection, **kwargs):
+        calls.append((connection, kwargs))
+        return feature_collection
+
+    monkeypatch.setattr(main.map_service, "events", fake_events)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/events",
+            params={
+                "west": 20,
+                "south": 40,
+                "east": 40,
+                "north": 60,
+                "event_type": "earthquake",
+                "limit": 100,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 200
+    assert response.json() == feature_collection
+    assert calls[0][0] is context.connection
+    assert calls[0][1]["event_type"] == "earthquake"
+
+
+def test_map_endpoint_rejects_invalid_latitude_bounds(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/events",
+            params={"west": 20, "south": 60, "east": 40, "north": 40},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
