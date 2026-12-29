@@ -142,7 +142,6 @@ async def test_policy_change_during_fetch_prevents_persistence():
     repository._engine.begin.assert_not_called()
 
 
-
 def test_article_text_chunks_preserve_offsets_and_overlap():
     source = "one two three four five six seven eight"
     chunks = list(_split_article_text(source, max_chunk_chars=18, overlap_chars=5))
