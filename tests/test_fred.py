@@ -112,7 +112,7 @@ def test_fred_client_rejects_missing_token_and_repeated_cursor() -> None:
                 None, client=client, pin_dns=False
             ).fetch_release(52)
 
-    with pytest.raises(ValueError, match="token"):
+    with pytest.raises(ValueError, match="SATORY_FRED_API_TOKEN"):
         asyncio.run(run_without_token())
 
     response = {
