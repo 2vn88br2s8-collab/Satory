@@ -1,5 +1,4 @@
 import asyncio
-import xml.etree.ElementTree as ElementTree
 
 import httpx
 import pytest
@@ -67,12 +66,13 @@ def test_cap_parser_rejects_external_entity_payload() -> None:
 
 
 def test_rss_adapter_extracts_embedded_cap_alert() -> None:
-    feed = ElementTree.Element("feed", xmlns="http://www.w3.org/2005/Atom")
-    entry = ElementTree.SubElement(feed, "entry")
-    ElementTree.SubElement(entry, "id").text = "feed-item-123"
-    content = ElementTree.SubElement(entry, "content", type="application/xml")
-    content.append(ElementTree.fromstring(CAP))
-    payload = ElementTree.tostring(feed, encoding="utf-8")
+    embedded_cap = CAP.split(b"?>", 1)[1]
+    payload = (
+        b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+        b"<id>feed-item-123</id><content type=\"application/xml\">"
+        + embedded_cap
+        + b"</content></entry></feed>"
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=payload, request=request)
