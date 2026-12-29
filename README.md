@@ -53,3 +53,19 @@ Project requirements and architecture decisions are being developed alongside th
 ## License
 
 No license has been selected yet. Until a license is added, default copyright applies; do not assume the code is licensed for reuse.
+
+
+## Local development
+
+Requirements: Docker Compose and Python 3.12+.
+
+1. Copy `.env.example` to `.env` and set a local database password.
+2. Start the services: `docker compose up -d --build`.
+3. Apply the versioned database migration and verify the schema: `make db-init`.
+4. Open the API health endpoint at `http://127.0.0.1:8000/health/live`.
+
+The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
+
+The API currently exposes liveness and database-readiness endpoints only. Source ingestion, authentication, workspace isolation/RLS, and production deployment hardening are not implemented yet.
+
+Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
