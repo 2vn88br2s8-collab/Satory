@@ -97,9 +97,18 @@ class PostgresMapService:
                   ON dv.id = ll.source_document_version_id
                 LEFT JOIN osint.documents AS d ON d.id = dv.document_id
                 LEFT JOIN osint.sources AS s ON s.id = d.source_id
-                WHERE (:start_at IS NULL OR ev.occurred_from >= :start_at)
-                  AND (:end_at IS NULL OR ev.occurred_from <= :end_at)
-                  AND (:event_type IS NULL OR ev.event_type = :event_type)
+                WHERE (
+                    CAST(:start_at AS timestamptz) IS NULL
+                    OR ev.occurred_from >= CAST(:start_at AS timestamptz)
+                )
+                  AND (
+                    CAST(:end_at AS timestamptz) IS NULL
+                    OR ev.occurred_from <= CAST(:end_at AS timestamptz)
+                )
+                  AND (
+                    CAST(:event_type AS text) IS NULL
+                    OR ev.event_type = CAST(:event_type AS text)
+                )
                 ORDER BY ev.occurred_from DESC NULLS LAST, e.id
                 LIMIT :limit
                 """
