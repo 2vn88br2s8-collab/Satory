@@ -11,8 +11,9 @@ class Settings(BaseSettings):
     )
 
     database_url: str = (
-        "postgresql+psycopg://satory:change-this-local-password@localhost:5432/satory"
+        "postgresql+psycopg://satory_app:change-this-app-password@localhost:5432/satory"
     )
+    migration_database_url: str | None = None
     app_name: str = "Satory API"
     environment: str = "development"
 
