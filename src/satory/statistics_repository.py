@@ -152,7 +152,6 @@ class PostgresStatisticsRepository:
                     "source_id": endpoint.source_id,
                     "external_code": dataset_external_code,
                     "name": dataset_name,
-                    "publisher": publisher,
                     "description": "World Bank Indicators API v2 time-series observations.",
                     "license_id": policy["license_id"],
                 },
@@ -934,7 +933,10 @@ class PostgresStatisticsRepository:
                         """
                     ),
                     {
-                        "code": f"{provider.upper()}:{dataset_external_code}:{observation.indicator_code}",
+                        "code": (
+                            f"{provider.upper()}:{dataset_external_code}:"
+                            f"{observation.indicator_code}"
+                        ),
                         "name": observation.indicator_name,
                     },
                 ).scalar_one()
