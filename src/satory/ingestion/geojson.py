@@ -258,6 +258,19 @@ class GeoJSONAdapter:
                 "alert_category": properties.get("category"),
                 "alert_references": properties.get("references"),
             }
+            summary_text = _as_text(
+                properties.get("summary")
+                or properties.get("description")
+                or properties.get("headline")
+                or properties.get("place")
+                or properties.get("abstract")
+            )
+            instruction_text = _as_text(properties.get("instruction"))
+            if instruction_text:
+                summary_text = (
+                    f"{summary_text or ''}\\n\\nInstructions: {instruction_text}"
+                ).strip()
+
             items.append(
                 FeedItem(
                     external_id=external_id,
@@ -268,13 +281,7 @@ class GeoJSONAdapter:
                         or properties.get("event")
                         or properties.get("place")
                     ),
-                    summary=_as_text(
-                        properties.get("summary")
-                        or properties.get("description")
-                        or properties.get("headline")
-                        or properties.get("place")
-                        or properties.get("abstract")
-                    ),
+                    summary=summary_text,
                     published_at=_as_datetime(
                         properties.get("time")
                         or properties.get("updated")
