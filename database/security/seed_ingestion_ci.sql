@@ -299,3 +299,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only OECD SDMX CSV source with approved storage policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000190',
+    'Satory CI OECD statistics source',
+    'statistics',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000191',
+    '00000000-0000-4000-8000-000000000190',
+    'https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0/A.DE+FR..',
+    'rest',
+    'oecd_sdmx_csv',
+    true,
+    interval '1 day',
+    '{"dataflow_ref":"OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0","series_key":"A.DE+FR..","start_period":"2020","end_period":"2024"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000192',
+    '00000000-0000-4000-8000-000000000190',
+    'https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
