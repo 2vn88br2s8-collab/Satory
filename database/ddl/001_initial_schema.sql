@@ -704,7 +704,7 @@ CREATE TABLE relationship_types (
     code varchar(80) NOT NULL UNIQUE,
     label text NOT NULL,
     description text,
-    symmetric boolean NOT NULL DEFAULT false,
+    is_symmetric boolean NOT NULL DEFAULT false,
     inverse_type_id uuid REFERENCES relationship_types(id) ON DELETE SET NULL,
     domain_entity_types text[],
     range_entity_types text[]
