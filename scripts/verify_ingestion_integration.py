@@ -10,6 +10,8 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.ingestion.article_fetcher import ExtractedArticle
+from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import FeedItem, FetchResult
@@ -41,6 +43,27 @@ FEED_XML = b"""<?xml version="1.0"?>
   </channel>
 </rss>
 """
+
+
+class StaticArticleFetcher:
+    """Deterministic article fetcher for PostgreSQL integration tests."""
+
+    async def fetch(self, url, policy):
+        if not policy.allow_full_text_storage or url != "https://article.ci.invalid/events/2":
+            raise AssertionError("Integration fetcher received an unapproved request")
+        raw_html = (
+            b"<html><body><article>"
+            b"Full article text persisted with exact source provenance."
+            b"</article></body></html>"
+        )
+        return ExtractedArticle(
+            canonical_url=url,
+            text="Full article text persisted with exact source provenance.",
+            content_type="text/html",
+            sha256=hashlib.sha256(raw_html).hexdigest(),
+            fetched_at=datetime.now(UTC).isoformat(),
+            raw_html=raw_html,
+        )
 
 
 async def run_check() -> None:
@@ -391,6 +414,77 @@ async def run_check() -> None:
             or context.allowed_content_hosts != ("article.ci.invalid",)
         ):
             raise AssertionError("Article fetch context did not match the approved policy")
+
+        approved_extraction_job = queue.claim_one(
+            worker_id, job_types=("extract_document",)
+        )
+        if approved_extraction_job is None or approved_extraction_job.object_id != article_row["id"]:
+            raise AssertionError("Approved article summary extraction job was not claimable")
+        if extraction.process_version(approved_extraction_job.object_id) < 1:
+            raise AssertionError("Approved article feed summary did not produce a chunk")
+        if not queue.complete(approved_extraction_job.id, worker_id):
+            raise AssertionError("Could not complete approved article summary extraction")
+
+        approved_fetch_job = queue.claim_one(worker_id, job_types=("fetch_article",))
+        if approved_fetch_job is None or approved_fetch_job.object_id != article_row["id"]:
+            raise AssertionError("Approved article-fetch job was not claimable")
+        article_service = ArticleFetchService(
+            repository, object_store, StaticArticleFetcher()
+        )
+        if not await article_service.process_version(approved_fetch_job.object_id):
+            raise AssertionError("Approved article body was unexpectedly treated as a duplicate")
+        if not queue.complete(approved_fetch_job.id, worker_id):
+            raise AssertionError("Could not complete approved article-fetch job")
+
+        with engine.connect() as connection:
+            article_storage = connection.execute(
+                text(
+                    """
+                    SELECT
+                        afr.id AS article_fetch_result_id,
+                        afr.extracted_text,
+                        afr.content_sha256,
+                        ro.storage_uri,
+                        ro.sha256 AS raw_sha256,
+                        count(dc.id) FILTER (
+                            WHERE dc.content_origin = 'article_body'
+                        ) AS article_chunks,
+                        count(dc.id) FILTER (
+                            WHERE dc.content_origin = 'feed_title_summary'
+                        ) AS summary_chunks,
+                        count(dc.id) FILTER (
+                            WHERE dc.content_origin = 'article_body'
+                              AND dc.article_fetch_result_id = afr.id
+                        ) AS provenance_linked_chunks
+                    FROM osint.article_fetch_results AS afr
+                    JOIN osint.raw_objects AS ro ON ro.id = afr.raw_object_id
+                    LEFT JOIN osint.document_chunks AS dc
+                      ON dc.document_version_id = afr.document_version_id
+                    WHERE afr.document_version_id = :version_id
+                    GROUP BY afr.id, ro.id
+                    """
+                ),
+                {"version_id": article_row["id"]},
+            ).mappings().one()
+        if article_storage["extracted_text"] != (
+            "Full article text persisted with exact source provenance."
+        ):
+            raise AssertionError("Extracted article text was not persisted exactly")
+        if article_storage["content_sha256"] != article_storage["raw_sha256"]:
+            raise AssertionError("Article result and raw object hashes do not match")
+        if (
+            article_storage["article_chunks"] < 1
+            or article_storage["summary_chunks"] < 1
+            or article_storage["provenance_linked_chunks"]
+            != article_storage["article_chunks"]
+        ):
+            raise AssertionError("Article chunks lost summary separation or fetch provenance")
+        if not article_storage["storage_uri"].startswith("file://"):
+            raise AssertionError("Article HTML was not persisted to the object store")
+        stored_html_path = Path(article_storage["storage_uri"].removeprefix("file://"))
+        if not stored_html_path.is_file():
+            raise AssertionError("Persisted article HTML object is missing from storage")
+
 
         stale_endpoint = replace(
             approved_endpoint,
