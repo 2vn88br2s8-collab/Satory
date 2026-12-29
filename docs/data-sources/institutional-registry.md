@@ -153,3 +153,19 @@ Implemented:
 - UNdata does **not** expose every datamart through SDMX: each datamart needs a Data Structure Definition and codelist mapping. The current adapter downloads configured data slices; it does not yet automate dataflow/DSD/codelist discovery.
 - Synthetic PostgreSQL integration verifies dataset/version/raw object, dimensional observations, country-place links, provisional/missing flags, attributes and duplicate snapshot idempotence. No live UNdata request has been verified.
 - GitHub Actions run [#472](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52617496003) passed Python/Ruff, frontend build and PostgreSQL integration.
+
+
+## IMF SDMX structure discovery — metadata connector
+
+Official references:
+- [IMF SDMX Central Web Services Guide](https://dsbb.imf.org/content/pdfs/IMFSDMXCentralWebServicesGuide.pdf): public REST structure service at `https://sdmxcentral.imf.org/sdmx/v2/`; supports Dataflows, Data Structures, Codelists and other metadata.
+- [IMF Data APIs](https://data.imf.org/en/Resource-Pages/IMF-API): IMF data are published through SDMX 2.1 and SDMX 3.0 APIs; the API explorer/Swagger requires an IMF beta portal account.
+- Important distinction: IMF SDMX Central is a **metadata/structure registry**, not the actual IMF data repository. Do not treat a successful structure lookup as proof that a dataflow can be downloaded.
+
+Implemented:
+- `src/satory/imf_sdmx.py` provides public structure discovery for IMF SDMX Central: dataflow references, DSD dimension order, codelist references and multilingual code labels.
+- `build_imf_series_key` constructs a dimension-ordered SDMX series key, validates selected values against available codelists, and preserves wildcard dimensions as empty segments.
+- Requests use the fixed official host, DNS pinning, HTTPS, redirect rejection, response byte caps and defused XML parsing.
+- This connector fetches **metadata only**; no IMF Data Portal data endpoint or authentication flow is enabled. The IMF Data API remains a candidate pending an authorized portal account and documented access flow.
+- Synthetic SDMX 3.0 XML tests verify dataflow/DSD/codelist parsing, key construction, unknown-code rejection and XML entity protection. No live IMF request has been verified.
+- GitHub Actions run [#478](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52618654417) passed Python/Ruff, frontend build and PostgreSQL integration.
