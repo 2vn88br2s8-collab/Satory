@@ -1,5 +1,5 @@
--- Official open-data source starters. USGS and GDACS remain disabled candidates pending
--- explicit terms/policy review; the NWS API is enabled under its published open-data terms.
+-- Official open-data source starters. NWS alerts and USGS earthquakes are enabled under
+-- their published terms; GDACS remains a disabled candidate pending further review.
 
 INSERT INTO osint.sources (
     id, name, source_type, status, country_code, default_language,
@@ -39,7 +39,11 @@ VALUES
     ARRAY['earthquakes','cyclones','floods','disaster_alerts'],
     interval '6 minutes'
 )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    status = EXCLUDED.status,
+    expected_interval = EXCLUDED.expected_interval,
+    coverage_geography = EXCLUDED.coverage_geography,
+    coverage_topics = EXCLUDED.coverage_topics;
 
 INSERT INTO osint.source_endpoints (
     id, source_id, endpoint_url, access_method, format,
