@@ -79,7 +79,8 @@ class GeoJSONAdapter:
                 response_headers = response.headers
                 if 300 <= status < 400 and status != 304:
                     raise SourceFetchError(
-                        "Source redirects are disabled; register the destination as a reviewed endpoint",
+                        "Source redirects are disabled; "
+                        "register the destination as a reviewed endpoint",
                         status_code=status,
                         retryable=False,
                     )
