@@ -12,6 +12,8 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
+from satory.fred_service import FREDIngestionService
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
 from satory.eurostat_service import EurostatIngestionService
 from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
@@ -52,6 +54,8 @@ UNDATA_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000180")
 UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000181")
 OECD_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000190")
 OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000191")
+FRED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000200")
+FRED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000201")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -90,6 +94,18 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticFREDClient:
+    """Deterministic FRED API v2 release response for database integration tests."""
+
+    def __init__(self, result: FREDReleaseResult) -> None:
+        self._result = result
+
+    async def fetch_release(self, release_id):
+        if release_id != 18:
+            raise AssertionError("FRED client received unexpected release ID")
+        return self._result
 
 
 class StaticOECDClient:
@@ -1629,6 +1645,136 @@ async def run_check() -> None:
             raise AssertionError("OECD country observation was not linked to its place")
         if not provisional_oecd["code"].startswith("OECD:"):
             raise AssertionError("OECD indicator was not namespaced by provider")
+
+        fred_endpoint = repository.get_enabled_endpoint(FRED_ENDPOINT_ID)
+        fred_result = FREDReleaseResult(
+            release_id=18,
+            release_name="Synthetic FRED release",
+            release_url="https://fred.stlouisfed.org/release?rid=18",
+            sources=(
+                {
+                    "name": "Board of Governors of the Federal Reserve System",
+                    "url": "https://www.federalreserve.gov/",
+                },
+            ),
+            series=(
+                FREDSeries(
+                    series_id="UNRATE",
+                    title="Civilian Unemployment Rate",
+                    frequency="Monthly",
+                    units="Percent",
+                    seasonal_adjustment="Seasonally Adjusted",
+                    last_updated="2026-12-01T12:00:00Z",
+                    copyright_id="public domain: citation requested",
+                    notes="Synthetic CI fixture",
+                    observations=(
+                        FREDObservation(date(2024, 1, 1), Decimal("3.7")),
+                        FREDObservation(date(2024, 2, 1), None),
+                    ),
+                ),
+            ),
+            raw_pages=(
+                b'{"release":{"release_id":18},"series":[{"series_id":"UNRATE"}]}',
+                b'{"has_more":false,"series":[{"series_id":"UNRATE"}]}',
+            ),
+            fetched_at=datetime.now(UTC),
+        )
+        fred_service = FREDIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            "a" * 32,
+            StaticFREDClient(fred_result),
+        )
+        first_fred = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+        second_fred = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+        if first_fred.observations_saved != 2 or first_fred.duplicate_snapshot:
+            raise AssertionError("FRED snapshot did not persist both observations")
+        if second_fred.observations_saved != 0 or not second_fred.duplicate_snapshot:
+            raise AssertionError("Repeated FRED snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            fred_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id
+                           AND external_code = 'FRED_RELEASE:18') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id
+                           AND media_type = 'application/x-ndjson') AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+            missing_fred = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->'attributes'->>'copyright_id' AS copyright_id
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'period_label' = '2024-02-01'
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+            numeric_fred = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, o.unit, o.period_end,
+                           i.code, d.publisher
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.indicators i ON i.id = o.indicator_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'period_label' = '2024-01-01'
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+        expected_fred = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 12,
+        }
+        if dict(fred_counts) != expected_fred:
+            raise AssertionError(f"Unexpected FRED persistence counts: {dict(fred_counts)}")
+        if missing_fred["value_json"] != {"missing": True}:
+            raise AssertionError("FRED missing observation was not preserved")
+        if missing_fred["quality_flag"] != "missing":
+            raise AssertionError("FRED missing quality flag was not preserved")
+        if missing_fred["copyright_id"] != "public domain: citation requested":
+            raise AssertionError("FRED series copyright metadata was not preserved")
+        if numeric_fred["value_numeric"] != Decimal("3.7"):
+            raise AssertionError("FRED exact numeric value was not persisted")
+        if numeric_fred["quality_flag"] != "unknown":
+            raise AssertionError("FRED numeric quality flag is unexpected")
+        if numeric_fred["unit"] != "Percent":
+            raise AssertionError("FRED units were not preserved")
+        if numeric_fred["period_end"] != datetime(2024, 1, 31, 23, 59, 59, 999999, tzinfo=UTC):
+            raise AssertionError("FRED monthly period end was not materialized")
+        if not numeric_fred["code"].startswith("FRED:"):
+            raise AssertionError("FRED indicator was not namespaced by provider")
+        if numeric_fred["publisher"] != "Federal Reserve Bank of St. Louis":
+            raise AssertionError("FRED publisher was not preserved")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
