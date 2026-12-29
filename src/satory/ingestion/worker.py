@@ -14,7 +14,7 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
-from satory.ingestion.storage import FileObjectStore
+from satory.ingestion.storage import create_object_store
 
 logger = logging.getLogger("satory.worker")
 
@@ -32,7 +32,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
         service = RSSIngestionService(
             repository,
             RSSAdapter(client),
-            FileObjectStore(settings.raw_storage_root),
+            create_object_store(settings),
         )
         logger.info("Worker started: %s", worker_id)
         while True:
