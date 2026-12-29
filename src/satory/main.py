@@ -9,6 +9,7 @@ from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satory.webcams import WindyWebcamsClient
@@ -134,15 +135,11 @@ async def map_webcams(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="invalid webcam viewport",
         ) from exc
-    except Exception as exc:
-        from satory.ingestion.models import SourceFetchError
-
-        if isinstance(exc, SourceFetchError):
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="webcam provider is temporarily unavailable",
-            ) from exc
-        raise
+    except SourceFetchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="webcam provider is temporarily unavailable",
+        ) from exc
     return result
 
 
