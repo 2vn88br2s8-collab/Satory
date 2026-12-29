@@ -14,6 +14,8 @@ from satory.core.config import Settings, get_settings
 from satory.db import get_engine, set_rls_context
 
 _bearer = HTTPBearer(auto_error=False)
+_bearer_dependency = Depends(_bearer)
+_workspace_header = Header(default=None, alias="X-Workspace-ID")
 
 
 @dataclass(frozen=True, slots=True)
