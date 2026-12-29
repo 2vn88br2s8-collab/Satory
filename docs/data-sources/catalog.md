@@ -127,3 +127,37 @@ Keep types separate: weather_warning, flood_warning, wildfire_warning, tsunami_w
 ## 10. Known gaps
 
 SoilGrids REST is paused but WMS/WCS/WebDAV remain documented. WMO CAP is broad but not complete for all alert types. No universal global air-raid/siren API was identified. Planet, Airbus and Vantor ordering requires commercial access and explicit approval. This is a vetted starting catalogue, not an exhaustive list of every national dataset or commercial provider.
+
+
+## 11. Air quality, atmosphere and climate
+
+| Provider | Access | Layers | Caveats |
+|---|---|---|---|
+| [OpenAQ API v3](https://docs.openaq.org/about/about) | Public REST API | Ground PM2.5/PM10, SO2, NO2, CO, O3, black carbon and other station measurements | Does not represent every monitor in every country; store station/source coverage and measurement time. API v1/v2 are retired. |
+| [Copernicus Atmosphere Monitoring Service (CAMS)](https://atmosphere.copernicus.eu/) | Atmosphere Data Store API | Global/regional air-quality forecasts and analyses, aerosols, greenhouse gases and atmospheric composition | Open/free products under product licence; API access and data delay vary by product. |
+| [NOAA Air Resources Laboratory](https://www.ready.noaa.gov/) | Public models/products | Smoke, dispersion and atmospheric transport products | Model outputs are estimates, not direct observations. |
+| [EUMETSAT](https://data.eumetsat.int/) | Data Store APIs | Atmospheric composition, aerosols, clouds and satellite observations | Product-specific access and latency. |
+
+## 12. Ocean, coastal and cryosphere
+
+| Provider | Access | Layers | Caveats |
+|---|---|---|---|
+| [Copernicus Marine Service](https://data.marine.copernicus.eu/products) | Copernicus Marine Toolbox / Python API / catalogue | Global and regional ocean temperature, salinity, currents, sea level, waves, sea ice, biogeochemistry and in-situ observations | Many products are open; resolution, update frequency and historical window vary. |
+| [NOAA ERDDAP](https://opendap.co-ops.nos.noaa.gov/erddap/index.html) | REST/ERDDAP, OPeNDAP, CSV/NetCDF | Water levels, currents, sea temperature, winds, tides and coastal observations | Dataset-specific coverage and station density. |
+| [NOAA PMEL ERDDAP](https://data.pmel.noaa.gov/pmel/erddap/index.html) | REST/ERDDAP | Oceanographic observations, drifters, Argo and research datasets | Catalogue is broad; each dataset has its own provenance and licence. |
+| [NOAA CoastWatch](https://coastwatch.noaa.gov/) | ERDDAP, THREDDS, downloads | Sea-surface temperature, ocean colour, chlorophyll, salinity, sea-level and surface winds | Satellite and regional products have differing resolutions and latency. |
+| [GEBCO](https://www.gebco.net/) | Global bathymetry grids | Ocean-floor elevation | Reference grid; not navigational charting. |
+
+## 13. Population, settlements, land cover and human geography
+
+| Provider | Access | Layers | Caveats |
+|---|---|---|---|
+| [Copernicus Global Human Settlement Layer (GHSL)](https://human-settlement.emergency.copernicus.eu/) | Open downloads / services | Population grids, built-up surface, settlement classes, urbanisation and exposure | Open/free products; retain epoch and methodology because datasets are not real-time. |
+| [WorldPop](https://www.worldpop.org/) | Downloads / data hub | High-resolution population estimates and geospatial covariates | Estimates and input years vary; not a live census. |
+| [ESA WorldCover](https://worldcover2021.esa.int/) | Open raster products | Global land cover classification | Product epoch and classification legend must be visible. |
+| [Copernicus Land Monitoring Service](https://land.copernicus.eu/) | APIs / downloads | Land cover, vegetation, imperviousness, forest and land change | Product-specific resolution, licence and update cycle. |
+| [Global Human Settlement Layer](https://human-settlement.emergency.copernicus.eu/) | Open products | Population, built-up areas, urban/rural classes | Avoid treating modelled population surfaces as exact counts. |
+
+## 14. Cross-domain rule
+
+The globe is a visualization and exploration surface, not the canonical data store. Raster tiles, point observations, polygons, forecast grids, alerts, and satellite scenes must retain their native temporal semantics, units, coordinate reference system, provider attribution, and uncertainty. A layer should be disabled or visibly marked stale when its source is unavailable or its licence is not cleared.
