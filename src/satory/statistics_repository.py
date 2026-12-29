@@ -15,6 +15,7 @@ from sqlalchemy import Engine, text
 from satory.eurostat import EurostatResult
 from satory.ingestion.repository import SourceEndpoint
 from satory.statistics import WorldBankResult
+from satory.undata import UNDataResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -679,6 +680,333 @@ class PostgresStatisticsRepository:
                                 "country_name": observation.country_name,
                                 "period_label": observation.period_label,
                                 "status": observation.status,
+                                "dimensions": [
+                                    {
+                                        "code": dimension.code,
+                                        "value": dimension.value,
+                                        "label": dimension.label,
+                                    }
+                                    for dimension in observation.dimensions
+                                ],
+                                "source_policy_version_id": str(policy["id"]),
+                            }
+                        ),
+                    }
+                )
+                for dimension in observation.dimensions:
+                    dimension_rows.append(
+                        {
+                            "observation_id": observation_id,
+                            "dimension_code": dimension.code,
+                            "dimension_value": dimension.value,
+                            "dimension_label": dimension.label,
+                        }
+                    )
+
+            if observation_rows:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.observations (
+                            id, dataset_version_id, indicator_id, place_id,
+                            period_start, period_end, published_at, value_numeric,
+                            value_text, value_json, unit, quality_flag, external_key, metadata
+                        )
+                        VALUES (
+                            :id, :dataset_version_id, :indicator_id, :place_id,
+                            :period_start, :period_end, :published_at, :value_numeric,
+                            :value_text, CAST(:value_json AS jsonb), :unit,
+                            :quality_flag, :external_key, CAST(:metadata AS jsonb)
+                        )
+                        """
+                    ),
+                    observation_rows,
+                )
+            if dimension_rows:
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.observation_dimensions (
+                            observation_id, dimension_code, dimension_value, dimension_label
+                        )
+                        VALUES (
+                            :observation_id, :dimension_code, :dimension_value, :dimension_label
+                        )
+                        """
+                    ),
+                    dimension_rows,
+                )
+
+        return StatisticsPersistSummary(
+            dataset_id=dataset_id,
+            dataset_version_id=dataset_version_id,
+            observations_saved=len(observation_rows),
+            duplicate_snapshot=False,
+        )
+
+    def persist_undata_result(
+        self,
+        endpoint: SourceEndpoint,
+        fetch_run_id: UUID,
+        result: UNDataResult,
+        *,
+        storage_uri: str,
+    ) -> StatisticsPersistSummary:
+        if endpoint.policy_version_id is None:
+            raise PermissionError("Statistical source has no reviewed policy version")
+        if not result.raw_payload:
+            raise ValueError("UNdata raw payload cannot be empty")
+
+        digest = hashlib.sha256(result.raw_payload).digest()
+        dataset_external_code = result.dataflow_id
+        dataset_name = str(
+            endpoint.config.get("dataset_name") or result.dataflow_id
+        )
+        version_label = result.fetched_at.isoformat()
+
+        with self._engine.begin() as connection:
+            policy = connection.execute(
+                text(
+                    """
+                    SELECT spv.id, spv.license_id, spv.redistribution_policy
+                    FROM osint.source_policy_versions AS spv
+                    JOIN osint.sources AS source ON source.id = spv.source_id
+                    WHERE spv.id = :policy_version_id
+                      AND spv.source_id = :source_id
+                      AND source.status = 'active'
+                      AND spv.reviewed_at IS NOT NULL
+                      AND spv.recorded_to IS NULL
+                      AND spv.valid_from <= now()
+                      AND (spv.valid_to IS NULL OR spv.valid_to > now())
+                      AND spv.robots_policy IN ('allow', 'not_applicable')
+                      AND spv.retention_policy->>'allow_raw_feed_storage' = 'true'
+                    """,
+                ),
+                {
+                    "policy_version_id": endpoint.policy_version_id,
+                    "source_id": endpoint.source_id,
+                },
+            ).mappings().first()
+            if policy is None:
+                raise PermissionError("UNdata source policy is no longer current and approved")
+
+            dataset_id = connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.datasets (
+                        source_id, external_code, name, description, publisher,
+                        dataset_type, license_id
+                    )
+                    VALUES (
+                        :source_id, :external_code, :name, :description,
+                        'United Nations Statistics Division', 'time_series', :license_id
+                    )
+                    ON CONFLICT (source_id, external_code)
+                        WHERE external_code IS NOT NULL
+                    DO UPDATE SET
+                        name = EXCLUDED.name,
+                        description = EXCLUDED.description,
+                        license_id = COALESCE(EXCLUDED.license_id, datasets.license_id)
+                    RETURNING id
+                    """
+                ),
+                {
+                    "source_id": endpoint.source_id,
+                    "external_code": dataset_external_code,
+                    "name": dataset_name,
+                    "description": (
+                        f"UNdata SDMX dataflow {dataset_external_code}."
+                    ),
+                    "license_id": policy["license_id"],
+                },
+            ).scalar_one()
+
+            existing_version = connection.execute(
+                text(
+                    """
+                    SELECT id
+                    FROM osint.dataset_versions
+                    WHERE dataset_id = :dataset_id AND content_hash = :content_hash
+                    """
+                ),
+                {"dataset_id": dataset_id, "content_hash": digest},
+            ).scalar_one_or_none()
+            if existing_version is not None:
+                return StatisticsPersistSummary(
+                    dataset_id=dataset_id,
+                    dataset_version_id=existing_version,
+                    observations_saved=0,
+                    duplicate_snapshot=True,
+                )
+
+            raw_object_id = connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.raw_objects (
+                        source_id, fetch_run_id, external_id, canonical_url, storage_uri,
+                        media_type, byte_size, sha256, fetched_at, published_at,
+                        content_language, retention_until, metadata
+                    )
+                    VALUES (
+                        :source_id, :fetch_run_id, :external_id, :canonical_url,
+                        :storage_uri, 'text/csv', :byte_size, :sha256,
+                        :fetched_at, NULL, 'en', :retention_until,
+                        CAST(:metadata AS jsonb)
+                    )
+                    RETURNING id
+                    """
+                ),
+                {
+                    "source_id": endpoint.source_id,
+                    "fetch_run_id": fetch_run_id,
+                    "external_id": f"UNDATA:{dataset_external_code}",
+                    "canonical_url": endpoint.url,
+                    "storage_uri": storage_uri,
+                    "byte_size": len(result.raw_payload),
+                    "sha256": digest,
+                    "fetched_at": result.fetched_at,
+                    "retention_until": result.fetched_at
+                    + timedelta(days=endpoint.max_retention_days),
+                    "metadata": json.dumps(
+                        {
+                            "provider": "UNdata",
+                            "dataflow_id": dataset_external_code,
+                            "series_key": result.series_key,
+                            "filters": result.filters,
+                            "source_policy_version_id": str(policy["id"]),
+                        }
+                    ),
+                },
+            ).scalar_one()
+
+            schema_definition = {
+                "provider": "UNdata SDMX REST",
+                "format": "SDMX CSV",
+                "dataflow_id": dataset_external_code,
+                "series_key": result.series_key,
+                "filters": result.filters,
+                "provider_metadata": result.provider_metadata,
+                "dimensions": result.provider_metadata.get("headers", []),
+                "source_policy_version_id": str(policy["id"]),
+                "redistribution_policy": policy["redistribution_policy"],
+            }
+            dataset_version_id = connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.dataset_versions (
+                        dataset_id, version_label, raw_object_id, published_at,
+                        retrieved_at, schema_definition, content_hash
+                    )
+                    VALUES (
+                        :dataset_id, :version_label, :raw_object_id, NULL,
+                        :retrieved_at, CAST(:schema_definition AS jsonb), :content_hash
+                    )
+                    RETURNING id
+                    """
+                ),
+                {
+                    "dataset_id": dataset_id,
+                    "version_label": version_label,
+                    "raw_object_id": raw_object_id,
+                    "retrieved_at": result.fetched_at,
+                    "schema_definition": json.dumps(schema_definition),
+                    "content_hash": digest,
+                },
+            ).scalar_one()
+
+            indicator_ids: dict[str, UUID] = {}
+            for observation in result.observations:
+                if observation.indicator_code in indicator_ids:
+                    continue
+                indicator_ids[observation.indicator_code] = connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.indicators (code, name, domain)
+                        VALUES (:code, :name, 'statistics')
+                        ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "code": f"UNDATA:{dataset_external_code}:{observation.indicator_code}",
+                        "name": observation.indicator_name,
+                    },
+                ).scalar_one()
+
+            place_ids: dict[str, UUID] = {}
+            for observation in result.observations:
+                country_code = (observation.country_code or "").upper()
+                if not re.fullmatch(r"[A-Z]{2}", country_code) or country_code in place_ids:
+                    continue
+                place_ids[country_code] = connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.places (place_type, canonical_name, country_code)
+                        VALUES ('country', :canonical_name, :country_code)
+                        ON CONFLICT (country_code)
+                            WHERE place_type = 'country' AND country_code IS NOT NULL
+                        DO UPDATE SET
+                            canonical_name = EXCLUDED.canonical_name,
+                            updated_at = now()
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "canonical_name": observation.country_name or country_code,
+                        "country_code": country_code,
+                    },
+                ).scalar_one()
+
+            observation_rows: list[dict[str, object]] = []
+            dimension_rows: list[dict[str, object]] = []
+            seen_keys: set[str] = set()
+            for observation in result.observations:
+                external_key = hashlib.sha256(
+                    "|".join(
+                        f"{dimension.code}={dimension.value}"
+                        for dimension in observation.dimensions
+                    ).encode("utf-8")
+                ).hexdigest()
+                if external_key in seen_keys:
+                    continue
+                seen_keys.add(external_key)
+                observation_id = uuid4()
+                value_numeric, value_text, value_json = _numeric_storage(observation.value)
+                status = (observation.status or "").lower()
+                quality_flag = (
+                    "provisional" if "p" in status
+                    else "estimated" if "e" in status
+                    else "confidential" if "c" in status
+                    else "low_reliability" if "u" in status
+                    else "missing" if "m" in status
+                    else "unknown"
+                )
+                observation_rows.append(
+                    {
+                        "id": observation_id,
+                        "dataset_version_id": dataset_version_id,
+                        "indicator_id": indicator_ids[observation.indicator_code],
+                        "place_id": place_ids.get((observation.country_code or "").upper()),
+                        "period_start": _period_datetime(observation.period_start),
+                        "period_end": _period_datetime(
+                            observation.period_end, end_of_period=True
+                        ),
+                        "published_at": None,
+                        "value_numeric": value_numeric,
+                        "value_text": value_text,
+                        "value_json": value_json,
+                        "unit": observation.unit,
+                        "quality_flag": quality_flag,
+                        "external_key": external_key,
+                        "metadata": json.dumps(
+                            {
+                                "provider": "UNdata",
+                                "dataflow_id": dataset_external_code,
+                                "country_code": observation.country_code,
+                                "country_name": observation.country_name,
+                                "period_label": observation.period_label,
+                                "status": observation.status,
+                                "attributes": observation.attributes,
                                 "dimensions": [
                                     {
                                         "code": dimension.code,
