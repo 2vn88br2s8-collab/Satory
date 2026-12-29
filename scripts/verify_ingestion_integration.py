@@ -318,11 +318,19 @@ async def run_check() -> None:
             published_at=None,
             language="en",
         )
+        unapproved_article_item = FeedItem(
+            external_id="satory-ci-article-unapproved",
+            canonical_url="https://outside.invalid/events/3",
+            title="Unapproved host article",
+            summary="This URL must not receive an article-fetch job.",
+            published_at=None,
+            language="en",
+        )
         article_result = FetchResult(
             status="succeeded",
             http_status=200,
             fetched_at=datetime.now(UTC),
-            items=(article_item,),
+            items=(article_item, unapproved_article_item),
             raw_payload=b"<rss><channel><title>CI approved article</title></channel></rss>",
             etag=None,
             last_modified=None,
@@ -365,6 +373,26 @@ async def run_check() -> None:
             ).scalar_one()
         if article_jobs != 1:
             raise AssertionError("Approved exact-host article was not queued exactly once")
+        with engine.connect() as connection:
+            unapproved_jobs = connection.execute(
+                text(
+                    """
+                    SELECT count(*)
+                    FROM osint.processing_jobs AS pj
+                    JOIN osint.document_versions AS dv ON dv.id = pj.object_id
+                    JOIN osint.documents AS d ON d.id = dv.document_id
+                    WHERE pj.job_type = 'fetch_article'
+                      AND d.source_id = :source_id
+                      AND d.canonical_url = :canonical_url
+                    """
+                ),
+                {
+                    "source_id": SOURCE_ID,
+                    "canonical_url": unapproved_article_item.canonical_url,
+                },
+            ).scalar_one()
+        if unapproved_jobs != 0:
+            raise AssertionError("An unapproved article host was queued")
         if article_row["policy_version_id"] != str(approved_endpoint.policy_version_id):
             raise AssertionError("Document version did not retain its source policy version")
 
