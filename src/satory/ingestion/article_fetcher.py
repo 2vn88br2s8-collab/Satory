@@ -3,7 +3,7 @@ import hashlib
 import ipaddress
 import socket
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
@@ -203,7 +203,7 @@ class PolicyAwareArticleFetcher:
                 text=extracted.strip(),
                 content_type=content_type,
                 sha256=hashlib.sha256(body).hexdigest(),
-                fetched_at=datetime.now(timezone.utc).isoformat(),
+                fetched_at=datetime.now(UTC).isoformat(),
             )
 
         raise ValueError("Article exceeded the redirect limit")
