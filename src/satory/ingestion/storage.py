@@ -10,6 +10,8 @@ import boto3
 class ObjectStore(Protocol):
     def put(self, key: str, payload: bytes) -> str: ...
 
+    def delete(self, key: str) -> None: ...
+
 
 def _safe_key(key: str) -> PurePosixPath:
     relative = PurePosixPath(key)
@@ -42,6 +44,13 @@ class FileObjectStore:
         finally:
             temporary.unlink(missing_ok=True)
         return target.as_uri()
+
+    def delete(self, key: str) -> None:
+        relative = _safe_key(key)
+        target = self.root.joinpath(*relative.parts).resolve()
+        if not target.is_relative_to(self.root):
+            raise ValueError("Object key escapes the storage root")
+        target.unlink(missing_ok=True)
 
 
 class S3ObjectStore:
@@ -81,6 +90,11 @@ class S3ObjectStore:
             Metadata={"sha256": digest},
         )
         return f"s3://{self.bucket}/{object_key}"
+
+    def delete(self, key: str) -> None:
+        relative = _safe_key(key)
+        object_key = "/".join(part for part in (self.prefix, str(relative)) if part)
+        self._client.delete_object(Bucket=self.bucket, Key=object_key)
 
 
 def create_object_store(settings) -> ObjectStore:
