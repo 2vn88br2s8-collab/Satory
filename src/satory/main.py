@@ -65,6 +65,6 @@ def search_documents(
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
     q: Annotated[str, Query(min_length=1, max_length=500)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-) -> dict:
+) -> dict[str, object]:
     results = search_service.search(request.connection, q, limit=limit)
     return {"query": q.strip(), "count": len(results), "results": results}
