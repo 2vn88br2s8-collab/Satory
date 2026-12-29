@@ -109,7 +109,7 @@ VALUES (
     '00000000-0000-4000-8000-000000000120',
     'https://article.ci.invalid/terms',
     '{"allow_raw_feed_storage": true, "allow_full_text_storage": true, "allowed_content_hosts": ["article.ci.invalid"]}'::jsonb,
-    '{"link_to_source": true}'::jsonb,
+    '{"link_to_source": true, "republish_full_text": true}'::jsonb,
     'allow',
     now(),
     now() - interval '1 day'
