@@ -222,7 +222,9 @@ class PostgresIngestionRepository:
                         "source_updated_at": item.published_at,
                         "captured_at": result.fetched_at,
                         "content_hash": content_hash,
-                        "metadata": json.dumps(item.metadata | {"feed_external_id": item.external_id}),
+                        "metadata": json.dumps(
+                            item.metadata | {"feed_external_id": item.external_id}
+                        ),
                     },
                 ).scalar_one_or_none()
 
