@@ -69,6 +69,53 @@ class ProcessingJobQueue:
             return None
         return ProcessingJob(**row)
 
+    def claim_many(
+        self,
+        worker_id: str,
+        *,
+        job_types: tuple[str, ...],
+        limit: int = 16,
+    ) -> list[ProcessingJob]:
+        if not job_types:
+            return []
+        query = text(
+            """
+            WITH candidates AS (
+                SELECT id
+                FROM osint.processing_jobs
+                WHERE status = 'queued'
+                  AND available_at <= now()
+                  AND attempts < max_attempts
+                  AND job_type = ANY(CAST(:job_types AS text[]))
+                ORDER BY priority DESC, available_at ASC, id ASC
+                FOR UPDATE SKIP LOCKED
+                LIMIT :limit
+            )
+            UPDATE osint.processing_jobs AS job
+            SET status = 'running',
+                attempts = job.attempts + 1,
+                started_at = now(),
+                finished_at = NULL,
+                locked_by = :worker_id,
+                last_error = NULL
+            FROM candidates
+            WHERE job.id = candidates.id
+            RETURNING
+                job.id, job.job_type, job.object_type, job.object_id,
+                job.attempts, job.max_attempts, job.locked_by
+            """
+        )
+        with self._engine.begin() as connection:
+            rows = connection.execute(
+                query,
+                {
+                    "worker_id": worker_id,
+                    "job_types": list(job_types),
+                    "limit": min(max(limit, 1), 1000),
+                },
+            ).mappings().all()
+        return [ProcessingJob(**row) for row in rows]
+
     def renew_lease(self, job_id: UUID, worker_id: str) -> bool:
         query = text(
             """
