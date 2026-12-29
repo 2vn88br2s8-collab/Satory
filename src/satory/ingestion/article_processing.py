@@ -3,6 +3,7 @@ import json
 import logging
 from collections.abc import Iterator
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from sqlalchemy import text
@@ -54,9 +55,10 @@ class ArticleFetchService:
         )
         fetched_at = datetime.fromisoformat(article.fetched_at)
         retention_until = fetched_at + timedelta(days=context.max_retention_days)
-        final_host = normalize_content_hosts(
-            [article.canonical_url.split("/", 3)[2].split(":", 1)[0]]
-        )[0]
+        parsed_final_url = urlsplit(article.canonical_url)
+        if not parsed_final_url.hostname:
+            raise PermissionError("Final article URL has no valid hostname")
+        final_host = normalize_content_hosts([parsed_final_url.hostname])[0]
         storage_write_started = False
 
         try:
