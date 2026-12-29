@@ -191,7 +191,13 @@ class WindyWebcamsClient:
         owns_request_client = False
         try:
             if self._pin_dns:
-                addresses = await self._resolver(WINDY_WEBCAMS_HOST, 443)
+                try:
+                    addresses = await self._resolver(WINDY_WEBCAMS_HOST, 443)
+                except ValueError as exc:
+                    raise SourceFetchError(
+                        "Windy Webcams host failed public DNS validation",
+                        retryable=False,
+                    ) from exc
                 request_client = httpx.AsyncClient(
                     transport=_PinnedHTTPTransport(addresses),
                     follow_redirects=False,
