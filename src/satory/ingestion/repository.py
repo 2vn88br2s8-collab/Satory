@@ -94,14 +94,14 @@ class PostgresIngestionRepository:
                     """
                     UPDATE osint.fetch_runs
                     SET status = 'succeeded',
-                        finished_at = :finished_at,
+                        finished_at = now(),
                         http_status = 304,
                         items_seen = 0,
                         items_saved = 0
                     WHERE id = :fetch_run_id
                     """
                 ),
-                {"fetch_run_id": fetch_run_id, "finished_at": result.fetched_at},
+                {"fetch_run_id": fetch_run_id},
             )
 
     def persist_success(
@@ -296,7 +296,7 @@ class PostgresIngestionRepository:
                     """
                     UPDATE osint.fetch_runs
                     SET status = 'succeeded',
-                        finished_at = :finished_at,
+                        finished_at = now(),
                         http_status = :http_status,
                         items_seen = :items_seen,
                         items_saved = :items_saved
@@ -305,7 +305,6 @@ class PostgresIngestionRepository:
                 ),
                 {
                     "fetch_run_id": fetch_run_id,
-                    "finished_at": result.fetched_at,
                     "http_status": result.http_status,
                     "items_seen": len(result.items),
                     "items_saved": saved_count,
