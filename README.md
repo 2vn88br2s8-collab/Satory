@@ -158,3 +158,14 @@ python scripts/evaluate_embeddings.py --top-k 5
 \`\`\`
 
 The bundled Ukrainian/Russian/English fixture is synthetic and checks cross-language retrieval plumbing, not production quality. The report includes Recall@1, Recall@3, Recall@K, MRR@K and nDCG@K, both in aggregate and grouped by query-to-document language pair. Recall counts all relevant documents rather than only checking the first hit. The fixture is intentionally synthetic: it validates scoring and cross-language plumbing, not model quality. Before enabling semantic search for real users, expand it with reviewed, licensed examples and record latency alongside these ranking metrics.
+
+
+### Map event layer
+
+The authenticated `GET /api/v1/map/events` endpoint returns a GeoJSON `FeatureCollection` for a requested bounding box:
+
+```text
+/api/v1/map/events?west=29&south=49&east=32&north=52&event_type=earthquake
+```
+
+The first materialized layer supports point-based GeoJSON source events. Each event is versioned and linked to its source document; map features include the source URL, source name, event time, event type, location precision and method. Bounding-box filtering uses PostGIS and supports antimeridian-crossing extents. This is a data/API layer, not yet a complete interactive map UI or full set of planned layers.
