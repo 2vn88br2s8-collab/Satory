@@ -1,5 +1,5 @@
 import asyncio
-from xml.etree import ElementTree
+import xml.etree.ElementTree as ElementTree
 
 import httpx
 import pytest
