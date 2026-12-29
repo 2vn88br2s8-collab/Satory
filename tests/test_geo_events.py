@@ -40,6 +40,7 @@ def test_geo_event_materializer_creates_version_and_point_location():
         source_result,
         MagicMock(),
         already_result,
+        MagicMock(**{"scalar_one.return_value": True}),
         event_lookup_result,
         event_insert_result,
         MagicMock(),
@@ -52,17 +53,17 @@ def test_geo_event_materializer_creates_version_and_point_location():
 
     assert GeoEventMaterializer(engine).process_version(document_version_id) is True
 
-    assert connection.execute.call_count == 8
-    event_params = connection.execute.call_args_list[4].args[1]
+    assert connection.execute.call_count == 9
+    event_params = connection.execute.call_args_list[6].args[1]
     assert event_params["event_type"] == "earthquake"
     assert event_params["title"] == "Magnitude 4.2 earthquake"
     version_params = connection.execute.call_args_list[5].args[1]
     assert version_params["date_precision"] == "exact"
-    location_params = connection.execute.call_args_list[7].args[1]
+    location_params = connection.execute.call_args_list[8].args[1]
     assert location_params["geometry_json"] == (
         '{"type":"Point","coordinates":[30.5234,50.4501,10]}'
     )
-    assert "ST_GeomFromGeoJSON" in connection.execute.call_args_list[7].args[0].text
+    assert "ST_GeomFromGeoJSON" in connection.execute.call_args_list[8].args[0].text
     assert location_params["document_version_id"] == document_version_id
     assert location_params["location_role"] == "event_site"
 
