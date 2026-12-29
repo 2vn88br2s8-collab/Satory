@@ -3,10 +3,10 @@ import html
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
-from defusedxml import ElementTree
-from defusedxml.common import DefusedXmlException
 
 import httpx
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 from satory.ingestion.cap import parse_cap_alert
@@ -62,7 +62,9 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
     try:
         root = ElementTree.fromstring(payload)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
-        raise SourceFetchError("Feed response is not safe, well-formed XML", retryable=False) from exc
+        raise SourceFetchError(
+            "Feed response is not safe, well-formed XML", retryable=False
+        ) from exc
 
     root_name = _local_name(root.tag)
     if root_name == "rss":
