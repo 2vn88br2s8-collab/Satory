@@ -506,6 +506,21 @@ async def run_check() -> None:
             raise AssertionError("Search result did not identify its article-body origin")
         if article_hits[0]["policy_version_id"] != str(APPROVED_POLICY_VERSION_ID):
             raise AssertionError("Search result lost article policy provenance")
+        if article_hits[0]["excerpt"] != (
+            "Full article text persisted with exact source provenance."
+        ):
+            raise AssertionError("Explicit full-text redistribution permission was ignored")
+        with engine.connect() as connection:
+            restricted_hits = PostgresSearchService().search(
+                connection, "Unapproved host article", limit=10
+            )
+        restricted_article_hits = [
+            result
+            for result in restricted_hits
+            if result["canonical_url"] == unapproved_article_item.canonical_url
+        ]
+        if not restricted_article_hits or restricted_article_hits[0]["excerpt"] is not None:
+            raise AssertionError("Search exposed a summary without redistribution permission")
 
         stale_endpoint = replace(
             approved_endpoint,
