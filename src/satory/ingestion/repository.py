@@ -37,10 +37,8 @@ class PostgresIngestionRepository:
                 se.id, se.source_id, se.endpoint_url, se.access_method, se.format, se.config,
                 policy.id AS policy_version_id,
                 policy.robots_policy,
-                COALESCE(
-                    (policy.retention_policy->>'allow_full_text_storage')::boolean,
-                    false
-                ) AS allow_full_text_storage,
+                (policy.retention_policy->>'allow_full_text_storage' = 'true')
+                    AS allow_full_text_storage,
                 COALESCE(
                     policy.retention_policy->'allowed_content_hosts',
                     '[]'::jsonb
