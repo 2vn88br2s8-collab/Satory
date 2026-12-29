@@ -142,7 +142,6 @@ async def test_embedding_service_skips_existing_embedding():
     engine.begin.assert_not_called()
 
 
-
 @pytest.mark.asyncio
 async def test_embedding_service_batches_multiple_chunks_in_one_provider_call():
     chunk_ids = [uuid4(), uuid4()]
