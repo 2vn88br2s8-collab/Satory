@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from satory.db import get_ingestion_engine
 from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.jobs import ProcessingJobQueue
+from satory.ingestion.models import FeedItem, FetchResult
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.rss import RSSAdapter
@@ -137,7 +139,15 @@ async def run_check() -> None:
                             JOIN osint.documents AS d ON d.id = dv.document_id
                             WHERE d.source_id = :source_id
                               AND pj.job_type = 'extract_document'
-                        ) AS extraction_jobs
+                        ) AS extraction_jobs,
+                        (
+                            SELECT count(*)
+                            FROM osint.processing_jobs AS pj
+                            JOIN osint.document_versions AS dv ON dv.id = pj.object_id
+                            JOIN osint.documents AS d ON d.id = dv.document_id
+                            WHERE d.source_id = :source_id
+                              AND pj.job_type = 'fetch_article'
+                        ) AS article_fetch_jobs
                     """
                 ),
                 {"source_id": SOURCE_ID},
@@ -163,6 +173,7 @@ async def run_check() -> None:
             "documents": 1,
             "document_versions": 1,
             "extraction_jobs": 1,
+            "article_fetch_jobs": 0,
         }
         actual = {key: counts[key] for key in expected}
         if actual != expected:
@@ -275,6 +286,133 @@ async def run_check() -> None:
             raise AssertionError(f"Unexpected dead-letter test claim: {dead_letter_job}")
         if queue.fail(dead_letter_job.id, worker_id, "terminal test error") != "dead_letter":
             raise AssertionError("Exhausted job was not moved to dead_letter")
+
+        # CI-only policy transition: prove an explicitly approved exact host can
+        # enqueue a job, then prove a newer policy invalidates that queued job.
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    UPDATE osint.source_policy_versions
+                    SET robots_policy = 'allow',
+                        retention_policy = jsonb_set(
+                            jsonb_set(retention_policy, '{allow_full_text_storage}', 'true'::jsonb),
+                            '{allowed_content_hosts}',
+                            '["ci.invalid"]'::jsonb,
+                            true
+                        )
+                    WHERE id = :policy_version_id
+                    """
+                ),
+                {"policy_version_id": reviewed_endpoint.policy_version_id},
+            )
+
+        approved_endpoint = repository.get_enabled_endpoint(ENDPOINT_ID)
+        if not approved_endpoint.allow_full_text_storage:
+            raise AssertionError("CI-approved article policy was not exposed")
+        article_item = FeedItem(
+            external_id="satory-ci-article-2",
+            canonical_url="https://ci.invalid/events/2",
+            title="Approved article",
+            summary="Feed summary before full-text retrieval.",
+            published_at=None,
+            language="en",
+        )
+        article_result = FetchResult(
+            status="succeeded",
+            http_status=200,
+            fetched_at=datetime.now(UTC),
+            items=(article_item,),
+            raw_payload=b"<rss><channel><title>CI approved article</title></channel></rss>",
+            etag=None,
+            last_modified=None,
+            media_type="application/rss+xml",
+        )
+        article_fetch_run_id = repository.start_fetch_run(approved_endpoint)
+        repository.persist_success(
+            approved_endpoint,
+            article_fetch_run_id,
+            article_result,
+            "file://ci-approved-article-fixture",
+        )
+
+        with engine.connect() as connection:
+            article_row = connection.execute(
+                text(
+                    """
+                    SELECT dv.id, dv.metadata->>'source_policy_version_id' AS policy_version_id
+                    FROM osint.document_versions AS dv
+                    JOIN osint.documents AS d ON d.id = dv.document_id
+                    WHERE d.source_id = :source_id
+                      AND d.canonical_url = :canonical_url
+                    """
+                ),
+                {
+                    "source_id": SOURCE_ID,
+                    "canonical_url": article_item.canonical_url,
+                },
+            ).mappings().one()
+            article_jobs = connection.execute(
+                text(
+                    """
+                    SELECT count(*)
+                    FROM osint.processing_jobs
+                    WHERE job_type = 'fetch_article'
+                      AND object_id = :version_id
+                    """
+                ),
+                {"version_id": article_row["id"]},
+            ).scalar_one()
+        if article_jobs != 1:
+            raise AssertionError("Approved exact-host article was not queued exactly once")
+        if article_row["policy_version_id"] != str(approved_endpoint.policy_version_id):
+            raise AssertionError("Document version did not retain its source policy version")
+
+        context = repository.get_article_fetch_context(
+            article_row["id"], approved_endpoint.policy_version_id
+        )
+        if (
+            context.canonical_url != article_item.canonical_url
+            or context.allowed_content_hosts != ("ci.invalid",)
+        ):
+            raise AssertionError("Article fetch context did not match the approved policy")
+
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    UPDATE osint.source_policy_versions
+                    SET valid_to = now()
+                    WHERE id = :old_policy_id
+                    """
+                ),
+                {"old_policy_id": approved_endpoint.policy_version_id},
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.source_policy_versions (
+                        source_id, terms_url, retention_policy, redistribution_policy,
+                        robots_policy, reviewed_at, valid_from
+                    )
+                    VALUES (
+                        :source_id, 'https://ci.invalid/terms',
+                        '{"allow_raw_feed_storage": true, "allow_full_text_storage": false}'::jsonb,
+                        '{"link_to_source": true}'::jsonb,
+                        'not_applicable', now(), now()
+                    )
+                    """
+                ),
+                {"source_id": SOURCE_ID},
+            )
+        try:
+            repository.get_article_fetch_context(
+                article_row["id"], approved_endpoint.policy_version_id
+            )
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("A superseded source policy was allowed to fetch an article")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
