@@ -38,5 +38,7 @@ jobs:
           exit 1
       - name: Apply DDL and verify schema
         run: sh scripts/bootstrap-db.sh
+      - name: Verify persistent RSS ingestion
+        run: sh scripts/verify-ingestion-ci.sh
       - if: always()
         run: docker compose down -v

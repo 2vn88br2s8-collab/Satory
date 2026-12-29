@@ -9,7 +9,8 @@ COPY pyproject.toml alembic.ini ./
 COPY src ./src
 COPY migrations ./migrations
 COPY database ./database
-RUN pip install --no-cache-dir .
+COPY scripts ./scripts
+RUN pip install --no-cache-dir ".[ingestion]"
 
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /var/lib/satory/raw \
