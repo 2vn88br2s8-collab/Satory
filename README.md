@@ -44,7 +44,7 @@ The database design distinguishes sources, documents and versions, events, claim
 
 ## Repository status
 
-This repository is an initial project foundation. The database DDL is a draft and must be reviewed and tested against a disposable PostgreSQL 16 environment before production use. Required PostgreSQL extensions must be installed by the database administrator. A workspace-scoped row-level security baseline and a separate least-privileged application role have been added. They still require execution and integration testing against PostgreSQL 16, plus authenticated request-context handling, before exposing multi-user access.
+This repository is an initial project foundation. The database DDL is a draft and must be reviewed and tested against a disposable PostgreSQL 16 environment before production use. Required PostgreSQL extensions must be installed by the database administrator. A workspace-scoped row-level security baseline and a separate least-privileged application role have been applied and smoke-tested against PostgreSQL 16 in CI. Authenticated request-context handling is still pending; do not expose workspace data until authentication and API transaction context are implemented.
 
 ## Documentation
 
@@ -66,6 +66,6 @@ Requirements: Docker Compose and Python 3.12+.
 
 The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
 
-The API currently exposes liveness and database-readiness endpoints only. A first RSS/Atom adapter is implemented with conditional HTTP requests, ETag/Last-Modified handling, bounded response size, and retry classification; persistence, scheduling, source registry APIs, and authentication are not implemented yet. RLS policies exist but have not yet been executed against a live PostgreSQL 16 instance; the API does not yet set authenticated request context, so workspace data must not be exposed.
+The API currently exposes liveness and database-readiness endpoints only. A first RSS/Atom adapter is implemented with conditional HTTP requests, ETag/Last-Modified handling, bounded response size, and retry classification; persistence, scheduling, source registry APIs, and authentication are not implemented yet. RLS migrations and isolation smoke tests have passed against an ephemeral PostgreSQL 16 instance in CI (87 tables and all required extensions). The API does not yet set authenticated request context, so workspace data must not be exposed.
 
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
