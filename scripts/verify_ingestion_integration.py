@@ -409,7 +409,9 @@ async def run_check() -> None:
                     """
                 )
             )
-        dead_letter_job = queue.claim_one(worker_id)
+        dead_letter_job = queue.claim_one(
+            worker_id, job_types=("ci_dead_letter_test",)
+        )
         if dead_letter_job is None or dead_letter_job.job_type != "ci_dead_letter_test":
             raise AssertionError(f"Unexpected dead-letter test claim: {dead_letter_job}")
         if queue.fail(dead_letter_job.id, worker_id, "terminal test error") != "dead_letter":
