@@ -109,8 +109,8 @@ async def map_webcams(
     south: Annotated[float, Query(ge=-90, le=90)],
     east: Annotated[float, Query(ge=-180, le=180)],
     north: Annotated[float, Query(ge=-90, le=90)],
+    response: Response,
     zoom: Annotated[int, Query(ge=0, le=4)] = 2,
-    response: Response = None,
 ) -> dict[str, object]:
     if south >= north or west >= east:
         raise HTTPException(
@@ -141,8 +141,7 @@ async def map_webcams(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="webcam provider is temporarily unavailable",
         ) from exc
-    if response is not None:
-        response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 
