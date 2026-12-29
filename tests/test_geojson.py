@@ -338,6 +338,7 @@ def test_geojson_adapter_preserves_nws_alert_geometry_and_properties():
                     "event": "Tornado Warning",
                     "headline": "Synthetic warning",
                     "description": "Test alert description",
+                    "instruction": "Take shelter immediately.",
                     "areaDesc": "Test County, KS",
                     "severity": "Severe",
                     "urgency": "Immediate",
@@ -370,6 +371,9 @@ def test_geojson_adapter_preserves_nws_alert_geometry_and_properties():
     item = result.items[0]
     assert item.canonical_url == "https://api.weather.gov/alerts/CI.TEST.1"
     assert item.title == "Synthetic warning"
+    assert "Test alert description" in item.summary
+    assert "Take shelter immediately." in item.summary
+    assert item.metadata["alert_instruction"] == "Take shelter immediately."
     assert item.metadata["event_type"] == "Tornado Warning"
     assert item.metadata["geometry"]["type"] == "Polygon"
     assert item.metadata["alert_severity"] == "Severe"
