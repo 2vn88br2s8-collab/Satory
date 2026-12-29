@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -8,10 +9,12 @@ from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
 search_service = PostgresSearchService()
+map_service = PostgresMapService()
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
@@ -60,6 +63,41 @@ def workspace_context(
         "role": request.workspace_role,
     }
 
+
+
+@app.get("/api/v1/map/events", tags=["map"])
+def map_events(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    west: Annotated[float, Query(ge=-180, le=180)],
+    south: Annotated[float, Query(ge=-90, le=90)],
+    east: Annotated[float, Query(ge=-180, le=180)],
+    north: Annotated[float, Query(ge=-90, le=90)],
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    event_type: Annotated[str | None, Query(max_length=60)] = None,
+    limit: Annotated[int, Query(ge=1, le=5000)] = 1000,
+) -> dict[str, object]:
+    if south >= north:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="south must be less than north",
+        )
+    if start_at is not None and end_at is not None and start_at > end_at:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_at must not be after end_at",
+        )
+    return map_service.events(
+        request.connection,
+        west=west,
+        south=south,
+        east=east,
+        north=north,
+        start_at=start_at,
+        end_at=end_at,
+        event_type=event_type,
+        limit=limit,
+    )
 
 
 @app.get("/api/v1/search", tags=["search"])
