@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 
 from satory.ingestion.repository import SourceEndpoint
-from satory.statistics import WorldBankObservation, WorldBankResult
+from satory.statistics import WorldBankResult
 
 
 @dataclass(frozen=True, slots=True)
