@@ -1,12 +1,14 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
-from satory.search import PostgresSearchService
+from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
 search_service = PostgresSearchService()
@@ -61,10 +63,57 @@ def workspace_context(
 
 
 @app.get("/api/v1/search", tags=["search"])
-def search_documents(
+async def search_documents(
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
     q: Annotated[str, Query(min_length=1, max_length=500)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    mode: Annotated[Literal["lexical", "semantic", "hybrid"], Query()] = "lexical",
 ) -> dict[str, object]:
-    results = search_service.search(request.connection, q, limit=limit)
-    return {"query": q.strip(), "count": len(results), "results": results}
+    if mode == "lexical":
+        results = search_service.search(request.connection, q, limit=limit)
+    else:
+        if not settings.embedding_endpoint:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="semantic search is not configured",
+            )
+        if (
+            settings.embedding_model_key != BGE_M3_MODEL_KEY
+            or settings.embedding_dimension != 1024
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="configured embedding model does not match the active vector index",
+            )
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(120.0, connect=5.0)
+            ) as client:
+                provider = HttpEmbeddingProvider(
+                    client,
+                    settings.embedding_endpoint,
+                    model_key=settings.embedding_model_key,
+                    dimension=settings.embedding_dimension,
+                    api_key=settings.embedding_api_key,
+                )
+                query_vector = (await provider.embed([q]))[0]
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="embedding provider unavailable",
+            ) from exc
+
+        if mode == "semantic":
+            results = search_service.semantic_search(
+                request.connection, query_vector, limit=limit
+            )
+        else:
+            results = search_service.hybrid_search(
+                request.connection, q, query_vector, limit=limit
+            )
+    return {
+        "query": q.strip(),
+        "mode": mode,
+        "count": len(results),
+        "results": results,
+    }
