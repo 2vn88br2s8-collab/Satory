@@ -69,8 +69,16 @@ async def search_documents(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     mode: Annotated[Literal["lexical", "semantic", "hybrid"], Query()] = "lexical",
 ) -> dict[str, object]:
+    normalized_query = q.strip()
+    if not normalized_query:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="search query must contain non-whitespace characters",
+        )
     if mode == "lexical":
-        results = search_service.search(request.connection, q, limit=limit)
+        results = search_service.search(
+            request.connection, normalized_query, limit=limit
+        )
     else:
         if not settings.embedding_endpoint:
             raise HTTPException(
@@ -96,7 +104,7 @@ async def search_documents(
                     dimension=settings.embedding_dimension,
                     api_key=settings.embedding_api_key,
                 )
-                query_vector = (await provider.embed([q]))[0]
+                query_vector = (await provider.embed([normalized_query]))[0]
         except (httpx.HTTPError, ValueError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -109,10 +117,10 @@ async def search_documents(
             )
         else:
             results = search_service.hybrid_search(
-                request.connection, q, query_vector, limit=limit
+                request.connection, normalized_query, query_vector, limit=limit
             )
     return {
-        "query": q.strip(),
+        "query": normalized_query,
         "mode": mode,
         "count": len(results),
         "results": results,
