@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine, text
 
+from satory.ingestion.content_policy import is_approved_content_url
 from satory.ingestion.models import FetchResult
 
 
@@ -24,6 +25,16 @@ class SourceEndpoint:
     allow_full_text_storage: bool = False
     allowed_content_hosts: tuple[str, ...] = ()
     robots_policy: str = "not_applicable"
+
+
+@dataclass(frozen=True, slots=True)
+class ArticleFetchContext:
+    document_version_id: UUID
+    source_id: UUID
+    canonical_url: str
+    policy_version_id: UUID
+    allowed_content_hosts: tuple[str, ...]
+    robots_policy: str
 
 
 class PostgresIngestionRepository:
@@ -84,6 +95,69 @@ class PostgresIngestionRepository:
             policy_version_id=row["policy_version_id"],
             allow_full_text_storage=row["allow_full_text_storage"],
             allowed_content_hosts=tuple(row["allowed_content_hosts"] or ()),
+            robots_policy=row["robots_policy"],
+        )
+
+    def get_article_fetch_context(
+        self, document_version_id: UUID, expected_policy_version_id: UUID
+    ) -> ArticleFetchContext:
+        """Revalidate the exact policy snapshot before any article network request."""
+        query = text(
+            """
+            SELECT
+                dv.id AS document_version_id,
+                d.source_id,
+                d.canonical_url,
+                spv.id AS policy_version_id,
+                spv.robots_policy,
+                COALESCE(
+                    spv.retention_policy->'allowed_content_hosts',
+                    '[]'::jsonb
+                ) AS allowed_content_hosts
+            FROM osint.document_versions AS dv
+            JOIN osint.documents AS d ON d.id = dv.document_id
+            JOIN osint.sources AS s ON s.id = d.source_id
+            JOIN osint.source_policy_versions AS spv
+              ON spv.source_id = s.id
+             AND spv.id = :policy_version_id
+            WHERE dv.id = :document_version_id
+              AND dv.metadata->>'source_policy_version_id' = CAST(:policy_version_id AS text)
+              AND d.status = 'active'
+              AND s.status = 'active'
+              AND spv.reviewed_at IS NOT NULL
+              AND spv.recorded_to IS NULL
+              AND spv.valid_from <= now()
+              AND (spv.valid_to IS NULL OR spv.valid_to > now())
+              AND spv.robots_policy = 'allow'
+              AND spv.retention_policy->>'allow_full_text_storage' = 'true'
+              AND EXISTS (
+                  SELECT 1
+                  FROM osint.source_endpoints AS se
+                  WHERE se.source_id = s.id
+                    AND se.is_enabled = true
+              )
+            """
+        )
+        with self._engine.connect() as connection:
+            row = connection.execute(
+                query,
+                {
+                    "document_version_id": document_version_id,
+                    "policy_version_id": expected_policy_version_id,
+                },
+            ).mappings().first()
+        if row is None:
+            raise PermissionError("Article-fetch policy is no longer current and approved")
+
+        hosts = tuple(row["allowed_content_hosts"] or ())
+        if not is_approved_content_url(row["canonical_url"] or "", hosts):
+            raise PermissionError("Article URL is outside the current exact-host policy")
+        return ArticleFetchContext(
+            document_version_id=row["document_version_id"],
+            source_id=row["source_id"],
+            canonical_url=row["canonical_url"],
+            policy_version_id=row["policy_version_id"],
+            allowed_content_hosts=hosts,
             robots_policy=row["robots_policy"],
         )
 
@@ -266,7 +340,15 @@ class PostgresIngestionRepository:
                         "captured_at": result.fetched_at,
                         "content_hash": content_hash,
                         "metadata": json.dumps(
-                            item.metadata | {"feed_external_id": item.external_id}
+                            item.metadata
+                            | {
+                                "feed_external_id": item.external_id,
+                                "source_policy_version_id": (
+                                    str(endpoint.policy_version_id)
+                                    if endpoint.policy_version_id
+                                    else None
+                                ),
+                            }
                         ),
                     },
                 ).scalar_one_or_none()
@@ -308,6 +390,42 @@ class PostgresIngestionRepository:
                         "idempotency_key": f"extract:{version_id}",
                     },
                 )
+
+                if (
+                    endpoint.allow_full_text_storage is True
+                    and endpoint.policy_version_id is not None
+                    and endpoint.robots_policy == "allow"
+                    and endpoint.allowed_content_hosts
+                ):
+                    try:
+                        article_url_approved = is_approved_content_url(
+                            item.canonical_url or "",
+                            endpoint.allowed_content_hosts,
+                        )
+                    except ValueError:
+                        article_url_approved = False
+                    if article_url_approved:
+                        connection.execute(
+                            text(
+                                """
+                                INSERT INTO osint.processing_jobs (
+                                    job_type, object_type, object_id, status, priority,
+                                    max_attempts, idempotency_key
+                                )
+                                VALUES (
+                                    'fetch_article', 'document_version', :version_id,
+                                    'queued', 0, 3, :idempotency_key
+                                )
+                                ON CONFLICT (idempotency_key) DO NOTHING
+                                """
+                            ),
+                            {
+                                "version_id": version_id,
+                                "idempotency_key": (
+                                    f"fetch_article:{version_id}:{endpoint.policy_version_id}"
+                                ),
+                            },
+                        )
                 saved_count += 1
 
             self._update_validators(connection, endpoint.endpoint_id, result)
