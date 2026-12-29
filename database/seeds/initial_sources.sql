@@ -1,5 +1,5 @@
 -- Official open-data source starters. NWS alerts and USGS earthquakes are enabled under
--- their published terms; GDACS remains a disabled candidate pending further review.
+-- their published terms; GDACS, NASA EONET and NASA FIRMS remain disabled candidates pending review.
 
 INSERT INTO osint.sources (
     id, name, source_type, status, country_code, default_language,
