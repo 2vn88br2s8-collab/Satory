@@ -195,3 +195,39 @@ VALUES (
     '{"country":"all","indicators":"SP.POP.TOTL","dataset_external_code":"WDI","dataset_name":"World Development Indicators","status_note":"candidate; review dataset-specific reuse terms and retention before activation"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Eurostat Statistics API: disabled until dataset-level terms and storage are reviewed.
+INSERT INTO osint.sources (
+    id, name, source_type, status, default_language,
+    coverage_geography, coverage_topics, expected_interval
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000260',
+    'Eurostat Statistics API',
+    'statistics',
+    'candidate',
+    'en',
+    '{"scope":"European Union and partner countries","country_coverage":"dataset-specific"}'::jsonb,
+    ARRAY['statistics','economy','population','labour','trade','regional'],
+    interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000261',
+    '00000000-0000-4000-8000-000000000260',
+    'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp',
+    'rest',
+    'eurostat_jsonstat',
+    20,
+    500,
+    interval '1 day',
+    false,
+    '{"dataset_code":"nama_10_gdp","filters":{"geo":"DE","time":"2019:2025"},"language":"EN","status_note":"candidate; review Eurostat terms, extraction size and retention before activation"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
