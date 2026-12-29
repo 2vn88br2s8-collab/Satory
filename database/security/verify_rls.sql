@@ -43,6 +43,16 @@ VALUES (
     'test'
 );
 
+INSERT INTO osint.alerts (id, title, importance)
+VALUES
+    ('00000000-0000-4000-8000-000000000030', 'Alert for user 1', 1),
+    ('00000000-0000-4000-8000-000000000031', 'Alert for user 2', 1);
+
+INSERT INTO osint.alert_deliveries (alert_id, user_id, channel, scheduled_at)
+VALUES
+    ('00000000-0000-4000-8000-000000000030', '00000000-0000-4000-8000-000000000001', 'test', now()),
+    ('00000000-0000-4000-8000-000000000031', '00000000-0000-4000-8000-000000000002', 'test', now());
+
 SET LOCAL ROLE satory_app;
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000002', true);
 SELECT set_config('app.workspace_id', '00000000-0000-4000-8000-000000000010', true);
@@ -52,10 +62,12 @@ DECLARE
     visible_workspace_count integer;
     visible_member_count integer;
     visible_research_count integer;
+    visible_alert_count integer;
 BEGIN
     SELECT count(*) INTO visible_workspace_count FROM osint.workspaces;
     SELECT count(*) INTO visible_member_count FROM osint.workspace_members;
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
+    SELECT count(*) INTO visible_alert_count FROM osint.alerts;
 
     IF visible_workspace_count <> 1 THEN
         RAISE EXCEPTION 'Expected one visible workspace, found %', visible_workspace_count;
@@ -66,21 +78,35 @@ BEGIN
     IF visible_research_count <> 0 THEN
         RAISE EXCEPTION 'Analyst must not see another member research run; found %', visible_research_count;
     END IF;
+    IF visible_alert_count <> 1 OR NOT EXISTS (
+        SELECT 1 FROM osint.alerts
+        WHERE id = '00000000-0000-4000-8000-000000000031'
+    ) THEN
+        RAISE EXCEPTION 'Analyst should see only their own delivered alert; found %', visible_alert_count;
+    END IF;
 END
-$$;
+$;
 
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000001', true);
 
 DO $$
 DECLARE
     visible_research_count integer;
+    visible_alert_count integer;
 BEGIN
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
+    SELECT count(*) INTO visible_alert_count FROM osint.alerts;
     IF visible_research_count <> 1 THEN
         RAISE EXCEPTION 'Research owner should see one run, found %', visible_research_count;
     END IF;
+    IF visible_alert_count <> 1 OR NOT EXISTS (
+        SELECT 1 FROM osint.alerts
+        WHERE id = '00000000-0000-4000-8000-000000000030'
+    ) THEN
+        RAISE EXCEPTION 'Research owner should see only their own delivered alert; found %', visible_alert_count;
+    END IF;
 END
-$$;
+$;
 
 RESET ROLE;
 ROLLBACK;

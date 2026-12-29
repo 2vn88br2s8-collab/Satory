@@ -239,7 +239,7 @@ CREATE POLICY alerts_delivered_to_user ON osint.alerts
     USING (
         EXISTS (
             SELECT 1 FROM osint.alert_deliveries AS ad
-            WHERE ad.alert_id = id
+            WHERE ad.alert_id = alerts.id
               AND ad.user_id = osint.request_user_id()
         )
     );
