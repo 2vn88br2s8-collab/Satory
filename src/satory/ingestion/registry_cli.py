@@ -27,6 +27,17 @@ def main() -> None:
     approve.add_argument("--allow-raw-feed-storage", action="store_true", required=True)
     approve.add_argument("--max-retention-days", type=int, default=365)
     approve.add_argument("--license-id", type=UUID)
+    approve.add_argument(
+        "--allow-full-text-storage",
+        action="store_true",
+        help="Explicitly approve full-text storage for this source.",
+    )
+    approve.add_argument(
+        "--allowed-content-host",
+        action="append",
+        default=[],
+        help="Exact HTTPS article hostname; repeat for additional hosts.",
+    )
 
     args = parser.parse_args()
     repository = SourceRegistryRepository(get_admin_engine())
@@ -52,6 +63,8 @@ def main() -> None:
         allow_raw_feed_storage=args.allow_raw_feed_storage,
         max_retention_days=args.max_retention_days,
         license_id=args.license_id,
+        allow_full_text_storage=args.allow_full_text_storage,
+        allowed_content_hosts=args.allowed_content_host,
     )
     print(json.dumps({"source_id": str(args.source_id), "status": "active"}))
 
