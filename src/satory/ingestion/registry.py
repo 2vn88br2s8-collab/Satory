@@ -37,8 +37,10 @@ class SourceRegistryRepository:
             raise ValueError("Unsupported source access method")
         if access_method in {"rss", "atom"} and feed_format not in {"rss", "atom", "xml"}:
             raise ValueError("RSS/Atom access requires an XML feed format")
-        if access_method == "rest" and feed_format not in {"geojson", "firms_csv"}:
-            raise ValueError("REST access requires GeoJSON or FIRMS CSV format")
+        if access_method == "rest" and feed_format not in {
+            "geojson", "firms_csv", "worldbank_json"
+        }:
+            raise ValueError("REST access requires a supported JSON, GeoJSON or CSV format")
         if poll_seconds < 60:
             raise ValueError("Poll interval must be at least 60 seconds")
         if country_code is not None and len(country_code) != 2:
