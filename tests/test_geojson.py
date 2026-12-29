@@ -75,6 +75,55 @@ def test_geojson_adapter_normalizes_usgs_feature() -> None:
     assert item.published_at == datetime.fromtimestamp(1767000000, tz=UTC)
 
 
+
+def test_geojson_adapter_normalizes_nasa_eonet_event() -> None:
+    payload = json.dumps(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "id": "EONET_12345",
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[[30.0, 50.0], [31.0, 50.0], [31.0, 51.0], [30.0, 50.0]]],
+                    },
+                    "properties": {
+                        "id": "EONET_12345",
+                        "title": "Example severe storm",
+                        "description": "Synthetic test event",
+                        "link": "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_12345",
+                        "date": "2026-12-29T12:00:00Z",
+                        "closed": None,
+                        "categories": [{"id": "severeStorms", "title": "Severe Storms"}],
+                        "sources": [{"id": "NOAA", "url": "https://www.noaa.gov/"}],
+                    },
+                }
+            ],
+        }
+    ).encode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=payload, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await GeoJSONAdapter(client).fetch(
+                "https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open"
+            )
+
+    result = asyncio.run(run())
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.external_id == "EONET_12345"
+    assert item.canonical_url.endswith("/EONET_12345")
+    assert item.title == "Example severe storm"
+    assert item.metadata["geometry"]["type"] == "Polygon"
+    assert item.metadata["eonet_categories"][0]["id"] == "severeStorms"
+    assert item.metadata["eonet_sources"][0]["id"] == "NOAA"
+    assert item.published_at == datetime(2026, 12, 29, 12, tzinfo=UTC)
+
+
 def test_geojson_adapter_sends_conditional_headers() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["if-none-match"] == '"cached"'
