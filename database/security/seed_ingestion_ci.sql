@@ -57,3 +57,61 @@ VALUES (
     true
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only fixture for approved article-fetch policy gates.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000120',
+    'Satory CI approved article source',
+    'news',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000121',
+    '00000000-0000-4000-8000-000000000120',
+    'https://article.ci.invalid/feed.xml',
+    'rss',
+    'rss',
+    true
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- An expired reviewed policy remains in history to test execution-time staleness.
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from, valid_to
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000122',
+    '00000000-0000-4000-8000-000000000120',
+    'https://article.ci.invalid/terms',
+    '{"allow_raw_feed_storage": true, "allow_full_text_storage": true, "allowed_content_hosts": ["article.ci.invalid"]}'::jsonb,
+    '{"link_to_source": true}'::jsonb,
+    'allow',
+    now() - interval '2 days',
+    now() - interval '3 days',
+    now() - interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000123',
+    '00000000-0000-4000-8000-000000000120',
+    'https://article.ci.invalid/terms',
+    '{"allow_raw_feed_storage": true, "allow_full_text_storage": true, "allowed_content_hosts": ["article.ci.invalid"]}'::jsonb,
+    '{"link_to_source": true}'::jsonb,
+    'allow',
+    now(),
+    now() - interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
