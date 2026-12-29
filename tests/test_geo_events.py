@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
-from uuid import uuid4
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 from satory.ingestion.geo_events import GeoEventMaterializer
 
