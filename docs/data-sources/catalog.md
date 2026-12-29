@@ -1,0 +1,129 @@
+# Global data-source catalogue
+
+Research baseline: 29 December 2026. Listing a provider does not mean it is integrated, live-verified, or cleared for redistribution. Before activation, record licence, attribution, coverage, update cadence, latency, quotas, credentials, and allowed operations.
+
+## 1. 3D globe and terrain
+
+| Provider | Access | Coverage / use | Caveats |
+|---|---|---|---|
+| [CesiumJS](https://cesium.com/platform/cesiumjs/) | Apache-2.0 | Recommended WebGL 3D WGS84 globe; terrain, imagery, 3D Tiles | Rendering engine, not a data licence. |
+| [Cesium World Terrain](https://cesium.com/platform/cesium-ion/content/cesium-world-terrain) | Cesium ion token | Global elevation mesh | Resolution varies substantially by region; account/quotas apply. |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Public tiles / self-host | Basemap | Attribution and tile usage policy apply; production may need a tile provider or self-hosting. |
+| [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/access-basics/) | Public WMTS/WMS | Time-enabled Earth observation visual layers | Visualization, not raw archive. |
+| [GEBCO](https://www.gebco.net/) | Public grids | Global bathymetry | Check product licence and attribution. |
+| [Copernicus Data Space](https://dataspace.copernicus.eu/) | APIs / downloads | DEM and Earth observation products | Product-specific resolution and terms. |
+
+## 2. Soil, geology, land and water
+
+| Provider | Access | Data | Caveats |
+|---|---|---|---|
+| [ISRIC SoilGrids](https://docs.isric.org/globaldata/soilgrids/) | WMS, WCS, WebDAV | 14 soil properties, 250 m global predictions, six depth intervals | REST API is currently paused; use documented WMS/WCS/WebDAV. Uncertainty layers exist; CC BY 4.0. |
+| [ISRIC OGC services](https://maps.isric.org/) | WMS/WCS | SoilGrids and raster/vector layers | Preferred integration route while REST is paused. |
+| [FAO FAOSTAT](https://www.fao.org/faostat/) | API / downloads | Agriculture, land use, food and water statistics | Statistical data, not a live soil raster. |
+| [FAO WaPOR](https://www.fao.org/in-action/remote-sensing-for-water-productivity/en) | API / products | Evapotranspiration, biomass, water productivity | Regional coverage and resolution vary. |
+| [OneGeology](https://portal.onegeology.org/) | OGC services | Geological map services | National contributions differ in scale and completeness. |
+| [Global Lithological Map](https://www.geo.uni-hamburg.de/en/geologie/forschung/geochemie/glim.html) | Public dataset | Global lithology | Reference dataset, not live monitoring. |
+| [HydroSHEDS](https://www.hydrosheds.org/) | Downloads / services | Rivers, basins, flow direction, lakes | Check product licence. |
+| [JRC Global Surface Water](https://global-surface-water.appspot.com/) | Earth Engine / downloads | Surface-water occurrence and change | Historical remote-sensing product. |
+| [Copernicus Land Monitoring](https://land.copernicus.eu/) | APIs / downloads | Land cover, vegetation, imperviousness | Collection-specific terms and resolution. |
+
+## 3. Weather: multiple independent providers
+
+Keep provider-specific forecasts and observations separate. Compare model, issue time, valid time, grid resolution, ensemble spread, and observed-vs-forecast status.
+
+| Provider | Access | Main strengths | Caveats |
+|---|---|---|---|
+| [Open-Meteo](https://open-meteo.com/en/docs) | REST API | 30+ models, forecasts, history, model selection | Free non-commercial; commercial use needs appropriate plan/licence. |
+| [NOAA/NWS](https://www.weather.gov/documentation/services-web-api) | REST API | US forecasts, observations, watches and warnings | US jurisdiction; open data, cache-aware. |
+| [NOAA NOMADS](https://nomads.ncep.noaa.gov/) | Public GRIB/model data | GFS, GEFS and operational model output | More engineering; preserve native model provenance. |
+| [ECMWF Open Data](https://www.ecmwf.int/en/forecasts/datasets/open-data) | Public datasets | IFS/AIFS forecast products | Open subset; availability and licence apply. |
+| [Meteomatics](https://www.meteomatics.com/en/weather-api/) | Commercial REST | Multi-model global weather, observations, history, many parameters | Paid; useful independent comparison. |
+| [Meteoblue](https://www.meteoblue.com/en/weather-api) | Commercial API | Multi-model forecasts, maps, warnings | Plan-specific quotas/terms. |
+| [Tomorrow.io](https://www.tomorrow.io/weather-api/) | Commercial API | Forecasts, nowcasts, weather layers and alerts | Verify plan and redistribution rights. |
+| [DWD Open Data](https://opendata.dwd.de/) | Public downloads | German/European observations and model products | Strong regional complement. |
+| [UK Met Office DataHub](https://datahub.metoffice.gov.uk/) | API | UK and global forecast datasets | Registration and plan limits. |
+| [Météo-France](https://portail-api.meteofrance.fr/) | API portal | French observations, forecasts and warnings | Registration and product-specific terms. |
+| [JMA](https://www.jma.go.jp/jma/en/Activities/) | Public data | Japan forecasts, warnings, typhoon and seismic context | Mixed machine-readable/published formats. |
+| [EUMETSAT Data Store](https://data.eumetsat.int/) | API / downloads | Satellite-derived atmosphere, cloud, ocean and land products | Observation complement to NWP. |
+
+## 4. Satellite imagery: open archive and paid acquisition
+
+Separate catalogue search, archive ordering, new tasking, processing and delivery. Any paid tasking/order must require explicit confirmation with quote, AOI, time window, cloud constraints, licence and delivery estimate.
+
+| Provider | Access | Archive / tasking | Caveats |
+|---|---|---|---|
+| [Copernicus Data Space](https://dataspace.copernicus.eu/analyse/apis) | STAC, OData, Sentinel Hub, openEO | Sentinel-1 SAR, Sentinel-2 optical, Sentinel-3/5P | Open quotas plus commercial extensions. |
+| [NASA Earthdata CMR](https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html) | REST + STAC | NASA/partner EO catalogue | Asset access varies; some collections require Earthdata Login. |
+| [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/access-basics/) | WMTS/WMS | Rendered imagery and time-enabled layers | Visualization, not raw scenes. |
+| [USGS Landsat](https://www.usgs.gov/landsat-missions/spatiotemporal-asset-catalog-stac) | STAC / cloud assets | Landsat archive and COGs | Product access differs by collection. |
+| [Planet](https://docs.planet.com/develop/apis/tasking/) | Commercial API | Archive and high-resolution tasking | API key and contract; tasking orders can be managed programmatically. |
+| [Airbus OneAtlas](https://api.oneatlas.airbus.com/getting-started/apis-overview/) | Commercial API | Pléiades Neo/Pléiades/SPOT archive, pay-per-order, tasking, radar and DEM | Account/contract; quotation, order and delivery workflows. |
+| [Vantor (formerly Maxar)](https://developers.maxar.com/docs/) | Commercial APIs | Stream/order archive, tasking, monitoring and analytics | Customer account and provisioned services. |
+| [BlackSky](https://www.blacksky.com/) | Enterprise services | High-revisit imagery and analytics | Obtain current developer docs and contract terms. |
+| [SkyWatch](https://www.skywatch.com/) | Commercial platform/API | Multi-provider discovery and ordering | Verify underlying provider coverage and resale terms. |
+| [UP42](https://up42.com/) | Commercial API/platform | Multi-provider imagery and processing | Account and provider-specific licences. |
+
+## 5. Natural hazards and environment
+
+| Provider | Access | Layers |
+|---|---|---|
+| [USGS Earthquake Feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/) | Public GeoJSON | Global earthquakes, magnitude, depth, time and location |
+| [GDACS](https://www.gdacs.org/gdacsapi/swagger/index.html) | Public API / feeds | Earthquakes, cyclones, floods, volcanoes and disaster alerts |
+| [NASA EONET](https://eonet.gsfc.nasa.gov/docs/v3) | Public REST | Fires, storms, volcanoes, floods, ice and other curated natural events |
+| [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/) | Free MAP_KEY / API / WMS | MODIS/VIIRS active fires and thermal anomalies |
+| [Copernicus EMS](https://emergency.copernicus.eu/) | Public products | Floods, fires, earthquakes, storms, damage and rapid mapping |
+| [NOAA NHC](https://www.nhc.noaa.gov/) | Public feeds / GIS | Tropical cyclones and advisories |
+| [NOAA Tsunami Warning Centers](https://www.tsunami.gov/) | Public warnings | Tsunami alerts and bulletins |
+| [Smithsonian Global Volcanism Program](https://volcano.si.edu/) | Public reports | Volcano activity and eruption chronology |
+| [WMO SWIC](https://severeweather.wmo.int/) | CAP source directory | National severe-weather warnings |
+| [ReliefWeb API](https://apidoc.reliefweb.int/) | Public API | Humanitarian reports, disasters and response |
+
+## 6. Public warnings, air alerts and civil protection
+
+There is no single universal public API for every country's sirens or military air-raid alarms. Weather warnings must never be relabelled as air-raid alerts.
+
+| Source | Access | Scope / limitation |
+|---|---|---|
+| [WMO SWIC / GMAS CAP sources](https://severeweather.wmo.int/sources.html) | Public RSS/Atom directory | Directory lists CAP feeds for 151 issuing organisations; not proof of complete country/hazard coverage. |
+| [MeteoAlarm / MeteoGate](https://api.meteogate.eu/warnings/) | Public OGC API EDR; direct APIs for approved high-reach users | European warnings from 33 EUMETNET members; portal lists CC BY 4.0. |
+| [Meteoblue Warnings API](https://business.meteoblue.com/products/weather-apis/weather-warnings-api) | Commercial API | CAP 1.2 warnings from 80+ official national/regional authorities; provider advertises 15-minute feed updates. |
+| National CAP feeds | Public country feeds | Civil protection and weather alerts; register authority-by-authority. |
+| National emergency agencies | API, CAP, RSS, bulletins | Flood, fire, evacuation and shelter alerts; formats vary. |
+| [Ukraine Air Alert](https://alerts.in.ua/) | Third-party API / terms | Ukraine-specific air-raid status; verify latency, history, terms and redistribution, and cross-check official authorities. |
+| National air-raid / civil-defence authorities | Country-specific | Separate siren/air-raid sources where published; no universal standard or complete global feed found. |
+
+Keep types separate: weather_warning, flood_warning, wildfire_warning, tsunami_warning, civil_emergency, evacuation_order, air_raid_alert, missile_attack_warning and shelter_order. Preserve original authority, language/text, CAP ID, issue/effective/onset/expiry, geometry, severity/urgency/certainty, status and message type. Never infer an air-raid alert from military activity.
+
+## 7. Aviation, maritime and infrastructure
+
+- Aviation notices: [FAA NOTAM](https://www.faa.gov/air_traffic/flight_info/aeronav/notams), [EUROCONTROL EAD](https://www.eurocontrol.int/service/european-ais-database). Coverage, registration and redistribution differ; NOTAMs are not a complete global picture.
+- Flight context: [OpenSky Network API](https://opensky-network.org/apidoc/) and national authorities. Coverage is incomplete; absence of signal is not proof of absence. Keep display aggregated/delayed.
+- Maritime: [Global Fishing Watch APIs](https://globalfishingwatch.org/our-apis/), [MarineTraffic](https://www.marinetraffic.com/) and port authorities. AIS coverage/licensing vary; use aggregate traffic and corridors, not tactical targeting.
+- Ports/logistics: [UN/LOCODE](https://unece.org/trade/cefact/unlocode-code-list-country-and-territory), port authority notices.
+- Roads/rail: national transport agencies, [OpenStreetMap](https://www.openstreetmap.org/copyright), [GTFS](https://gtfs.org/).
+
+## 8. Integration and acceptance rules
+
+1. Provider registry: provider, dataset, endpoint, auth mode, terms URL, attribution, licence, coverage, cadence, expected latency, quotas and operational status.
+2. Provider-specific adapters behind common interfaces; preserve original payload and schema version.
+3. Canonical types: events, warnings, observations, raster scenes, tiles, measurements and geometries. Do not merge provider observations into one untraceable value.
+4. Store observed_at, issued_at, valid_from/to, published_at, retrieved_at, processed_at and provider_updated_at where available.
+5. Validate geometry/CRS, timestamps, units, source identity and duplicate IDs; retain uncertainty.
+6. Store licence review date and allowed operations: view, cache, derive, redistribute, commercial use, archive and export.
+7. Rate-limit, cache, backoff, circuit-break, monitor freshness and expose stale/unavailable states. Never expose provider secrets in browser code.
+8. Paid orders, tasking, subscriptions and billable operations require explicit user confirmation.
+9. Show coverage gaps; distinguish “no warning found” from “no warning exists”.
+
+## 9. Delivery order
+
+- P0: CesiumJS globe, basemap, terrain abstraction, layer catalogue and timeline shell.
+- P1: USGS earthquakes, GDACS, NASA EONET, FIRMS and NWS/MeteoAlarm.
+- P2: WMO CAP directory, then country-specific civil-protection and air-raid feeds.
+- P3: Open-Meteo plus NOAA/ECMWF/DWD; paid weather providers only after terms review.
+- P4: Copernicus STAC/Sentinel Hub, NASA CMR/GIBS, Landsat; then Planet/Airbus/Vantor archive and tasking workflow.
+- P5: Soil/geology/water/land cover via ISRIC WMS/WCS, HydroSHEDS, GLiM, FAO and Copernicus.
+- P6: aviation notices, aggregate flight context, maritime/ports/logistics with licensing and safety controls.
+
+## 10. Known gaps
+
+SoilGrids REST is paused but WMS/WCS/WebDAV remain documented. WMO CAP is broad but not complete for all alert types. No universal global air-raid/siren API was identified. Planet, Airbus and Vantor ordering requires commercial access and explicit approval. This is a vetted starting catalogue, not an exhaustive list of every national dataset or commercial provider.
