@@ -37,6 +37,8 @@ class GeoEventMaterializer:
                 return False
 
             metadata = source_document["metadata"] or {}
+            if not isinstance(metadata, dict):
+                return False
             geometry = metadata.get("geometry")
             if (
                 metadata.get("provider") != "GeoJSON"
