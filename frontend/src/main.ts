@@ -57,7 +57,6 @@ const viewer = new Viewer(globeElement, {
   timeline: false,
   vrButton: false,
   baseLayer: false,
-  skyAtmosphere: true,
   contextOptions: { webgl: { alpha: false, antialias: true } },
 });
 
