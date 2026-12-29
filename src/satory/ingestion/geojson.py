@@ -97,7 +97,13 @@ class GeoJSONAdapter:
                     addresses = await self._resolver(parsed.hostname, port)
                 except ValueError as exc:
                     raise SourceFetchError(str(exc), retryable=False) from exc
-                request_client = httpx.AsyncClient(transport=_PinnedHTTPTransport(addresses), follow_redirects=False, trust_env=False, timeout=self._client.timeout, headers=self._client.headers)
+                request_client = httpx.AsyncClient(
+                    transport=_PinnedHTTPTransport(addresses),
+                    follow_redirects=False,
+                    trust_env=False,
+                    timeout=self._client.timeout,
+                    headers=self._client.headers,
+                )
             async with request_client.stream(
                 "GET", url, headers=headers, follow_redirects=False
             ) as response:
