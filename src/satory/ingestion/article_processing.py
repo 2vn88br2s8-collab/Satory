@@ -244,7 +244,9 @@ class ArticleFetchService:
                 try:
                     self._object_store.delete(storage_key)
                 except Exception:
-                    logger.exception("Failed to clean up uncommitted article object %s", storage_key)
+                    logger.exception(
+                        "Failed to clean up uncommitted article object %s", storage_key
+                    )
             raise
 
 
