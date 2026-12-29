@@ -49,6 +49,13 @@ VALUES
     '{"user_agent_required":true,"coverage":"US land alerts"}'::jsonb
 ),
 (
+    '00000000-0000-4000-8000-000000000211',
+    '00000000-0000-4000-8000-000000000201',
+    'https://api.weather.gov/alerts/active',
+    'rest', 'geojson', 1, 1440, interval '60 seconds', true,
+    '{"user_agent_required":true,"coverage":"US land alert polygons","geometry":"Polygon/MultiPolygon"}'::jsonb
+),
+(
     '00000000-0000-4000-8000-000000000205',
     '00000000-0000-4000-8000-000000000204',
     'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson',
