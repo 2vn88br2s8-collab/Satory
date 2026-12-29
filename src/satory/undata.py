@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import csv
-from calendar import monthrange
 import io
 import re
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
