@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from calendar import monthrange
 import io
 import re
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_publi
 from satory.ingestion.models import SourceFetchError
 
 UNDATA_HOST = "data.un.org"
-UNDATA_BASE_URL = "https://data.un.org/ws/rest/data"
+UNDATA_BASE_URL = "https://data.un.org/legacy/ws/rest/data"
 MAX_RESPONSE_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 200_000
 
@@ -94,16 +95,15 @@ def _period_bounds(label: str | None) -> tuple[date | None, date | None]:
         year, number = int(quarter.group(1)), int(quarter.group(2))
         first_month = (number - 1) * 3 + 1
         last_month = first_month + 2
-        return date(year, first_month, 1), date(year, last_month, 28 if last_month == 2 else 31)
+        return date(year, first_month, 1), date(
+            year, last_month, monthrange(year, last_month)[1]
+        )
     month = re.fullmatch(r"(\d{4})-?M?(0[1-9]|1[0-2])", label, re.IGNORECASE)
     if month:
         year, number = int(month.group(1)), int(month.group(2))
-        if number == 2:
-            leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-            last_day = 29 if leap else 28
-        else:
-            last_day = 30 if number in {4, 6, 9, 11} else 31
-        return date(year, number, 1), date(year, number, last_day)
+        return date(year, number, 1), date(
+            year, number, monthrange(year, number)[1]
+        )
     return None, None
 
 
@@ -256,13 +256,13 @@ class UNDataClient:
         self,
         dataflow_id: str,
         *,
-        series_key: str = "*",
+        series_key: str,
         start_period: str | None = None,
         end_period: str | None = None,
     ) -> UNDataResult:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+){0,2}", dataflow_id):
             raise ValueError("UNdata dataflow identifier contains invalid characters")
-        if not re.fullmatch(r"[A-Za-z0-9_.+*-]*", series_key):
+        if not series_key or not re.fullmatch(r"[A-Za-z0-9_.+*-]+", series_key):
             raise ValueError("UNdata series key contains invalid characters")
         for period in (start_period, end_period):
             if period is not None and not re.fullmatch(r"\d{4}", period):
