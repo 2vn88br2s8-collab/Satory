@@ -37,6 +37,14 @@ VALUES
     '{"scope":"global"}'::jsonb,
     ARRAY['wildfires','severe_storms','volcanoes','floods','droughts','ice'],
     interval '15 minutes'
+),
+(
+    '00000000-0000-4000-8000-000000000230',
+    'NASA FIRMS — Global satellite fire detections',
+    'natural_hazard', 'candidate', NULL, 'en',
+    '{"scope":"global","coverage_note":"Satellite thermal anomalies; not confirmed fires"}'::jsonb,
+    ARRAY['wildfires','thermal_anomalies','satellite_observations'],
+    interval '6 minutes'
 )
 ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
@@ -97,6 +105,13 @@ VALUES
     'https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open',
     'rest', 'geojson', 1, 96, interval '15 minutes', false,
     '{"provider":"NASA EONET v3","coverage":"global curated natural events","status_note":"candidate; licence and retention review required"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000231',
+    '00000000-0000-4000-8000-000000000230',
+    'https://firms.modaps.eosdis.nasa.gov/api/area/csv',
+    'rest', 'firms_csv', 1, 240, interval '6 minutes', false,
+    '{"product":"VIIRS_NOAA20_NRT","area":"world","days":1,"max_rows":120000,"status_note":"candidate; requires SATORY_FIRMS_MAP_KEY and terms/retention review"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE SET
     endpoint_url = EXCLUDED.endpoint_url,
