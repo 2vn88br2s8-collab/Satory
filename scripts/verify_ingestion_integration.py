@@ -396,9 +396,7 @@ async def run_check() -> None:
         if article_row["policy_version_id"] != str(approved_endpoint.policy_version_id):
             raise AssertionError("Document version did not retain its source policy version")
 
-        context = repository.get_article_fetch_context(
-            article_row["id"], approved_endpoint.policy_version_id
-        )
+        context = repository.get_article_fetch_context(article_row["id"])
         if (
             context.canonical_url != article_item.canonical_url
             or context.allowed_content_hosts != ("ci.invalid",)
@@ -434,9 +432,7 @@ async def run_check() -> None:
                 {"source_id": SOURCE_ID},
             )
         try:
-            repository.get_article_fetch_context(
-                article_row["id"], approved_endpoint.policy_version_id
-            )
+            repository.get_article_fetch_context(article_row["id"])
         except PermissionError:
             pass
         else:
