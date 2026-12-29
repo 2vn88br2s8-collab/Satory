@@ -6,11 +6,11 @@ from satory.ingestion.models import SourceFetchError
 
 def test_parse_firms_csv_normalizes_detection_and_marks_uncertainty() -> None:
     payload = (
-        "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,"
-        "satellite,instrument,confidence,version,bright_t31,frp,daynight\n"
-        "47.1234,32.5678,321.4,0.4,0.3,2026-12-29,1532,"
-        "N,VIIRS,n,2.0NRT,289.2,12.7,D\n"
-    ).encode()
+        b"latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,"
+        b"satellite,instrument,confidence,version,bright_t31,frp,daynight\n"
+        b"47.1234,32.5678,321.4,0.4,0.3,2026-12-29,1532,"
+        b"N,VIIRS,n,2.0NRT,289.2,12.7,D\n"
+    )
 
     items = parse_firms_csv(payload, source="VIIRS_NOAA20_NRT")
 
@@ -28,10 +28,10 @@ def test_parse_firms_csv_normalizes_detection_and_marks_uncertainty() -> None:
 
 def test_parse_firms_csv_skips_invalid_coordinates_and_time() -> None:
     payload = (
-        "latitude,longitude,acq_date,acq_time,satellite,instrument,confidence,frp\n"
-        "91,20,2026-12-29,1532,N,VIIRS,h,2\n"
-        "47,32,2026-12-29,not-a-time,N,VIIRS,h,2\n"
-    ).encode()
+        b"latitude,longitude,acq_date,acq_time,satellite,instrument,confidence,frp\n"
+        b"91,20,2026-12-29,1532,N,VIIRS,h,2\n"
+        b"47,32,2026-12-29,not-a-time,N,VIIRS,h,2\n"
+    )
 
     assert parse_firms_csv(payload, source="test") == ()
 
@@ -43,10 +43,10 @@ def test_parse_firms_csv_rejects_missing_required_columns() -> None:
 
 def test_parse_firms_csv_enforces_row_limit() -> None:
     payload = (
-        "latitude,longitude,acq_date,acq_time,satellite,instrument,confidence,frp\n"
-        "47,32,2026-12-29,1532,N,VIIRS,h,2\n"
-        "48,33,2026-12-29,1533,N,VIIRS,h,3\n"
-    ).encode()
+        b"latitude,longitude,acq_date,acq_time,satellite,instrument,confidence,frp\n"
+        b"47,32,2026-12-29,1532,N,VIIRS,h,2\n"
+        b"48,33,2026-12-29,1533,N,VIIRS,h,3\n"
+    )
 
     with pytest.raises(SourceFetchError, match="row limit"):
         parse_firms_csv(payload, source="test", max_rows=1)
