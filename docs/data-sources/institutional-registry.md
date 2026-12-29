@@ -100,3 +100,17 @@ Every source candidate should record:
 - Do not combine series with incompatible definitions without a documented transformation.
 - Keep raw datasets and full-text documents only within reviewed licence and retention policies.
 - API credentials remain backend-only; never expose keys in browser bundles, logs, URLs or public repository history.
+
+
+## First statistical API adapter — World Bank Indicators v2
+
+Implemented in `src/satory/statistics.py`:
+
+- Paged REST client for `/v2/country/{country}/indicator/{indicator}`, with multiple indicator codes, optional annual/quarterly/monthly date ranges and provider pagination metadata.
+- No API key required by the World Bank Indicators API v2.
+- Normalizes country ISO2/ISO3, indicator code/name, period labels and period boundaries, decimal values, units, observation-status flags, decimal precision and footnotes.
+- Preserves null-valued observations and raw response pages; no missing value is silently converted to zero.
+- Pins DNS to validated public addresses, rejects redirects, limits page/total response bytes, pages and record counts, and classifies rate-limit/server errors for retry.
+- Synthetic tests cover pagination, annual/quarterly/monthly periods, null/forecast observations, selector validation, byte limits and HTTP 429.
+- GitHub Actions run [#421](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52612221768) passed Python/Ruff, frontend build and PostgreSQL integration on commit `47fac8bf5353413bf66e3523e4bf25be0b9414b3`.
+- **Not yet wired to the durable worker or persisted into `datasets`, `dataset_versions` and `observations`; no live World Bank API call has been verified.** The next implementation step is a policy-aware statistical dataset persistence pipeline with version snapshots and observation revision history.
