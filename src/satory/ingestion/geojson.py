@@ -54,7 +54,7 @@ class GeoJSONAdapter:
         feed_format: str = "geojson",
         config: dict[str, Any] | None = None,
     ) -> FetchResult:
-        if access_method != "rest" or feed_format not in {"json", "geojson"}:
+        if access_method != "rest" or feed_format != "geojson":
             raise SourceFetchError("GeoJSONAdapter received an unsupported endpoint format")
 
         headers = {
