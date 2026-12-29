@@ -10,6 +10,7 @@ from satory.db import get_ingestion_engine
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.extraction import DocumentExtractionService
+from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
@@ -32,6 +33,16 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         object_store = create_object_store(settings)
+        embedding_service = None
+        if settings.embedding_endpoint:
+            embedding_provider = HttpEmbeddingProvider(
+                client,
+                settings.embedding_endpoint,
+                model_key=settings.embedding_model_key,
+                dimension=settings.embedding_dimension,
+                api_key=settings.embedding_api_key,
+            )
+            embedding_service = EmbeddingService(engine, embedding_provider)
         service = RSSIngestionService(
             repository,
             MultiSourceAdapter(client),
@@ -45,11 +56,12 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             queue.recover_expired(lease_seconds=300)
             scheduler.recover_stale_fetch_runs(stale_after_seconds=900)
             scheduler.enqueue_due_endpoints(limit=100)
+            job_types = ["fetch_source", "extract_document", "fetch_article"]
+            if embedding_service is not None:
+                embedding_service.enqueue_missing(limit=100)
+                job_types.append("embed_chunk")
 
-            job = queue.claim_one(
-                worker_id,
-                job_types=("fetch_source", "extract_document", "fetch_article"),
-            )
+            job = queue.claim_one(worker_id, job_types=tuple(job_types))
             if job is None:
                 await asyncio.sleep(max(1, poll_seconds))
                 continue
@@ -61,6 +73,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":
                     await article_service.process_version(job.object_id)
+                elif job.job_type == "embed_chunk" and embedding_service is not None:
+                    await embedding_service.process_chunk(job.object_id)
             except PermissionError as exc:
                 status = queue.fail(
                     job.id, worker_id, str(exc), retry=False
