@@ -25,7 +25,11 @@ def _safe_https_url(value: Any, *, allowed_hosts: set[str]) -> str | None:
     if (
         parsed.scheme != "https"
         or not parsed.hostname
-        or parsed.hostname.lower() not in allowed_hosts
+        or not any(
+            parsed.hostname.lower() == host
+            or parsed.hostname.lower().endswith("." + host)
+            for host in allowed_hosts
+        )
         or parsed.username is not None
         or parsed.password is not None
     ):
@@ -59,7 +63,7 @@ def _normalize_camera(raw: dict[str, Any]) -> dict[str, Any] | None:
     )
     image_url = _safe_https_url(
         image_url,
-        allowed_hosts={"images.windy.com", "img.windy.com"},
+        allowed_hosts={"windy.com"},
     )
 
     urls = raw.get("urls")
@@ -70,7 +74,7 @@ def _normalize_camera(raw: dict[str, Any]) -> dict[str, Any] | None:
     )
     detail_url = _safe_https_url(
         detail_url,
-        allowed_hosts={"www.windy.com", "windy.com"},
+        allowed_hosts={"windy.com"},
     )
 
     player = raw.get("player")
@@ -184,6 +188,7 @@ class WindyWebcamsClient:
             raise ValueError("zoom must be between 0 and 4")
 
         request_client = self._client
+        owns_request_client = False
         try:
             if self._pin_dns:
                 addresses = await self._resolver(WINDY_WEBCAMS_HOST, 443)
@@ -193,12 +198,14 @@ class WindyWebcamsClient:
                     trust_env=False,
                     timeout=httpx.Timeout(15.0, connect=5.0),
                 )
+                owns_request_client = True
             if request_client is None:
                 request_client = httpx.AsyncClient(
                     follow_redirects=False,
                     trust_env=False,
                     timeout=httpx.Timeout(15.0, connect=5.0),
                 )
+                owns_request_client = True
             async with request_client.stream(
                 "GET",
                 WINDY_WEBCAMS_URL,
@@ -248,7 +255,7 @@ class WindyWebcamsClient:
         except httpx.HTTPError as exc:
             raise SourceFetchError("Windy Webcams request failed", retryable=True) from exc
         finally:
-            if self._pin_dns and request_client is not None:
+            if owns_request_client and request_client is not None:
                 await request_client.aclose()
 
         try:
