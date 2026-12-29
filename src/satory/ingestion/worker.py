@@ -8,7 +8,6 @@ import httpx
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat_service import EurostatIngestionService
-from satory.oecd_service import OECDIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -21,6 +20,7 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
+from satory.oecd_service import OECDIngestionService
 from satory.search import BGE_M3_MODEL_KEY
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
