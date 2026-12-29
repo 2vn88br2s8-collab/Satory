@@ -1,8 +1,21 @@
 import json
 import math
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Engine, text
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _valid_position(value: object) -> bool:
@@ -137,6 +150,21 @@ class GeoEventMaterializer:
 
             event_type = str(metadata.get("event_type") or "geospatial_event")[:60]
             title = str(source_document["title"] or "Geospatial event")[:1000]
+            occurred_from = (
+                _parse_datetime(metadata.get("alert_onset"))
+                or _parse_datetime(metadata.get("alert_effective"))
+                or source_document["published_at"]
+            )
+            occurred_to = (
+                _parse_datetime(metadata.get("alert_ends"))
+                or _parse_datetime(metadata.get("alert_expires"))
+                or occurred_from
+            )
+            location_role = (
+                "affected_area"
+                if geometry["type"] in {"Polygon", "MultiPolygon"}
+                else "event_site"
+            )
             description = source_document["body_text"] or metadata.get("place")
             if metadata.get("magnitude") is not None:
                 magnitude_type = metadata.get("magnitude_type") or "magnitude"
@@ -240,7 +268,7 @@ class GeoEventMaterializer:
                     )
                     VALUES (
                         :event_id, :version_no, :title, :description, :event_type,
-                        :occurred_at, :occurred_at, :date_precision, now(),
+                        :occurred_from, :occurred_to, :date_precision, now(),
                         'reported', :change_reason
                     )
                     """
@@ -251,8 +279,9 @@ class GeoEventMaterializer:
                     "title": title,
                     "description": description,
                     "event_type": event_type,
-                    "occurred_at": occurred_at,
-                    "date_precision": "exact" if occurred_at is not None else "unknown",
+                    "occurred_from": occurred_from,
+                    "occurred_to": occurred_to,
+                    "date_precision": "exact" if occurred_from is not None else "unknown",
                     "change_reason": change_reason,
                 },
             )
@@ -281,7 +310,7 @@ class GeoEventMaterializer:
                     VALUES (
                         :event_id,
                         ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326),
-                        'event_site', 'source_coordinate', 'source_geojson',
+                        :location_role, 'source_coordinate', 'source_geojson',
                         :document_version_id, :valid_from
                     )
                     """
@@ -289,8 +318,9 @@ class GeoEventMaterializer:
                 {
                     "event_id": event_id,
                     "geometry_json": geometry_json,
+                    "location_role": location_role,
                     "document_version_id": document_version_id,
-                    "valid_from": occurred_at,
+                    "valid_from": occurred_from,
                 },
             )
         return True
