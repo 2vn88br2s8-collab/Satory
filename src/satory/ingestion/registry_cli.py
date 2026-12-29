@@ -19,7 +19,7 @@ def main() -> None:
         "--format",
         choices=(
             "rss", "atom", "xml", "geojson", "firms_csv",
-            "worldbank_json", "eurostat_jsonstat",
+            "worldbank_json", "eurostat_jsonstat", "undata_sdmx_csv",
         ),
         default="rss",
     )
