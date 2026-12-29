@@ -396,7 +396,8 @@ class PostgresIngestionRepository:
                 )
 
                 if (
-                    item.metadata.get("provider") == "GeoJSON"
+                    isinstance(item.metadata, dict)
+                    and item.metadata.get("provider") == "GeoJSON"
                     and isinstance(item.metadata.get("geometry"), dict)
                     and item.metadata["geometry"].get("type") == "Point"
                 ):
