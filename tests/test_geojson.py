@@ -3,6 +3,8 @@ import json
 from datetime import UTC, datetime
 
 import httpx
+import satory.ingestion.geojson as geojson_module
+import satory.ingestion.rss as rss_module
 import pytest
 
 from satory.ingestion.geojson import GeoJSONAdapter
@@ -241,3 +243,41 @@ def test_source_adapters_reject_non_positive_response_limits(limit: int) -> None
         RSSAdapter(httpx.AsyncClient(), max_response_bytes=limit)
     with pytest.raises(ValueError, match="limits must be positive"):
         GeoJSONAdapter(httpx.AsyncClient(), max_response_bytes=limit)
+
+
+@pytest.mark.parametrize(
+    ("module", "adapter_factory", "url", "access_method", "feed_format"),
+    [
+        (rss_module, RSSAdapter, "https://feed.example.org/feed.xml", "rss", "rss"),
+        (geojson_module, GeoJSONAdapter, "https://feed.example.org/events.geojson", "rest", "geojson"),
+    ],
+)
+def test_production_source_adapters_pin_dns_before_connecting(
+    monkeypatch, module, adapter_factory, url, access_method, feed_format
+) -> None:
+    resolved = []
+    connected = []
+
+    async def resolver(hostname: str, port: int) -> tuple[str, ...]:
+        resolved.append((hostname, port))
+        return ("8.8.8.8",)
+
+    def transport_factory(addresses):
+        connected.extend(addresses)
+        return httpx.MockTransport(
+            lambda request: httpx.Response(304, request=request)
+        )
+
+    monkeypatch.setattr(module, "_PinnedHTTPTransport", transport_factory)
+
+    async def run():
+        async with httpx.AsyncClient() as client:
+            adapter = adapter_factory(client, pin_dns=True, resolver=resolver)
+            return await adapter.fetch(
+                url, access_method=access_method, feed_format=feed_format
+            )
+
+    result = asyncio.run(run())
+    assert result.status == "not_modified"
+    assert resolved == [("feed.example.org", 443)]
+    assert connected == ["8.8.8.8"]
