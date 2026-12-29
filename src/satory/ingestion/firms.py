@@ -161,7 +161,9 @@ def _validate_area(value: str) -> str:
         return value
     parts = value.split(",")
     if len(parts) != 4:
-        raise SourceFetchError("FIRMS area must be 'world' or west,south,east,north", retryable=False)
+        raise SourceFetchError(
+            "FIRMS area must be 'world' or west,south,east,north", retryable=False
+        )
     try:
         west, south, east, north = (float(part) for part in parts)
     except ValueError as exc:
@@ -233,13 +235,19 @@ class FirmsCSVAdapter:
         try:
             max_rows = int(options.get("max_rows", self._max_rows))
         except (TypeError, ValueError) as exc:
-            raise SourceFetchError("FIRMS max_rows must be a positive integer", retryable=False) from exc
+            raise SourceFetchError(
+                "FIRMS max_rows must be a positive integer", retryable=False
+            ) from exc
         if not 1 <= max_rows <= self._max_rows:
-            raise SourceFetchError("FIRMS max_rows exceeds the adapter safety limit", retryable=False)
+            raise SourceFetchError(
+                "FIRMS max_rows exceeds the adapter safety limit", retryable=False
+            )
         try:
             days = int(options.get("days", 1))
         except (TypeError, ValueError) as exc:
-            raise SourceFetchError("FIRMS days must be an integer from 1 to 5", retryable=False) from exc
+            raise SourceFetchError(
+                "FIRMS days must be an integer from 1 to 5", retryable=False
+            ) from exc
         if not 1 <= days <= 5:
             raise SourceFetchError("FIRMS days must be between 1 and 5", retryable=False)
 
