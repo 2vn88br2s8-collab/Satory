@@ -102,7 +102,7 @@ Start the scheduler and ingestion worker with:
 docker compose --profile tools up -d worker
 ```
 
-The worker supports RSS/Atom and GeoJSON REST ingestion, converts feed titles/summaries into searchable chunks, and can fetch full articles only when a current reviewed source policy explicitly permits full-text storage, exact content hosts and robots access. Article HTML, extracted text, policy provenance and article-body chunks are persisted separately; no production source is enabled for full-text retrieval by default.
+The worker supports RSS/Atom, GeoJSON REST, and NASA FIRMS CSV ingestion, converts feed titles/summaries into searchable chunks, and can fetch full articles only when a current reviewed source policy explicitly permits full-text storage, exact content hosts and robots access. Article HTML, extracted text, policy provenance and article-body chunks are persisted separately; no production source is enabled for full-text retrieval by default.
 
 
 ### Initial source catalog
@@ -113,7 +113,7 @@ The database bootstrap seeds three official feeds:
 - **Enabled:** USGS earthquakes for the past hour (GeoJSON REST feed). The feed index documents real-time GeoJSON feeds and the feed lifecycle policy.
 - **Candidate, disabled:** GDACS global disaster events for the past 24 hours (RSS). GDACS refreshes its feeds every six minutes; its own terms warn that automated notifications and impact estimates may contain errors and require confirmation from official sources.
 
-NWS alerts and USGS earthquakes are active under their published source terms. GDACS remains disabled until its source-specific storage and redistribution terms are reviewed. The worker now supports RSS/Atom and GeoJSON REST feeds; more global sources and API formats will be added in later stages.
+NWS alerts and USGS earthquakes are active under their published source terms. GDACS remains disabled until its source-specific storage and redistribution terms are reviewed. The worker supports RSS/Atom, GeoJSON REST, and NASA FIRMS CSV feeds. NASA FIRMS is seeded as a disabled candidate: configure `SATORY_FIRMS_MAP_KEY` on the backend, then complete source-specific terms and retention review before enabling it. The key is never placed in source URLs stored in the database or exposed to the frontend. The default candidate queries the global VIIRS NOAA-20 near-real-time product for one day, with a bounded CSV response and row count. Thermal detections are not confirmed fires. More global sources and API formats will be added in later stages.
 
 
 ### Database backups and restore
