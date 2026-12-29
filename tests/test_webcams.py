@@ -6,7 +6,6 @@ import pytest
 from satory.ingestion.models import SourceFetchError
 from satory.webcams import WindyWebcamsClient, normalize_webcam_payload
 
-
 CAMERA = {
     "webcamId": 123,
     "status": "active",
