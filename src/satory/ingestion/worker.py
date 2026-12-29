@@ -9,8 +9,8 @@ from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
-from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
+from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
