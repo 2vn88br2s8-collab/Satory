@@ -2,7 +2,11 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from satory.ingestion.article_fetcher import ContentFetchPolicy, PolicyAwareArticleFetcher
+from satory.ingestion.article_fetcher import (
+    ContentFetchPolicy,
+    PolicyAwareArticleFetcher,
+    _PinnedNetworkBackend,
+)
 
 
 class FakeResponse:
@@ -120,3 +124,46 @@ async def test_private_dns_destination_is_rejected():
     with pytest.raises(ValueError, match="non-public"):
         await fetcher.fetch("https://news.example.org/story", make_policy())
     assert client.urls == []
+
+
+
+@pytest.mark.asyncio
+async def test_pinned_backend_connects_to_validated_ip_not_hostname():
+    class RecordingBackend:
+        def __init__(self):
+            self.hosts = []
+
+        async def connect_tcp(self, host, port, **kwargs):
+            self.hosts.append((host, port))
+            return "connected"
+
+    backend = _PinnedNetworkBackend(("8.8.8.8", "1.1.1.1"))
+    recorder = RecordingBackend()
+    backend._backend = recorder
+
+    result = await backend.connect_tcp("news.example.org", 443)
+
+    assert result == "connected"
+    assert recorder.hosts == [("8.8.8.8", 443)]
+
+
+@pytest.mark.asyncio
+async def test_pinned_backend_falls_back_only_to_other_validated_ips():
+    class RecordingBackend:
+        def __init__(self):
+            self.hosts = []
+
+        async def connect_tcp(self, host, port, **kwargs):
+            self.hosts.append((host, port))
+            if host == "8.8.8.8":
+                raise OSError("unreachable")
+            return "connected"
+
+    backend = _PinnedNetworkBackend(("8.8.8.8", "1.1.1.1"))
+    recorder = RecordingBackend()
+    backend._backend = recorder
+
+    result = await backend.connect_tcp("news.example.org", 443)
+
+    assert result == "connected"
+    assert recorder.hosts == [("8.8.8.8", 443), ("1.1.1.1", 443)]
