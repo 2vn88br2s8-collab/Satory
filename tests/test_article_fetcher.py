@@ -111,6 +111,7 @@ async def test_robots_404_is_treated_as_no_robots_file():
     assert article.canonical_url == "https://news.example.org/story"
     assert article.sha256
     assert article.text
+    assert article.raw_html.startswith(b"<html>")
 
 
 @pytest.mark.asyncio
