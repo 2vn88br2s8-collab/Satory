@@ -152,6 +152,7 @@ class PostgresStatisticsRepository:
                     "source_id": endpoint.source_id,
                     "external_code": dataset_external_code,
                     "name": dataset_name,
+                    "publisher": publisher,
                     "description": "World Bank Indicators API v2 time-series observations.",
                     "license_id": policy["license_id"],
                 },
@@ -758,6 +759,12 @@ class PostgresStatisticsRepository:
             raise ValueError("UNdata raw payload cannot be empty")
 
         digest = hashlib.sha256(result.raw_payload).digest()
+        provider = str(result.provider_metadata.get("provider") or "UNdata")
+        publisher = (
+            "Organisation for Economic Co-operation and Development"
+            if provider == "OECD"
+            else "United Nations Statistics Division"
+        )
         dataset_external_code = result.dataflow_id
         dataset_name = str(
             endpoint.config.get("dataset_name") or result.dataflow_id
@@ -788,7 +795,7 @@ class PostgresStatisticsRepository:
                 },
             ).mappings().first()
             if policy is None:
-                raise PermissionError("UNdata source policy is no longer current and approved")
+                raise PermissionError("SDMX source policy is no longer current and approved")
 
             dataset_id = connection.execute(
                 text(
@@ -799,7 +806,7 @@ class PostgresStatisticsRepository:
                     )
                     VALUES (
                         :source_id, :external_code, :name, :description,
-                        'United Nations Statistics Division', 'time_series', :license_id
+                        :publisher, 'time_series', :license_id
                     )
                     ON CONFLICT (source_id, external_code)
                         WHERE external_code IS NOT NULL
@@ -859,7 +866,7 @@ class PostgresStatisticsRepository:
                 {
                     "source_id": endpoint.source_id,
                     "fetch_run_id": fetch_run_id,
-                    "external_id": f"UNDATA:{dataset_external_code}",
+                    "external_id": f"{provider.upper()}:{dataset_external_code}",
                     "canonical_url": endpoint.url,
                     "storage_uri": storage_uri,
                     "byte_size": len(result.raw_payload),
@@ -869,7 +876,7 @@ class PostgresStatisticsRepository:
                     + timedelta(days=endpoint.max_retention_days),
                     "metadata": json.dumps(
                         {
-                            "provider": "UNdata",
+                            "provider": provider,
                             "dataflow_id": dataset_external_code,
                             "series_key": result.series_key,
                             "filters": result.filters,
@@ -880,7 +887,7 @@ class PostgresStatisticsRepository:
             ).scalar_one()
 
             schema_definition = {
-                "provider": "UNdata SDMX REST",
+                "provider": f"{provider} SDMX REST",
                 "format": "SDMX CSV",
                 "dataflow_id": dataset_external_code,
                 "series_key": result.series_key,
@@ -928,7 +935,7 @@ class PostgresStatisticsRepository:
                         """
                     ),
                     {
-                        "code": f"UNDATA:{dataset_external_code}:{observation.indicator_code}",
+                        "code": f"{provider.upper()}:{dataset_external_code}:{observation.indicator_code}",
                         "name": observation.indicator_name,
                     },
                 ).scalar_one()
@@ -1000,7 +1007,7 @@ class PostgresStatisticsRepository:
                         "external_key": external_key,
                         "metadata": json.dumps(
                             {
-                                "provider": "UNdata",
+                                "provider": provider,
                                 "dataflow_id": dataset_external_code,
                                 "country_code": observation.country_code,
                                 "country_name": observation.country_name,
