@@ -18,7 +18,11 @@ class FakeObjectStore:
         return f"file:///objects/{key}"
 
     def delete(self, key):
-        self.objects = [(stored_key, payload) for stored_key, payload in self.objects if stored_key != key]
+        self.objects = [
+            (stored_key, payload)
+            for stored_key, payload in self.objects
+            if stored_key != key
+        ]
 
 
 class FakeFetcher:
