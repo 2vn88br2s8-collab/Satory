@@ -12,6 +12,7 @@ from sqlalchemy import text
 from satory.db import get_ingestion_engine
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
+from satory.ingestion.embeddings import EmbeddingService
 from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import FeedItem, FetchResult
@@ -19,7 +20,7 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
-from satory.search import PostgresSearchService
+from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satory.ingestion.storage import FileObjectStore
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
@@ -65,6 +66,17 @@ class StaticArticleFetcher:
             fetched_at=datetime.now(UTC).isoformat(),
             raw_html=raw_html,
         )
+
+
+
+class StaticEmbeddingProvider:
+    """Deterministic vector provider for database integration tests."""
+
+    model_key = BGE_M3_MODEL_KEY
+    dimension = 1024
+
+    async def embed(self, texts):
+        return [[1.0] + [0.0] * 1023 for _ in texts]
 
 
 async def run_check() -> None:
@@ -557,6 +569,62 @@ async def run_check() -> None:
         ]
         if not restricted_article_hits or restricted_article_hits[0]["excerpt"] is not None:
             raise AssertionError("Search exposed a summary without redistribution permission")
+
+        embedding_service = EmbeddingService(engine, StaticEmbeddingProvider())
+        enqueued_embeddings = embedding_service.enqueue_missing(limit=1000)
+        if enqueued_embeddings < 1:
+            raise AssertionError("Missing document chunks were not queued for embeddings")
+        embedded_chunks = 0
+        while True:
+            embedding_job = queue.claim_one(worker_id, job_types=("embed_chunk",))
+            if embedding_job is None:
+                break
+            if not await embedding_service.process_chunk(embedding_job.object_id):
+                raise AssertionError("Embedding job did not persist a new vector")
+            if not queue.complete(embedding_job.id, worker_id):
+                raise AssertionError("Could not complete embedding job")
+            embedded_chunks += 1
+        with engine.connect() as connection:
+            embedding_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.document_chunks) AS chunks,
+                        count(*) AS embeddings,
+                        count(*) FILTER (
+                            WHERE vector_dims(embedding) = 1024
+                        ) AS valid_dimensions
+                    FROM osint.document_embeddings
+                    WHERE model_key = :model_key
+                    """
+                ),
+                {"model_key": BGE_M3_MODEL_KEY},
+            ).mappings().one()
+            query_vector = [1.0] + [0.0] * 1023
+            semantic_results = PostgresSearchService().semantic_search(
+                connection, query_vector, limit=50
+            )
+            hybrid_results = PostgresSearchService().hybrid_search(
+                connection, "Full article text", query_vector, limit=50
+            )
+        if embedding_counts["embeddings"] != embedding_counts["chunks"]:
+            raise AssertionError("Not all searchable chunks received embeddings")
+        if embedding_counts["valid_dimensions"] != embedding_counts["embeddings"]:
+            raise AssertionError("BGE-M3 embedding dimension constraint was not respected")
+        semantic_article_hits = [
+            result
+            for result in semantic_results
+            if result["document_version_id"] == article_row["id"]
+            and result["content_origin"] == "article_body"
+        ]
+        hybrid_article_hits = [
+            result
+            for result in hybrid_results
+            if result["document_version_id"] == article_row["id"]
+            and result["content_origin"] == "article_body"
+        ]
+        if not semantic_article_hits or not hybrid_article_hits:
+            raise AssertionError("Semantic or hybrid retrieval missed the approved article")
 
         stale_endpoint = replace(
             approved_endpoint,
