@@ -82,7 +82,7 @@ async def run_check() -> None:
             first = await service.fetch_endpoint(fetch_job.object_id)
             if not queue.complete(fetch_job.id, worker_id):
                 raise AssertionError("Fetch worker could not complete the scheduled job")
-            if scheduler.enqueue_due_endpoints() != 0:
+            if scheduler.enqueue_due_endpoints(source_ids=(SOURCE_ID,)) != 0:
                 raise AssertionError("Recently fetched source was scheduled too early")
             second = await service.fetch_endpoint(ENDPOINT_ID)
 
