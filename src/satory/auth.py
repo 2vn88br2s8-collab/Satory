@@ -4,9 +4,9 @@ from functools import lru_cache
 from uuid import UUID
 
 import jwt
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import InvalidTokenError, PyJWKClientError
+from jwt.exceptions import InvalidTokenError, PyJWKClientError
 from sqlalchemy import text
 
 from satory.core.config import Settings, get_settings
@@ -60,7 +60,7 @@ def verify_access_token(token: str, settings: Settings) -> dict:
 
 
 def get_request_context(
-    credentials: HTTPAuthorizationCredentials | None = __import__("fastapi").Depends(_bearer),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     workspace_id: UUID | None = Header(default=None, alias="X-Workspace-ID"),
 ) -> Iterator[AuthenticatedRequest]:
     if credentials is None or credentials.scheme.lower() != "bearer":
