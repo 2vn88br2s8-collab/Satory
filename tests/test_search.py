@@ -245,3 +245,22 @@ def test_semantic_search_endpoint_rejects_unpinned_model_configuration(monkeypat
     assert response.json() == {
         "detail": "configured embedding model does not match the active vector index"
     }
+
+
+
+def test_search_endpoint_rejects_whitespace_only_query_before_embedding(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    monkeypatch.setattr(main.settings, "embedding_endpoint", "http://tei:80")
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/search",
+            params={"q": "   ", "mode": "semantic"},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "search query must contain non-whitespace characters"
+    }
