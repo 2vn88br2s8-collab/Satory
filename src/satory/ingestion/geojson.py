@@ -268,7 +268,7 @@ class GeoJSONAdapter:
             instruction_text = _as_text(properties.get("instruction"))
             if instruction_text:
                 summary_text = (
-                    f"{summary_text or ''}\\n\\nInstructions: {instruction_text}"
+                    f"{summary_text or ''}\n\nInstructions: {instruction_text}"
                 ).strip()
 
             items.append(
