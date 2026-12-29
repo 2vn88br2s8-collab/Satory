@@ -10,7 +10,6 @@ from satory.imf_sdmx import (
 )
 from satory.ingestion.models import SourceFetchError
 
-
 SDMX_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <mes:Structure
  xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v3_0/message"
