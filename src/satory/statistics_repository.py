@@ -140,7 +140,7 @@ class PostgresStatisticsRepository:
                     DO UPDATE SET
                         name = EXCLUDED.name,
                         description = EXCLUDED.description,
-                        license_id = COALESCE(EXCLUDED.license_id, osint.datasets.license_id)
+                        license_id = COALESCE(EXCLUDED.license_id, datasets.license_id)
                     RETURNING id
                     """
                 ),
@@ -262,7 +262,7 @@ class PostgresStatisticsRepository:
                         ON CONFLICT (code) DO UPDATE SET
                             name = EXCLUDED.name,
                             default_unit = COALESCE(
-                                EXCLUDED.default_unit, osint.indicators.default_unit
+                                EXCLUDED.default_unit, indicators.default_unit
                             )
                         RETURNING id
                         """
