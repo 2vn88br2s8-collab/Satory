@@ -8,7 +8,6 @@ import pytest
 from satory.ingestion.models import SourceFetchError
 from satory.oecd import OECDStatisticsClient
 
-
 CSV = (
     b"FREQ,REF_AREA,REF_AREA_LABEL,MEASURE,MEASURE_LABEL,UNIT_MEASURE,"
     b"UNIT_MEASURE_LABEL,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n"
