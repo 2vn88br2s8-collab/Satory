@@ -68,8 +68,8 @@ class SourceScheduler:
                    OR se.source_id = ANY(CAST(:source_ids AS uuid[])))
               AND se.is_enabled = true
               AND s.status = 'active'
-              AND se.access_method IN ('rss', 'atom')
-              AND se.format IN ('rss', 'atom', 'xml')
+              AND se.access_method IN ('rss', 'atom', 'rest')
+              AND se.format IN ('rss', 'atom', 'xml', 'json', 'geojson')
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
               AND NOT EXISTS (
