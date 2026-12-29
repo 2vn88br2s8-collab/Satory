@@ -60,7 +60,7 @@ async def test_denied_by_default_does_not_make_network_request():
 async def test_redirect_to_unapproved_host_is_rejected_before_request():
     client = FakeClient(
         [
-            FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\\nAllow: /"),
+            FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\nAllow: /"),
             FakeResponse(302, {"location": "https://evil.example/story"}),
         ]
     )
@@ -73,7 +73,7 @@ async def test_redirect_to_unapproved_host_is_rejected_before_request():
 @pytest.mark.asyncio
 async def test_robots_disallow_blocks_article_request():
     client = FakeClient(
-        [FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\\nDisallow: /")]
+        [FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\nDisallow: /")]
     )
     fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     with pytest.raises(PermissionError, match="robots.txt"):
