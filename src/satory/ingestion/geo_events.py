@@ -270,7 +270,6 @@ class GeoEventMaterializer:
                 )
                 change_reason = "source_document_update"
 
-            occurred_at = source_document["published_at"]
             connection.execute(
                 text(
                     """
@@ -323,7 +322,7 @@ class GeoEventMaterializer:
                     VALUES (
                         :event_id,
                         ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326),
-                        :location_role, 'source_coordinate', 'source_geojson',
+                        :location_role, :precision_level, 'source_geojson',
                         :document_version_id, :valid_from, :valid_to
                     )
                     """
@@ -332,6 +331,9 @@ class GeoEventMaterializer:
                     "event_id": event_id,
                     "geometry_json": geometry_json,
                     "location_role": location_role,
+                    "precision_level": (
+                        "source_geometry" if location_role == "affected_area" else "source_coordinate"
+                    ),
                     "document_version_id": document_version_id,
                     "valid_from": occurred_from,
                     "valid_to": occurred_to,
