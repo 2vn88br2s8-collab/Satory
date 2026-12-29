@@ -12,8 +12,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, text
 
-from satory.ingestion.repository import SourceEndpoint
 from satory.eurostat import EurostatResult
+from satory.ingestion.repository import SourceEndpoint
 from satory.statistics import WorldBankResult
 
 
