@@ -8,6 +8,7 @@ import httpx
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat_service import EurostatIngestionService
+from satory.undata_service import UNDataIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -46,6 +47,11 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             object_store,
         )
         eurostat_service = EurostatIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        undata_service = UNDataIngestionService(
             repository,
             statistics_repository,
             object_store,
@@ -132,6 +138,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                         await statistics_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "eurostat_jsonstat":
                         await eurostat_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "undata_sdmx_csv":
+                        await undata_service.fetch_endpoint(job.object_id)
                     else:
                         await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
