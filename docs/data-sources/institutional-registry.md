@@ -184,3 +184,22 @@ Implemented:
 - `oecd_sdmx_csv` is wired through registry, scheduler and worker. Initial national-accounts dataflow is a disabled candidate until DSD/codelists are inspected and a narrow series key and dataset reuse policy are approved.
 - Synthetic PostgreSQL integration verifies raw CSV, dataset/version, dimensions, Germany/France places, exact numeric value, provisional/missing status and duplicate snapshot idempotence. No live OECD API request has been verified.
 - GitHub Actions run [#493](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52620051606) passed Python/Ruff, frontend build and PostgreSQL integration.
+
+
+## Fifth statistical API adapter — FRED API v2 release observations
+
+Official references:
+- [FRED API v2 release observations](https://fred.stlouisfed.org/docs/api/fred/v2/release_observations.html): retrieves observations for all series in a release, paginated with `next_cursor`; missing values are represented by `.`; values are strings to avoid numeric precision loss.
+- [FRED API v2 API keys](https://fred.stlouisfed.org/docs/api/fred/v2/api_key.html): every request requires a registered API key in the `Authorization: Bearer` header. The key is not a query parameter.
+- [FRED Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html): usage and redistribution conditions apply; series-level `copyright_id` and source attribution must be retained.
+
+Implemented:
+- `src/satory/fred.py`: release-level API v2 client with cursor pagination, exact Decimal values, missing-value handling, series metadata, source agencies, per-series last-updated and copyright metadata.
+- Backend-only setting `SATORY_FRED_API_TOKEN`; the token is sent only in the Authorization header and is never included in endpoint URLs or raw-object metadata.
+- Request safeguards: fixed official host, DNS pinning, HTTPS, no redirects, page/total byte caps, page/observation caps, cursor-cycle detection and conflicting duplicate detection.
+- `FREDIngestionService` normalizes release series into the canonical statistical model and persists NDJSON raw pages, immutable snapshots, series indicators, frequency/unit/seasonal-adjustment/time dimensions, exact values and missing flags.
+- FRED is represented as an aggregator/publisher; upstream agency and series `copyright_id` are retained. Do not assume all series are public-domain or redistributable.
+- Initial release 52 is a disabled candidate. Activation requires a registered FRED API v2 token and review of applicable source/series reuse rights. No account or subscription was created.
+- Synthetic integration verifies release snapshot, two monthly observations, exact decimal, missing value, copyright metadata, six dimensions per observation and idempotent repeat.
+- GitHub Actions run [#510](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52622405773) passed Python/Ruff, frontend build and PostgreSQL integration.
+- Live FRED API access has not been tested; FRED API v2 snapshots preserve what Satory observed on each pull, not a complete historical vintage service.
