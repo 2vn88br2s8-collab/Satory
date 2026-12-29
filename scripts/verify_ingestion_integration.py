@@ -12,6 +12,8 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
+from satory.eurostat_service import EurostatIngestionService
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService
@@ -41,6 +43,8 @@ STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
 APPROVED_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000123")
 WORLD_BANK_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000160")
 WORLD_BANK_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000161")
+EUROSTAT_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000170")
+EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000171")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -79,6 +83,18 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticEurostatClient:
+    """Deterministic Eurostat JSON-stat response for database integration tests."""
+
+    def __init__(self, result: EurostatResult) -> None:
+        self._result = result
+
+    async def fetch_dataset(self, dataset_code, *, filters=None, language="EN"):
+        if dataset_code != "nama_10_gdp" or filters != {"geo": "DE", "time": "2024"}:
+            raise AssertionError("Eurostat client received unexpected endpoint config")
+        return self._result
 
 
 class StaticWorldBankClient:
@@ -1104,6 +1120,154 @@ async def run_check() -> None:
             raise AssertionError("World Bank numeric observation was not persisted exactly")
         if numeric_observation["country_code"] != "US":
             raise AssertionError("World Bank country observation was not linked to its place")
+
+        eurostat_endpoint = repository.get_enabled_endpoint(EUROSTAT_ENDPOINT_ID)
+        eurostat_dimensions_de = (
+            EurostatDimension("freq", "A", "Annual"),
+            EurostatDimension("unit", "MIO_EUR", "Million euro"),
+            EurostatDimension("geo", "DE", "Germany"),
+            EurostatDimension("time", "2024", "2024"),
+        )
+        eurostat_dimensions_fr = (
+            EurostatDimension("freq", "A", "Annual"),
+            EurostatDimension("unit", "MIO_EUR", "Million euro"),
+            EurostatDimension("geo", "FR", "France"),
+            EurostatDimension("time", "2024", "2024"),
+        )
+        eurostat_result = EurostatResult(
+            dataset_code="nama_10_gdp",
+            filters={"geo": "DE", "time": "2024"},
+            provider_metadata={
+                "label": "GDP and main components",
+                "source": "ESTAT",
+                "updated": "2026-12-29T11:00:00+0100",
+                "dimension_ids": ["freq", "unit", "geo", "time"],
+                "dimension_sizes": [1, 1, 2, 1],
+                "total_cells": 2,
+                "returned_observations": 2,
+            },
+            observations=(
+                EurostatObservation(
+                    dataset_code="nama_10_gdp",
+                    indicator_code="EUROSTAT:nama_10_gdp",
+                    indicator_name="GDP and main components",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("4200.5"),
+                    status="p",
+                    dimensions=eurostat_dimensions_de,
+                ),
+                EurostatObservation(
+                    dataset_code="nama_10_gdp",
+                    indicator_code="EUROSTAT:nama_10_gdp",
+                    indicator_name="GDP and main components",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="Million euro",
+                    value=None,
+                    status="m",
+                    dimensions=eurostat_dimensions_fr,
+                ),
+            ),
+            raw_payload=b'{"version":"2.0","class":"dataset","synthetic":true}',
+            fetched_at=datetime.now(UTC),
+        )
+        eurostat_service = EurostatIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticEurostatClient(eurostat_result),
+        )
+        first_eurostat = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+        second_eurostat = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+        if first_eurostat.observations_saved != 2 or first_eurostat.duplicate_snapshot:
+            raise AssertionError("Eurostat snapshot did not persist both observations")
+        if second_eurostat.observations_saved != 0 or not second_eurostat.duplicate_snapshot:
+            raise AssertionError("Repeated Eurostat snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            eurostat_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'nama_10_gdp') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+            missing_eurostat = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'status' AS status
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+            provisional_eurostat = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+        expected_eurostat = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 8,
+            "places": 2,
+        }
+        if dict(eurostat_counts) != expected_eurostat:
+            raise AssertionError(
+                f"Unexpected Eurostat persistence counts: {dict(eurostat_counts)}"
+            )
+        if missing_eurostat["value_json"] != {"missing": True}:
+            raise AssertionError("Eurostat missing observation was not preserved")
+        if missing_eurostat["quality_flag"] != "missing" or missing_eurostat["status"] != "m":
+            raise AssertionError("Eurostat missing status was not preserved")
+        if provisional_eurostat["value_numeric"] != Decimal("4200.5"):
+            raise AssertionError("Eurostat numeric observation was not persisted")
+        if provisional_eurostat["quality_flag"] != "provisional":
+            raise AssertionError("Eurostat provisional status was not preserved")
+        if provisional_eurostat["country_code"] != "DE":
+            raise AssertionError("Eurostat country observation was not linked to its place")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
