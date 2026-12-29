@@ -39,7 +39,7 @@ class SourceRegistryRepository:
             raise ValueError("RSS/Atom access requires an XML feed format")
         if access_method == "rest" and feed_format not in {
             "geojson", "firms_csv", "worldbank_json", "eurostat_jsonstat",
-            "undata_sdmx_csv", "oecd_sdmx_csv"
+            "undata_sdmx_csv", "oecd_sdmx_csv", "fred_v2_release_json"
         }:
             raise ValueError("REST access requires a supported JSON, GeoJSON or CSV format")
         if poll_seconds < 60:
