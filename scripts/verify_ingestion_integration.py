@@ -19,6 +19,7 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
+from satory.search import PostgresSearchService
 from satory.ingestion.storage import FileObjectStore
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
@@ -489,6 +490,22 @@ async def run_check() -> None:
         if not stored_html_path.is_file():
             raise AssertionError("Persisted article HTML object is missing from storage")
 
+
+        with engine.connect() as connection:
+            search_results = PostgresSearchService().search(
+                connection, "Full article text", limit=10
+            )
+        article_hits = [
+            result
+            for result in search_results
+            if result["document_version_id"] == article_row["id"]
+        ]
+        if len(article_hits) != 1:
+            raise AssertionError("Full-text lexical search did not return the article chunk")
+        if article_hits[0]["content_origin"] != "article_body":
+            raise AssertionError("Search result did not identify its article-body origin")
+        if article_hits[0]["policy_version_id"] != str(APPROVED_POLICY_VERSION_ID):
+            raise AssertionError("Search result lost article policy provenance")
 
         stale_endpoint = replace(
             approved_endpoint,
