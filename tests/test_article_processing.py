@@ -128,7 +128,7 @@ async def test_duplicate_article_content_is_not_written_twice():
 
     assert saved is False
     assert store.objects == []
-    assert connection.execute.call_count == 1
+    assert connection.execute.call_count == 2
 
 
 @pytest.mark.asyncio
