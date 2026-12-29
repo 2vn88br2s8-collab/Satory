@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
-from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 
