@@ -181,3 +181,35 @@ def test_rss_adapter_stops_reading_when_stream_exceeds_byte_limit() -> None:
     with pytest.raises(SourceFetchError, match="byte limit"):
         asyncio.run(run())
     assert stream.yielded == 1
+
+
+@pytest.mark.parametrize(
+    ("adapter_factory", "url", "access_method", "feed_format"),
+    [
+        (GeoJSONAdapter, "https://trusted.example/events.geojson", "rest", "geojson"),
+        (RSSAdapter, "https://trusted.example/feed.xml", "rss", "rss"),
+    ],
+)
+def test_source_adapters_reject_redirects_without_following_them(
+    adapter_factory, url, access_method, feed_format
+) -> None:
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "https://unreviewed.example/collect"},
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            adapter = adapter_factory(client)
+            return await adapter.fetch(
+                url, access_method=access_method, feed_format=feed_format
+            )
+
+    with pytest.raises(SourceFetchError, match="redirects are disabled"):
+        asyncio.run(run())
+    assert requests == [url]
