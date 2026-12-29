@@ -161,3 +161,20 @@ SoilGrids REST is paused but WMS/WCS/WebDAV remain documented. WMO CAP is broad 
 ## 14. Cross-domain rule
 
 The globe is a visualization and exploration surface, not the canonical data store. Raster tiles, point observations, polygons, forecast grids, alerts, and satellite scenes must retain their native temporal semantics, units, coordinate reference system, provider attribution, and uncertainty. A layer should be disabled or visibly marked stale when its source is unavailable or its licence is not cleared.
+
+
+## 15. Global multi-hazard event APIs — implementation status
+
+| Provider | API | Coverage | Integration decision |
+|---|---|---|---|
+| [NASA EONET v3](https://eonet.gsfc.nasa.gov/docs/v3) | https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open | Curated open natural events: wildfires, severe storms, volcanoes, floods, drought, dust/haze, sea/lake ice; GeoJSON Point/Polygon and source links | GeoJSON adapter now normalizes EONET links, dates, categories, sources and polygon geometry. Registered as a disabled candidate pending explicit licence/retention review. |
+| [GDACS](https://www.gdacs.org/gdacsapi/swagger/index.html) | GeoJSON API, RSS/GeoRSS, KML | Earthquakes, tropical cyclones, floods and other global disaster alerts | Keep disabled candidate until terms/disclaimer and redistribution conditions are approved. Attribution must identify GDACS; alerts are automated assessments, not verified ground truth. |
+| [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/) | Area API, CSV/JSON; MAP_KEY required | Satellite-detected thermal anomalies and active-fire hotspots | Candidate for backend ingestion after key management, quota and attribution review. A hotspot is not proof of a wildfire. |
+
+### EONET data semantics
+
+- EONET v3 is the supported API version; v2.1 is deprecated.
+- Event geometry is paired with dates; an event can have multiple geometries and may be represented by Point or Polygon.
+- The closed field indicates the event lifecycle status, but the provider notes that it may not precisely represent the absolute end.
+- Keep EONET category/source references and original event URL with each ingested record; do not convert curated metadata into an independently verified incident.
+- Current CI fixture is synthetic. It validates parsing and persistence shape, not live NASA connectivity or real-world event accuracy.
