@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import tempfile
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -60,7 +61,7 @@ async def run_check() -> None:
     engine = get_ingestion_engine()
     repository = PostgresIngestionRepository(engine)
     with tempfile.TemporaryDirectory(prefix="satory-ingestion-ci-") as temp_root:
-        object_store = FileObjectStore(__import__("pathlib").Path(temp_root))
+        object_store = FileObjectStore(Path(temp_root))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             service = RSSIngestionService(repository, RSSAdapter(client), object_store)
             first = await service.fetch_endpoint(ENDPOINT_ID)

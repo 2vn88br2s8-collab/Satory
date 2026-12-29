@@ -27,7 +27,6 @@ services:
     environment:
       SATORY_DATABASE_URL: ${SATORY_DATABASE_URL:-postgresql+psycopg://satory_app:change-this-app-password@db:5432/satory}
       SATORY_RAW_STORAGE_ROOT: /var/lib/satory/raw
-      SATORY_MIGRATION_DATABASE_URL: ${SATORY_MIGRATION_DATABASE_URL:-postgresql+psycopg://satory_admin:change-this-admin-password@db:5432/satory}
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +35,16 @@ services:
     volumes:
       - satory_raw_data:/var/lib/satory/raw
     restart: unless-stopped
+
+  migrate:
+    build: .
+    profiles: ["tools"]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      SATORY_MIGRATION_DATABASE_URL: ${SATORY_MIGRATION_DATABASE_URL:-postgresql+psycopg://satory_admin:change-this-admin-password@db:5432/satory}
+    depends_on:
+      db:
+        condition: service_healthy
 
   worker:
     build: .
