@@ -33,6 +33,7 @@ class ExtractedArticle:
     content_type: str
     sha256: str
     fetched_at: str
+    raw_html: bytes
 
 
 async def resolve_public_host(hostname: str, port: int) -> tuple[str, ...]:
@@ -289,5 +290,6 @@ class PolicyAwareArticleFetcher:
                 content_type=content_type,
                 sha256=hashlib.sha256(body).hexdigest(),
                 fetched_at=datetime.now(UTC).isoformat(),
+                raw_html=body,
             )
         raise ValueError("Article exceeded the redirect limit")
