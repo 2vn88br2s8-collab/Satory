@@ -1,7 +1,7 @@
 import hashlib
-from urllib.parse import urlsplit
 import html
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 

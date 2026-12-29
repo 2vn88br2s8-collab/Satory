@@ -3,9 +3,10 @@ import json
 from datetime import UTC, datetime
 
 import httpx
+import pytest
+
 import satory.ingestion.geojson as geojson_module
 import satory.ingestion.rss as rss_module
-import pytest
 
 from satory.ingestion.geojson import GeoJSONAdapter
 from satory.ingestion.models import SourceFetchError
@@ -281,3 +282,30 @@ def test_production_source_adapters_pin_dns_before_connecting(
     assert result.status == "not_modified"
     assert resolved == [("feed.example.org", 443)]
     assert connected == ["8.8.8.8"]
+
+@pytest.mark.parametrize(
+    ("adapter_factory", "url", "access_method", "feed_format"),
+    [
+        (RSSAdapter, "https://user:secret@feed.example.org/feed.xml", "rss", "rss"),
+        (GeoJSONAdapter, "https://feed.example.org/events.geojson#fragment", "rest", "geojson"),
+    ],
+)
+def test_dns_pinned_source_rejects_credentials_and_fragments(
+    adapter_factory, url, access_method, feed_format
+) -> None:
+    resolved = []
+
+    async def resolver(hostname: str, port: int) -> tuple[str, ...]:
+        resolved.append((hostname, port))
+        return ("8.8.8.8",)
+
+    async def run():
+        async with httpx.AsyncClient() as client:
+            adapter = adapter_factory(client, pin_dns=True, resolver=resolver)
+            return await adapter.fetch(
+                url, access_method=access_method, feed_format=feed_format
+            )
+
+    with pytest.raises(SourceFetchError, match="credential-free HTTPS URL"):
+        asyncio.run(run())
+    assert resolved == []

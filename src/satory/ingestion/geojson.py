@@ -1,6 +1,6 @@
 import json
-from urllib.parse import urlsplit
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 from typing import Any
 
 import httpx
