@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import time
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,7 @@ async def run_evaluation(fixture_path: Path, *, top_k: int) -> dict[str, object]
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     documents = fixture["documents"]
     queries = fixture["queries"]
+    embedding_started = time.perf_counter()
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(120.0, connect=5.0)
     ) as client:
@@ -34,10 +36,15 @@ async def run_evaluation(fixture_path: Path, *, top_k: int) -> dict[str, object]
             dimension=settings.embedding_dimension,
             api_key=settings.embedding_api_key,
         )
+        document_started = time.perf_counter()
         document_vectors = await provider.embed(
             [document["text"] for document in documents]
         )
+        document_embedding_seconds = time.perf_counter() - document_started
+        query_started = time.perf_counter()
         query_vectors = await provider.embed([query["text"] for query in queries])
+        query_embedding_seconds = time.perf_counter() - query_started
+    total_embedding_seconds = time.perf_counter() - embedding_started
 
     report = evaluate_retrieval(
         documents,
@@ -50,6 +57,16 @@ async def run_evaluation(fixture_path: Path, *, top_k: int) -> dict[str, object]
         "model_key": settings.embedding_model_key,
         "fixture": str(fixture_path),
         "description": fixture.get("description"),
+        "embedding_latency_seconds": {
+            "documents": round(document_embedding_seconds, 6),
+            "queries": round(query_embedding_seconds, 6),
+            "total": round(total_embedding_seconds, 6),
+        },
+        "embedding_throughput_items_per_second": round(
+            (len(documents) + len(queries)) / total_embedding_seconds, 3
+        )
+        if total_embedding_seconds > 0
+        else None,
         **report,
     }
 
