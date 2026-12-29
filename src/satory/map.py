@@ -99,7 +99,8 @@ class PostgresMapService:
                 LEFT JOIN osint.sources AS s ON s.id = d.source_id
                 WHERE (
                     CAST(:start_at AS timestamptz) IS NULL
-                    OR ev.occurred_from >= CAST(:start_at AS timestamptz)
+                    OR COALESCE(ev.occurred_to, ev.occurred_from)
+                        >= CAST(:start_at AS timestamptz)
                 )
                   AND (
                     CAST(:end_at AS timestamptz) IS NULL
