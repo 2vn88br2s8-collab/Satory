@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import ipaddress
 import socket
+import ssl
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urljoin, urlsplit
@@ -97,8 +98,11 @@ class _PinnedResponseStream(httpx.AsyncByteStream):
 class _PinnedHTTPTransport(httpx.AsyncBaseTransport):
     """One-request transport with no second DNS lookup and no proxy support."""
 
-    def __init__(self, addresses: tuple[str, ...]) -> None:
+    def __init__(
+        self, addresses: tuple[str, ...], *, ssl_context: ssl.SSLContext | None = None
+    ) -> None:
         self._pool = httpcore.AsyncConnectionPool(
+            ssl_context=ssl_context,
             network_backend=_PinnedNetworkBackend(addresses),
             max_connections=1,
             max_keepalive_connections=0,
