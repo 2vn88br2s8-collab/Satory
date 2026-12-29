@@ -267,3 +267,39 @@ VALUES (
     '{"dataflow_id":"UNSD,DF_UNDATA_ENERGY,1.0","status_note":"disabled until dataflow DSD/codelists and exact series key are discovered and reviewed"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- OECD public SDMX API: dataflow DSD and a narrow series key must be reviewed before activation.
+INSERT INTO osint.sources (
+    id, name, source_type, status, default_language,
+    coverage_geography, coverage_topics, expected_interval
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000290',
+    'OECD Data Explorer SDMX API',
+    'statistics',
+    'candidate',
+    'en',
+    '{"scope":"OECD members and partner economies","coverage_note":"dataset-specific"}'::jsonb,
+    ARRAY['statistics','economy','trade','labour','education','environment','governance'],
+    interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000291',
+    '00000000-0000-4000-8000-000000000290',
+    'https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAAG@DF_NAAG_I,1.0',
+    'rest',
+    'oecd_sdmx_csv',
+    10,
+    200,
+    interval '1 day',
+    false,
+    '{"dataflow_ref":"OECD.SDD.NAD,DSD_NAAG@DF_NAAG_I,1.0","status_note":"candidate; discover DSD/codelists and configure a narrow series key before activation"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
