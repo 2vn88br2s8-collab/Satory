@@ -41,7 +41,8 @@ def main() -> None:
             country_code=args.country_code,
             language=args.language,
         )
-        print(json.dumps({"source_id": str(result.source_id), "endpoint_id": str(result.endpoint_id)}))
+        output = {"source_id": str(result.source_id), "endpoint_id": str(result.endpoint_id)}
+        print(json.dumps(output))
         return
 
     repository.approve(
