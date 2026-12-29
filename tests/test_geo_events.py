@@ -54,10 +54,10 @@ def test_geo_event_materializer_creates_version_and_point_location():
     assert GeoEventMaterializer(engine).process_version(document_version_id) is True
 
     assert connection.execute.call_count == 9
-    event_params = connection.execute.call_args_list[6].args[1]
+    event_params = connection.execute.call_args_list[5].args[1]
     assert event_params["event_type"] == "earthquake"
     assert event_params["title"] == "Magnitude 4.2 earthquake"
-    version_params = connection.execute.call_args_list[5].args[1]
+    version_params = connection.execute.call_args_list[6].args[1]
     assert version_params["date_precision"] == "exact"
     location_params = connection.execute.call_args_list[8].args[1]
     assert location_params["geometry_json"] == (
