@@ -492,7 +492,7 @@ async def run_check() -> None:
         ]
         alert_features = [
             feature for feature in map_features
-            if feature["geometry"]["type"] == "Polygon"
+            if feature["geometry"]["type"] in {"Polygon", "MultiPolygon"}
         ]
         if len(point_features) != 4 or len(alert_features) != 2:
             raise AssertionError("Map query did not preserve point and alert-area geometries")
