@@ -161,10 +161,15 @@ class SourceRegistryRepository:
                 },
             )
             connection.execute(
-                text("UPDATE osint.sources
-                    SET status = 'active', license_id = COALESCE(:license_id, license_id)
-                    WHERE id = :source_id"),
-                {"source_id": source_id},
+                text(
+                    """
+                    UPDATE osint.sources
+                    SET status = 'active',
+                        license_id = COALESCE(:license_id, license_id)
+                    WHERE id = :source_id
+                    """
+                ),
+                {"source_id": source_id, "license_id": license_id},
             )
             enabled = connection.execute(
                 text(
