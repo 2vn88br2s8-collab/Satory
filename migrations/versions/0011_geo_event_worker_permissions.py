@@ -6,7 +6,7 @@ Revises: 0010_app_search_read_permissions
 
 from alembic import op
 
-revision = "0011_geo_event_worker_permissions"
+revision = "0011_geo_event_worker_perms"
 down_revision = "0009_bge_m3_embeddings"
 branch_labels = None
 depends_on = None
