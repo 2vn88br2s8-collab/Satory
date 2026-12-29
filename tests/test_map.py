@@ -51,6 +51,17 @@ def test_map_service_returns_geojson_feature_collection():
                 "source_document_version_id": uuid4(),
                 "source_url": "https://example.org/event/1",
                 "source_name": "Test source",
+                "alert_severity": None,
+                "alert_urgency": None,
+                "alert_certainty": None,
+                "alert_status": None,
+                "alert_message_type": None,
+                "alert_effective": None,
+                "alert_onset": None,
+                "alert_expires": None,
+                "alert_ends": None,
+                "alert_area_description": None,
+                "alert_response": None,
                 "geometry": {
                     "type": "Point",
                     "coordinates": [30.5234, 50.4501],
@@ -74,6 +85,8 @@ def test_map_service_returns_geojson_feature_collection():
     assert feature["id"] == str(event_id)
     assert feature["geometry"]["coordinates"] == [30.5234, 50.4501]
     assert feature["properties"]["event_type"] == "earthquake"
+    assert feature["properties"]["alert_severity"] is None
+    assert "dv.metadata->>'alert_severity'" in connection.statement
     assert connection.params["limit"] == 5000
     assert "ST_Intersects" in connection.statement
 
