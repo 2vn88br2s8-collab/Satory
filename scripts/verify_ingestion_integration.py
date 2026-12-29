@@ -398,15 +398,14 @@ async def run_check() -> None:
                     """
                     INSERT INTO osint.processing_jobs (
                         job_type, object_type, object_id, max_attempts,
-                        idempotency_key, priority
+                        idempotency_key
                     )
                     VALUES (
                         'ci_dead_letter_test',
                         'test',
                         '00000000-0000-4000-8000-000000000199',
                         1,
-                        'satory-ci-dead-letter-test',
-                        100000
+                        'satory-ci-dead-letter-test'
                     )
                     """
                 )
