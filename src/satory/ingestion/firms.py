@@ -8,7 +8,6 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 
 _REQUIRED_COLUMNS = {
