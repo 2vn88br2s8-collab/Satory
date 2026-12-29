@@ -135,6 +135,16 @@ async def run_check() -> None:
                 text("SELECT config FROM osint.source_endpoints WHERE id = :endpoint_id"),
                 {"endpoint_id": ENDPOINT_ID},
             ).scalar_one()
+            retention = connection.execute(
+                text(
+                    """
+                    SELECT fetched_at, retention_until
+                    FROM osint.raw_objects
+                    WHERE source_id = :source_id
+                    """
+                ),
+                {"source_id": SOURCE_ID},
+            ).mappings().one()
 
         expected = {
             "fetch_runs": 2,
@@ -148,6 +158,10 @@ async def run_check() -> None:
             raise AssertionError(f"Unexpected ingestion persistence counts: {actual}")
         if endpoint_config.get("etag") != '"satory-ci-etag"':
             raise AssertionError("ETag validator was not persisted")
+        if retention["retention_until"] is None:
+            raise AssertionError("Source retention policy was not applied to the raw object")
+        if retention["retention_until"] <= retention["fetched_at"]:
+            raise AssertionError("Raw object retention deadline is invalid")
         if not first.raw_storage_uri.startswith("file://"):
             raise AssertionError("Raw feed object was not stored in the file object store")
 
