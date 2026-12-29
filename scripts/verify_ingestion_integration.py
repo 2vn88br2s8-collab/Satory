@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
-from pathlib import Path
 import tempfile
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -139,7 +139,13 @@ async def run_check() -> None:
         job = queue.claim_one(worker_id)
         if job is None or job.job_type != "extract_document" or job.attempts != 1:
             raise AssertionError(f"Unexpected first queue claim: {job}")
-        if queue.fail(job.id, worker_id, "simulated transient error", retry_delay_seconds=0) != "queued":
+        retry_status = queue.fail(
+            job.id,
+            worker_id,
+            "simulated transient error",
+            retry_delay_seconds=0,
+        )
+        if retry_status != "queued":
             raise AssertionError("Transient job failure was not returned to the queue")
 
         retry = queue.claim_one(worker_id)
