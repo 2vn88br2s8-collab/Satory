@@ -439,9 +439,10 @@ async def run_check() -> None:
                     )
 
         materializer = GeoEventMaterializer(engine)
+        expected_versions: dict[str, UUID] = {}
         for document_url in geo_document_urls:
             with engine.connect() as connection:
-                geo_document_version_id = connection.execute(
+                expected_versions[document_url] = connection.execute(
                     text(
                         """
                         SELECT dv.id
@@ -452,16 +453,20 @@ async def run_check() -> None:
                     ),
                     {"canonical_url": document_url},
                 ).scalar_one()
-            geo_event_job = queue.claim_one(
-                worker_id, job_types=("materialize_geo_event",)
+
+        claimed_geo_jobs = queue.claim_many(
+            worker_id,
+            job_types=("materialize_geo_event",),
+            limit=len(geo_document_urls),
+        )
+        jobs_by_version = {str(job.object_id): job for job in claimed_geo_jobs}
+        if set(jobs_by_version) != {str(version_id) for version_id in expected_versions.values()}:
+            raise AssertionError(
+                "GeoJSON materialization jobs do not match all ingested document versions"
             )
-            if (
-                geo_event_job is None
-                or geo_event_job.object_id != geo_document_version_id
-            ):
-                raise AssertionError(
-                    f"GeoJSON materialization job missing for {document_url}"
-                )
+
+        for document_url, version_id in expected_versions.items():
+            geo_event_job = jobs_by_version[str(version_id)]
             if not materializer.process_version(geo_event_job.object_id):
                 raise AssertionError(
                     f"GeoJSON geometry was not materialized for {document_url}"
