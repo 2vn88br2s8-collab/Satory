@@ -35,6 +35,7 @@ class Settings(BaseSettings):
         "BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181"
     )
     embedding_dimension: int = 1024
+    embedding_batch_size: int = 16
 
 
 @lru_cache
