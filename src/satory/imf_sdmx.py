@@ -223,7 +223,7 @@ def build_imf_series_key(
     segments: list[str] = []
     for dimension in data_structure.dimensions:
         selected = selections.get(dimension.id, "")
-        values = [selected] if isinstance(selected, str) else selected
+        values = ([selected] if selected else []) if isinstance(selected, str) else selected
         if not isinstance(values, list) or any(
             not isinstance(value, str)
             or not re.fullmatch(r"[A-Za-z0-9_.-]+", value)
