@@ -172,7 +172,7 @@ async def test_failed_database_persistence_deletes_uploaded_article_object():
     duplicate_check = MagicMock()
     duplicate_check.first.return_value = None
     policy_check = MagicMock()
-    policy_check.first.return_value = (1,)
+    policy_check.scalar_one.return_value = True
     connection.execute.side_effect = [
         MagicMock(),
         duplicate_check,
