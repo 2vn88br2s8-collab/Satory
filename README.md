@@ -157,4 +157,4 @@ With a controlled embedding endpoint configured, run:
 python scripts/evaluate_embeddings.py --top-k 5
 \`\`\`
 
-The bundled Ukrainian/Russian/English fixture is synthetic and checks cross-language retrieval plumbing, not production quality. Before enabling semantic search for real users, expand it with reviewed, licensed examples and measure Recall@1, Recall@3, MRR@5, latency and per-language-pair results.
+The bundled Ukrainian/Russian/English fixture is synthetic and checks cross-language retrieval plumbing, not production quality. The report includes Recall@1, Recall@3, Recall@K, MRR@K and nDCG@K, both in aggregate and grouped by query-to-document language pair. Recall counts all relevant documents rather than only checking the first hit. The fixture is intentionally synthetic: it validates scoring and cross-language plumbing, not model quality. Before enabling semantic search for real users, expand it with reviewed, licensed examples and record latency alongside these ranking metrics.
