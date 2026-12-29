@@ -102,7 +102,7 @@ Start the scheduler and ingestion worker with:
 docker compose --profile tools up -d worker
 ```
 
-The worker currently supports RSS/Atom fetching only. It does not fetch or retain full article text; extraction jobs remain queued until a policy-aware extraction handler is implemented.
+The worker supports RSS/Atom fetching and converts permitted feed titles/summaries into searchable document chunks. It does not fetch full article text. HTML extraction, embeddings, entity/event extraction, and claim/evidence processing remain future stages and must enforce source-specific policy before accessing additional content.
 
 
 ### Initial source catalog
@@ -114,3 +114,22 @@ The database bootstrap seeds three official feeds:
 - **Candidate, disabled:** GDACS global disaster events for the past 24 hours (RSS). GDACS refreshes its feeds every six minutes; its own terms warn that automated notifications and impact estimates may contain errors and require confirmation from official sources.
 
 Only the reviewed NWS source is active by default. USGS and GDACS remain disabled until their source-specific storage terms are reviewed and approved. More global feeds and REST/GeoJSON connectors will be added in later stages.
+
+
+### Database backups and restore
+
+Create and verify a custom-format PostgreSQL backup:
+
+```bash
+make backup
+```
+
+Optionally set `SATORY_BACKUP_S3_URI` to upload the verified backup to an S3-compatible destination using the AWS CLI. Local backup retention defaults to 14 files and can be changed with `SATORY_BACKUP_KEEP`.
+
+Restore is destructive and requires an explicit confirmation:
+
+```bash
+SATORY_CONFIRM_RESTORE=YES make restore BACKUP=./backups/satory_satory_YYYYMMDDTHHMMSSZ.dump
+```
+
+Test restores in an isolated environment before relying on backups for production recovery.
