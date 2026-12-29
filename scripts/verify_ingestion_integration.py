@@ -308,6 +308,74 @@ async def run_check() -> None:
         if not queue.complete(final_claim.id, worker_id):
             raise AssertionError("Worker could not complete its claimed job")
 
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.source_endpoints (
+                        id, source_id, endpoint_url, access_method, format,
+                        is_enabled, config
+                    )
+                    VALUES (
+                        :endpoint_id, :source_id, 'https://ci.invalid/geo.json',
+                        'rest', 'geojson', true, '{}'::jsonb
+                    )
+                    """
+                ),
+                {"endpoint_id": GEOJSON_ENDPOINT_ID, "source_id": SOURCE_ID},
+            )
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ) as client:
+            geojson_service = RSSIngestionService(
+                repository, MultiSourceAdapter(client), object_store
+            )
+            geojson_result = await geojson_service.fetch_endpoint(GEOJSON_ENDPOINT_ID)
+        if geojson_result.items_saved != 1:
+            raise AssertionError("GeoJSON feature was not ingested")
+
+        with engine.connect() as connection:
+            geo_document_version_id = connection.execute(
+                text(
+                    """
+                    SELECT dv.id
+                    FROM osint.document_versions AS dv
+                    JOIN osint.documents AS d ON d.id = dv.document_id
+                    WHERE d.canonical_url =
+                        'https://ci.invalid/earthquakes/satory-ci-earthquake-1'
+                    """
+                )
+            ).scalar_one()
+        geo_event_job = queue.claim_one(
+            worker_id, job_types=("materialize_geo_event",)
+        )
+        if (
+            geo_event_job is None
+            or geo_event_job.object_id != geo_document_version_id
+        ):
+            raise AssertionError("GeoJSON event materialization job was not queued")
+        if not GeoEventMaterializer(engine).process_version(geo_event_job.object_id):
+            raise AssertionError("GeoJSON point was not materialized as a canonical event")
+        if not queue.complete(geo_event_job.id, worker_id):
+            raise AssertionError("Could not complete GeoJSON event materialization job")
+
+        with engine.connect() as connection:
+            map_result = PostgresMapService().events(
+                connection,
+                west=29,
+                south=49,
+                east=32,
+                north=52,
+                limit=20,
+            )
+        map_features = map_result["features"]
+        if len(map_features) != 1:
+            raise AssertionError("Map event query did not return the GeoJSON point")
+        if map_features[0]["properties"]["event_type"] != "earthquake":
+            raise AssertionError("Map event type was not preserved")
+        if map_features[0]["geometry"]["coordinates"][:2] != [30.5234, 50.4501]:
+            raise AssertionError("Map event coordinates were not preserved")
+
         with engine.connect() as connection:
             final_job_status = connection.execute(
                 text("SELECT status FROM osint.processing_jobs WHERE id = :job_id"),
