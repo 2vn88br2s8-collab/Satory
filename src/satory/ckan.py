@@ -81,10 +81,9 @@ class CKANCatalogClient:
             or parsed.password
             or parsed.query
             or parsed.fragment
-            or parsed.path.rstrip("/") not in {
-                "/api/3/action/package_search",
-                "/api/action/package_search",
-            }
+            or not parsed.path.rstrip("/").endswith(
+                ("/api/3/action/package_search", "/api/action/package_search")
+            )
         ):
             raise ValueError("CKAN endpoint is not an approved HTTPS catalog API")
         return host, endpoint_url.rstrip("/")
@@ -136,6 +135,8 @@ class CKANCatalogClient:
             seen_ids: set[str] = set()
             total_bytes = 0
             total_count = 0
+            last_start = 0
+            last_page_count = 0
             for page_number in range(page_limit):
                 start = page_number * rows
                 async with request_client.stream(
@@ -197,6 +198,8 @@ class CKANCatalogClient:
                 if not isinstance(count, int) or count < 0 or not isinstance(package_list, list):
                     raise SourceFetchError("CKAN catalog result has invalid count or results")
                 total_count = count
+                last_start = start
+                last_page_count = len(package_list)
                 packages: list[dict[str, object]] = []
                 for package in package_list:
                     if not isinstance(package, dict):
@@ -220,7 +223,7 @@ class CKANCatalogClient:
                 )
                 if start + len(package_list) >= total_count or not package_list:
                     break
-            has_more = bool(pages and pages[-1].start + len(pages[-1].packages) < total_count)
+            has_more = bool(pages and last_start + last_page_count < total_count)
             return CKANCatalogResult(
                 query=query,
                 total_count=total_count,
