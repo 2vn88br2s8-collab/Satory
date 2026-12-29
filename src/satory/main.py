@@ -1,13 +1,15 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
+from satory.search import PostgresSearchService
 
 settings = get_settings()
+search_service = PostgresSearchService()
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
@@ -55,3 +57,14 @@ def workspace_context(
         "user_id": str(request.user_id),
         "role": request.workspace_role,
     }
+
+
+
+@app.get("/api/v1/search", tags=["search"])
+def search_documents(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    q: Annotated[str, Query(min_length=1, max_length=500)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> dict:
+    results = search_service.search(request.connection, q, limit=limit)
+    return {"query": q.strip(), "count": len(results), "results": results}
