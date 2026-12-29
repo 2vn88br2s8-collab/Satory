@@ -87,7 +87,7 @@ def test_undata_client_requests_public_sdmx_csv() -> None:
             )
 
     result = asyncio.run(run())
-    assert "data.un.org/ws/rest/data/UNSD,DF_TEST,1.0/A.DE+FR.SP.POP.TOTL.PS/" in observed["url"]
+    assert "data.un.org/legacy/ws/rest/data/UNSD,DF_TEST,1.0/A.DE+FR.SP.POP.TOTL.PS/" in observed["url"]
     assert observed["params"] == {
         "format": "csv",
         "startPeriod": "2020",
