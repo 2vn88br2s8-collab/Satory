@@ -5,7 +5,7 @@ from sqlalchemy.engine import Connection
 class PostgresSearchService:
     """Lexical search over provenance-aware document chunks."""
 
-    def search(self, connection: Connection, query: str, *, limit: int = 20) -> list[dict]:
+    def search(self, connection: Connection, query: str, *, limit: int = 20) -> list[dict[str, object]]:
         normalized_query = query.strip()
         if not normalized_query:
             return []
