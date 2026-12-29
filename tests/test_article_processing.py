@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from satory.ingestion.article_fetcher import ExtractedArticle
-from satory.ingestion.article_processing import ArticleFetchService
+from satory.ingestion.article_processing import ArticleFetchService, _split_article_text
 from satory.ingestion.repository import ArticleFetchContext
 
 
@@ -65,11 +65,18 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     policy_check = MagicMock()
     policy_check.first.return_value = (1,)
     result_insert = MagicMock()
+    article_result_id = uuid4()
+    result_insert.scalar_one_or_none.return_value = article_result_id
+    first_chunk_index = MagicMock()
+    first_chunk_index.scalar_one.return_value = 4
+    chunk_insert = MagicMock()
     connection.execute.side_effect = [
         duplicate_check,
         policy_check,
         raw_object_insert,
         result_insert,
+        first_chunk_index,
+        chunk_insert,
     ]
     transaction = MagicMock()
     transaction.__enter__.return_value = connection
@@ -84,12 +91,16 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     assert saved is True
     assert len(store.objects) == 1
     assert store.objects[0][1] == fetcher.article.raw_html
-    assert connection.execute.call_count == 4
+    assert connection.execute.call_count == 6
     raw_params = connection.execute.call_args_list[2].args[1]
     result_params = connection.execute.call_args_list[3].args[1]
+    chunk_params = connection.execute.call_args_list[5].args[1]
     assert raw_params["sha256"] == result_params["content_sha256"]
     assert result_params["policy_version_id"] == context.policy_version_id
     assert result_params["extracted_text"] == "Extracted article body."
+    assert chunk_params["document_version_id"] == context.document_version_id
+    assert chunk_params["chunk_index"] == 4
+    assert chunk_params["article_fetch_result_id"] == article_result_id
 
 
 @pytest.mark.asyncio
@@ -129,3 +140,15 @@ async def test_policy_change_during_fetch_prevents_persistence():
 
     assert store.objects == []
     repository._engine.begin.assert_not_called()
+
+
+
+def test_article_text_chunks_preserve_offsets_and_overlap():
+    source = "one two three four five six seven eight"
+    chunks = list(_split_article_text(source, max_chunk_chars=18, overlap_chars=5))
+
+    assert chunks
+    for chunk_text, start, end in chunks:
+        assert source[start:end] == chunk_text
+    assert chunks[0][1] == 0
+    assert chunks[-1][2] == len(source)
