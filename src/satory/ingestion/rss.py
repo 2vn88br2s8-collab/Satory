@@ -30,7 +30,7 @@ def _child_text(element: Element, *names: str) -> str | None:
     return None
 
 
-def _entry_link(entry: ElementTree.Element) -> str | None:
+def _entry_link(entry: Element) -> str | None:
     for child in entry:
         if _local_name(child.tag) != "link":
             continue
