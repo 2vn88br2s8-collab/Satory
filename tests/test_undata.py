@@ -126,7 +126,7 @@ def test_undata_client_caps_response_and_rejects_redirects() -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(oversized)) as client:
             return await UNDataClient(
                 client=client, pin_dns=False, max_response_bytes=10
-            ).fetch_dataflow("DF_TEST")
+            ).fetch_dataflow("DF_TEST", series_key=".")
 
     with pytest.raises(SourceFetchError, match="byte limit"):
         asyncio.run(run_oversized())
