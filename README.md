@@ -66,6 +66,6 @@ Requirements: Docker Compose and Python 3.12+.
 
 The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
 
-The API currently exposes liveness and database-readiness endpoints only. Source ingestion and authentication are not implemented yet. RLS policies exist but have not yet been executed against a live PostgreSQL 16 instance; the API does not yet set authenticated request context, so workspace data must not be exposed.
+The API currently exposes liveness and database-readiness endpoints only. A first RSS/Atom adapter is implemented with conditional HTTP requests, ETag/Last-Modified handling, bounded response size, and retry classification; persistence, scheduling, source registry APIs, and authentication are not implemented yet. RLS policies exist but have not yet been executed against a live PostgreSQL 16 instance; the API does not yet set authenticated request context, so workspace data must not be exposed.
 
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
