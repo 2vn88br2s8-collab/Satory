@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from satory.ingestion.firms import FirmsCSVAdapter
+from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.models import SourceFetchError
 
 BASE_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
@@ -32,7 +33,7 @@ def test_firms_adapter_fetches_with_backend_key_and_normalizes_csv() -> None:
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter = FirmsCSVAdapter(client, map_key="test-map-key", pin_dns=False)
+            adapter = MultiSourceAdapter(client, firms_map_key="test-map-key", pin_dns=False)
             return await adapter.fetch(
                 BASE_URL,
                 config={
