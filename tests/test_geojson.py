@@ -20,7 +20,10 @@ def _feature_collection() -> bytes:
                     "geometry": {"type": "Point", "coordinates": [-122.3, 37.8, 8.2]},
                     "properties": {
                         "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000test",
-                        "detail": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000test.geojson",
+                        "detail": (
+                            "https://earthquake.usgs.gov/earthquakes/feed/v1.0/"
+                            "detail/us7000test.geojson"
+                        ),
                         "title": "M 3.2 - 5 km NW of Example",
                         "place": "5 km NW of Example",
                         "time": 1767000000000,
