@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from satory.ingestion.geojson import GeoJSONAdapter
 import satory.ingestion.geojson as geojson_module
+import satory.ingestion.rss as rss_module
+from satory.ingestion.geojson import GeoJSONAdapter
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.rss import RSSAdapter
-import satory.ingestion.rss as rss_module
 
 
 def _feature_collection() -> bytes:
