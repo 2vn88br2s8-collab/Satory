@@ -5,9 +5,9 @@ from datetime import UTC, datetime, time
 from urllib.parse import quote, urlsplit
 
 import httpx
+from typing import Any
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from typing import Any
 
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 
