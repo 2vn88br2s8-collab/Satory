@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+from dataclasses import replace
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +21,10 @@ from satory.ingestion.storage import FileObjectStore
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
+APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
+APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
+STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
+APPROVED_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000123")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -287,32 +292,16 @@ async def run_check() -> None:
         if queue.fail(dead_letter_job.id, worker_id, "terminal test error") != "dead_letter":
             raise AssertionError("Exhausted job was not moved to dead_letter")
 
-        # CI-only policy transition: prove an explicitly approved exact host can
-        # enqueue a job, then prove a newer policy invalidates that queued job.
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    """
-                    UPDATE osint.source_policy_versions
-                    SET robots_policy = 'allow',
-                        retention_policy = jsonb_set(
-                            jsonb_set(retention_policy, '{allow_full_text_storage}', 'true'::jsonb),
-                            '{allowed_content_hosts}',
-                            '["ci.invalid"]'::jsonb,
-                            true
-                        )
-                    WHERE id = :policy_version_id
-                    """
-                ),
-                {"policy_version_id": reviewed_endpoint.policy_version_id},
-            )
-
-        approved_endpoint = repository.get_enabled_endpoint(ENDPOINT_ID)
+        approved_endpoint = repository.get_enabled_endpoint(APPROVED_ENDPOINT_ID)
         if not approved_endpoint.allow_full_text_storage:
             raise AssertionError("CI-approved article policy was not exposed")
+        if approved_endpoint.policy_version_id != APPROVED_POLICY_VERSION_ID:
+            raise AssertionError("Unexpected current article policy version")
+        if approved_endpoint.allowed_content_hosts != ("article.ci.invalid",):
+            raise AssertionError("CI article host allowlist was not exposed")
         article_item = FeedItem(
             external_id="satory-ci-article-2",
-            canonical_url="https://ci.invalid/events/2",
+            canonical_url="https://article.ci.invalid/events/2",
             title="Approved article",
             summary="Feed summary before full-text retrieval.",
             published_at=None,
@@ -356,7 +345,7 @@ async def run_check() -> None:
                     """
                 ),
                 {
-                    "source_id": SOURCE_ID,
+                    "source_id": APPROVED_SOURCE_ID,
                     "canonical_url": article_item.canonical_url,
                 },
             ).mappings().one()
@@ -387,7 +376,7 @@ async def run_check() -> None:
                     """
                 ),
                 {
-                    "source_id": SOURCE_ID,
+                    "source_id": APPROVED_SOURCE_ID,
                     "canonical_url": unapproved_article_item.canonical_url,
                 },
             ).scalar_one()
@@ -433,6 +422,58 @@ async def run_check() -> None:
             )
         try:
             repository.get_article_fetch_context(article_row["id"])
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("A superseded source policy was allowed to fetch an article")
+
+        stale_endpoint = replace(
+            approved_endpoint,
+            policy_version_id=STALE_POLICY_VERSION_ID,
+        )
+        stale_item = FeedItem(
+            external_id="satory-ci-stale-policy-article",
+            canonical_url="https://article.ci.invalid/events/stale",
+            title="Stale policy article",
+            summary="This queued job references an expired policy version.",
+            published_at=None,
+            language="en",
+        )
+        stale_result = FetchResult(
+            status="succeeded",
+            http_status=200,
+            fetched_at=datetime.now(UTC),
+            items=(stale_item,),
+            raw_payload=b"<rss><channel><title>CI stale policy fixture</title></channel></rss>",
+            etag=None,
+            last_modified=None,
+            media_type="application/rss+xml",
+        )
+        stale_run_id = repository.start_fetch_run(stale_endpoint)
+        repository.persist_success(
+            stale_endpoint,
+            stale_run_id,
+            stale_result,
+            "file://ci-stale-policy-fixture",
+        )
+        with engine.connect() as connection:
+            stale_version_id = connection.execute(
+                text(
+                    """
+                    SELECT dv.id
+                    FROM osint.document_versions AS dv
+                    JOIN osint.documents AS d ON d.id = dv.document_id
+                    WHERE d.source_id = :source_id
+                      AND d.canonical_url = :canonical_url
+                    """
+                ),
+                {
+                    "source_id": APPROVED_SOURCE_ID,
+                    "canonical_url": stale_item.canonical_url,
+                },
+            ).scalar_one()
+        try:
+            repository.get_article_fetch_context(stale_version_id)
         except PermissionError:
             pass
         else:
