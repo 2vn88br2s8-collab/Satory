@@ -28,7 +28,15 @@ class PostgresSearchService:
                     dv.captured_at,
                     dc.chunk_index,
                     dc.content_origin,
-                    dc.text_content AS excerpt,
+                    CASE
+                        WHEN dc.content_origin = 'article_body'
+                             AND spv.redistribution_policy->>'republish_full_text' = 'true'
+                            THEN dc.text_content
+                        WHEN dc.content_origin = 'feed_title_summary'
+                             AND spv.redistribution_policy->>'republish_summary' = 'true'
+                            THEN dc.text_content
+                        ELSE NULL
+                    END AS excerpt,
                     dc.char_start,
                     dc.char_end,
                     dc.article_fetch_result_id,
@@ -42,6 +50,8 @@ class PostgresSearchService:
                   ON dv.id = dc.document_version_id
                 JOIN osint.documents AS d ON d.id = dv.document_id
                 JOIN osint.sources AS s ON s.id = d.source_id
+                LEFT JOIN osint.source_policy_versions AS spv
+                  ON spv.id::text = dv.metadata->>'source_policy_version_id'
                 CROSS JOIN search_query
                 WHERE search_query.tsq <> ''::tsquery
                   AND to_tsvector('simple'::regconfig, dc.text_content)
