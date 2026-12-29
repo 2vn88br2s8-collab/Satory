@@ -115,3 +115,44 @@ VALUES (
     now() - interval '1 day'
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only GeoJSON point source for event materialization and map tests.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000140',
+    'Satory CI GeoJSON map source',
+    'news',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000141',
+    '00000000-0000-4000-8000-000000000140',
+    'https://ci.invalid/geo.json',
+    'rest',
+    'geojson',
+    true,
+    '{}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000142',
+    '00000000-0000-4000-8000-000000000140',
+    'https://ci.invalid/geo-terms',
+    '{"allow_raw_feed_storage": true, "allow_full_text_storage": false, "max_retention_days": 365}'::jsonb,
+    '{"republish_full_text": false, "republish_summary": true, "link_to_source": true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
