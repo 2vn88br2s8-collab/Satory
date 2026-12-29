@@ -5,12 +5,11 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-import satory.ingestion.geojson as geojson_module
-import satory.ingestion.rss as rss_module
-
 from satory.ingestion.geojson import GeoJSONAdapter
+import satory.ingestion.geojson as geojson_module
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.rss import RSSAdapter
+import satory.ingestion.rss as rss_module
 
 
 def _feature_collection() -> bytes:
@@ -250,7 +249,13 @@ def test_source_adapters_reject_non_positive_response_limits(limit: int) -> None
     ("module", "adapter_factory", "url", "access_method", "feed_format"),
     [
         (rss_module, RSSAdapter, "https://feed.example.org/feed.xml", "rss", "rss"),
-        (geojson_module, GeoJSONAdapter, "https://feed.example.org/events.geojson", "rest", "geojson"),
+        (
+            geojson_module,
+            GeoJSONAdapter,
+            "https://feed.example.org/events.geojson",
+            "rest",
+            "geojson",
+        ),
     ],
 )
 def test_production_source_adapters_pin_dns_before_connecting(
