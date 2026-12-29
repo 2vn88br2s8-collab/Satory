@@ -40,7 +40,9 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                 settings.embedding_model_key != BGE_M3_MODEL_KEY
                 or settings.embedding_dimension != 1024
             ):
-                raise RuntimeError("Worker embedding settings do not match the BGE-M3 vector index")
+                raise RuntimeError(
+                    "Worker embedding settings do not match the BGE-M3 vector index"
+                )
             embedding_provider = HttpEmbeddingProvider(
                 client,
                 settings.embedding_endpoint,
@@ -62,12 +64,42 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             queue.recover_expired(lease_seconds=300)
             scheduler.recover_stale_fetch_runs(stale_after_seconds=900)
             scheduler.enqueue_due_endpoints(limit=100)
-            job_types = ["fetch_source", "extract_document", "fetch_article"]
             if embedding_service is not None:
                 embedding_service.enqueue_missing(limit=100)
-                job_types.append("embed_chunk")
 
-            job = queue.claim_one(worker_id, job_types=tuple(job_types))
+            job = queue.claim_one(
+                worker_id,
+                job_types=("fetch_source", "extract_document", "fetch_article"),
+            )
+            if job is None and embedding_service is not None:
+                embedding_jobs = queue.claim_many(
+                    worker_id,
+                    job_types=("embed_chunk",),
+                    limit=settings.embedding_batch_size,
+                )
+                if embedding_jobs:
+                    try:
+                        await embedding_service.process_chunks(
+                            [embedding_job.object_id for embedding_job in embedding_jobs]
+                        )
+                    except Exception as exc:
+                        for embedding_job in embedding_jobs:
+                            queue.fail(
+                                embedding_job.id,
+                                worker_id,
+                                str(exc),
+                                retry_delay_seconds=60,
+                                retry=True,
+                            )
+                        logger.exception("Embedding batch failed")
+                    else:
+                        for embedding_job in embedding_jobs:
+                            if not queue.complete(embedding_job.id, worker_id):
+                                logger.warning(
+                                    "Worker lost ownership before completing embedding job %s",
+                                    embedding_job.id,
+                                )
+                    continue
             if job is None:
                 await asyncio.sleep(max(1, poll_seconds))
                 continue
@@ -79,8 +111,6 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":
                     await article_service.process_version(job.object_id)
-                elif job.job_type == "embed_chunk" and embedding_service is not None:
-                    await embedding_service.process_chunk(job.object_id)
             except PermissionError as exc:
                 status = queue.fail(
                     job.id, worker_id, str(exc), retry=False
