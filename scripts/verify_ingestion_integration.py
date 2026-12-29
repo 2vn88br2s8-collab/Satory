@@ -12,6 +12,9 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.ckan import CKANCatalogResult, CKANPage
+from satory.ckan_service import CKANCatalogIngestionService
+from satory.catalog_repository import PostgresCatalogRepository
 from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
 from satory.fred_service import FREDIngestionService
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
@@ -56,6 +59,8 @@ OECD_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000190")
 OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000191")
 FRED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000200")
 FRED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000201")
+CKAN_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000220")
+CKAN_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000221")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -94,6 +99,23 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticCKANClient:
+    """Deterministic CKAN package_search response for database integration tests."""
+
+    def __init__(self, result: CKANCatalogResult) -> None:
+        self._result = result
+
+    async def search(self, endpoint_url, *, query, rows=50, max_pages=None):
+        if (
+            "data.gov.uk/api/3/action/package_search" not in endpoint_url
+            or query != "statistics"
+            or rows != 10
+            or max_pages != 2
+        ):
+            raise AssertionError("CKAN client received unexpected endpoint config")
+        return self._result
 
 
 class StaticFREDClient:
@@ -1775,6 +1797,139 @@ async def run_check() -> None:
             raise AssertionError("FRED indicator was not namespaced by provider")
         if numeric_fred["publisher"] != "Federal Reserve Bank of St. Louis":
             raise AssertionError("FRED publisher was not preserved")
+
+        ckan_endpoint = repository.get_enabled_endpoint(CKAN_ENDPOINT_ID)
+        ckan_packages = (
+            {
+                "id": "ci-population-dataset",
+                "name": "population-statistics",
+                "title": "Population Statistics",
+                "notes": "Synthetic population metadata",
+                "license_id": "ogl",
+                "license_title": "Open Government Licence",
+                "metadata_created": "2026-01-01T00:00:00Z",
+                "metadata_modified": "2026-12-01T00:00:00Z",
+                "organization": {
+                    "name": "national-statistics",
+                    "title": "National Statistics Office",
+                },
+                "resources": [
+                    {
+                        "id": "population-csv",
+                        "format": "CSV",
+                        "url": "https://data.gov.uk/resources/population.csv",
+                    }
+                ],
+                "tags": [{"name": "population"}, {"name": "statistics"}],
+                "groups": [{"name": "demography"}],
+                "extras": [{"key": "theme", "value": "demography"}],
+            },
+            {
+                "id": "ci-gdp-dataset",
+                "name": "gdp-statistics",
+                "title": "GDP Statistics",
+                "notes": "Synthetic GDP metadata",
+                "license_id": "ogl",
+                "license_title": "Open Government Licence",
+                "metadata_created": "2026-01-02T00:00:00Z",
+                "metadata_modified": "2026-12-02T00:00:00Z",
+                "organization": {
+                    "name": "national-statistics",
+                    "title": "National Statistics Office",
+                },
+                "resources": [
+                    {
+                        "id": "gdp-csv",
+                        "format": "CSV",
+                        "url": "https://data.gov.uk/resources/gdp.csv",
+                    }
+                ],
+                "tags": [{"name": "economy"}],
+                "groups": [],
+                "extras": [],
+            },
+        )
+        ckan_result = CKANCatalogResult(
+            query="statistics",
+            total_count=2,
+            pages=(
+                CKANPage(
+                    start=0,
+                    packages=ckan_packages,
+                    raw_payload=b'{"success":true,"result":{"count":2,"results":[{"id":"ci-population-dataset"},{"id":"ci-gdp-dataset"}]}}',
+                ),
+            ),
+            has_more=False,
+            fetched_at=datetime.now(UTC),
+        )
+        ckan_service = CKANCatalogIngestionService(
+            repository,
+            PostgresCatalogRepository(engine),
+            object_store,
+            StaticCKANClient(ckan_result),
+        )
+        first_ckan = await ckan_service.fetch_endpoint(CKAN_ENDPOINT_ID)
+        second_ckan = await ckan_service.fetch_endpoint(CKAN_ENDPOINT_ID)
+        if first_ckan.packages_seen != 2 or first_ckan.datasets_saved != 2:
+            raise AssertionError("CKAN catalog records were not persisted")
+        if second_ckan.packages_seen != 2 or second_ckan.datasets_saved != 0:
+            raise AssertionError("Repeated CKAN catalog snapshot was not idempotent")
+        if second_ckan.duplicate_versions != 2:
+            raise AssertionError("CKAN duplicate package versions were not detected")
+
+        with engine.connect() as connection:
+            ckan_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id) AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_pages,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations
+                    """
+                ),
+                {"source_id": CKAN_SOURCE_ID},
+            ).mappings().one()
+            ckan_record = connection.execute(
+                text(
+                    """
+                    SELECT d.external_code, d.name, d.publisher, d.dataset_type,
+                           dv.schema_definition->>'license_title' AS license_title,
+                           dv.schema_definition->'resources'->0->>'format' AS resource_format,
+                           dv.schema_definition->'tags'->0->>'name' AS first_tag
+                    FROM osint.datasets d
+                    JOIN osint.dataset_versions dv ON dv.dataset_id = d.id
+                    WHERE d.source_id = :source_id
+                      AND d.external_code = 'ci-population-dataset'
+                    """
+                ),
+                {"source_id": CKAN_SOURCE_ID},
+            ).mappings().one()
+        expected_ckan = {
+            "datasets": 2,
+            "versions": 2,
+            "raw_pages": 2,
+            "observations": 0,
+        }
+        if dict(ckan_counts) != expected_ckan:
+            raise AssertionError(f"Unexpected CKAN persistence counts: {dict(ckan_counts)}")
+        if ckan_record["name"] != "Population Statistics":
+            raise AssertionError("CKAN dataset title was not preserved")
+        if ckan_record["publisher"] != "National Statistics Office":
+            raise AssertionError("CKAN publisher was not preserved")
+        if ckan_record["dataset_type"] != "catalog_record":
+            raise AssertionError("CKAN catalog record type was not preserved")
+        if ckan_record["license_title"] != "Open Government Licence":
+            raise AssertionError("CKAN dataset licence metadata was not preserved")
+        if ckan_record["resource_format"] != "CSV" or ckan_record["first_tag"] != "population":
+            raise AssertionError("CKAN resource or tag metadata was not preserved")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
