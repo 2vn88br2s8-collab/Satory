@@ -44,7 +44,7 @@ The database design distinguishes sources, documents and versions, events, claim
 
 ## Repository status
 
-This repository is an initial project foundation. The database DDL is a draft and must be reviewed and tested against a disposable PostgreSQL 16 environment before production use. Required PostgreSQL extensions must be installed by the database administrator. Workspace isolation and row-level security must be completed before exposing multi-user access.
+This repository is an initial project foundation. The database DDL is a draft and must be reviewed and tested against a disposable PostgreSQL 16 environment before production use. Required PostgreSQL extensions must be installed by the database administrator. A workspace-scoped row-level security baseline and a separate least-privileged application role have been added. They still require execution and integration testing against PostgreSQL 16, plus authenticated request-context handling, before exposing multi-user access.
 
 ## Documentation
 
@@ -66,6 +66,6 @@ Requirements: Docker Compose and Python 3.12+.
 
 The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
 
-The API currently exposes liveness and database-readiness endpoints only. Source ingestion, authentication, workspace isolation/RLS, and production deployment hardening are not implemented yet.
+The API currently exposes liveness and database-readiness endpoints only. Source ingestion and authentication are not implemented yet. RLS policies exist but have not yet been executed against a live PostgreSQL 16 instance; the API does not yet set authenticated request context, so workspace data must not be exposed.
 
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.

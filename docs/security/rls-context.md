@@ -25,3 +25,10 @@ application process or arbitrary SQL execution using the shared application role
 The initial development bootstrap creates `satory_app` only when PostgreSQL
 initializes a fresh data volume. If an existing volume predates the role-init
 script, create/update the role manually before applying the RLS migration.
+
+
+Current visibility defaults are intentionally conservative: research, scenario,
+and planning runs are visible to their creator and workspace administrators;
+monitoring rules are shared with workspace members; subscriptions and alert
+deliveries are scoped to the individual user. Broader team sharing should be
+introduced only with explicit product rules and corresponding policy tests.

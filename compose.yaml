@@ -15,7 +15,7 @@ services:
       - ./database:/workspace/database:ro
       - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U satory_admin -d satory"]
+      test: ["CMD", "pg_isready"]
       interval: 5s
       timeout: 5s
       retries: 20

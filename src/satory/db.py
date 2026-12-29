@@ -1,7 +1,7 @@
 from functools import lru_cache
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from satory.core.config import get_settings
 
@@ -21,7 +21,7 @@ def check_database() -> None:
         connection.execute(text("SELECT 1"))
 
 
-def set_rls_context(connection, *, user_id, workspace_id) -> None:
+def set_rls_context(connection: Connection, *, user_id: str, workspace_id: str) -> None:
     """Set transaction-local identity for PostgreSQL row-level security policies.
 
     Call only after authenticating the user and verifying workspace membership.
