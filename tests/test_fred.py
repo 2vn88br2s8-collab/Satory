@@ -102,8 +102,18 @@ def test_fred_client_uses_bearer_header_and_cursor_pagination() -> None:
 
 
 def test_fred_client_rejects_missing_token_and_repeated_cursor() -> None:
+    async def run_without_token():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json=PAGE_ONE, request=request)
+            )
+        ) as client:
+            return await FREDClient(
+                None, client=client, pin_dns=False
+            ).fetch_release(52)
+
     with pytest.raises(ValueError, match="token"):
-        FREDClient(None)
+        asyncio.run(run_without_token())
 
     response = {
         **PAGE_ONE,
