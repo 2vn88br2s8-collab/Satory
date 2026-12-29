@@ -185,7 +185,7 @@ class PostgresStatisticsRepository:
                     )
                     VALUES (
                         :source_id, :fetch_run_id, :external_id, :canonical_url,
-                        :storage_uri, 'application/x-ndjson', :byte_size, :sha256,
+                        :storage_uri, 'application/json', :byte_size, :sha256,
                         :fetched_at, :published_at, 'en', :retention_until,
                         CAST(:metadata AS jsonb)
                     )
@@ -539,7 +539,6 @@ class PostgresStatisticsRepository:
                     "external_id": f"EUROSTAT:{dataset_external_code}",
                     "canonical_url": endpoint.url,
                     "storage_uri": storage_uri,
-                    "media_type": media_type,
                     "byte_size": len(result.raw_payload),
                     "sha256": digest,
                     "fetched_at": result.fetched_at,
@@ -875,6 +874,7 @@ class PostgresStatisticsRepository:
                     "external_id": f"{provider.upper()}:{dataset_external_code}",
                     "canonical_url": endpoint.url,
                     "storage_uri": storage_uri,
+                    "media_type": media_type,
                     "byte_size": len(result.raw_payload),
                     "sha256": digest,
                     "fetched_at": result.fetched_at,
