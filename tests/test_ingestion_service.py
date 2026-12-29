@@ -50,6 +50,7 @@ def _endpoint() -> SourceEndpoint:
         source_id=UUID("00000000-0000-4000-8000-000000000002"),
         url="https://example.org/feed.xml",
         config={},
+        max_retention_days=365,
     )
 
 
