@@ -18,6 +18,8 @@ class SourceEndpoint:
     url: str
     config: dict[str, Any]
     max_retention_days: int
+    access_method: str = "rss"
+    format: str = "rss"
 
 
 class PostgresIngestionRepository:
@@ -28,7 +30,7 @@ class PostgresIngestionRepository:
         query = text(
             """
             SELECT
-                se.id, se.source_id, se.endpoint_url, se.config,
+                se.id, se.source_id, se.endpoint_url, se.access_method, se.format, se.config,
                 COALESCE(
                     NULLIF(policy.retention_policy->>'max_retention_days', '')::integer,
                     365
@@ -49,8 +51,8 @@ class PostgresIngestionRepository:
             WHERE se.id = :endpoint_id
               AND se.is_enabled = true
               AND s.status = 'active'
-              AND se.access_method IN ('rss', 'atom')
-              AND se.format IN ('rss', 'atom', 'xml')
+              AND se.access_method IN ('rss', 'atom', 'rest')
+              AND se.format IN ('rss', 'atom', 'xml', 'json', 'geojson')
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
             """
@@ -58,13 +60,15 @@ class PostgresIngestionRepository:
         with self._engine.connect() as connection:
             row = connection.execute(query, {"endpoint_id": endpoint_id}).mappings().first()
         if row is None:
-            raise LookupError("Enabled RSS/Atom source endpoint was not found")
+            raise LookupError("Enabled reviewed source endpoint was not found")
         return SourceEndpoint(
             endpoint_id=row["id"],
             source_id=row["source_id"],
             url=row["endpoint_url"],
             config=row["config"] or {},
             max_retention_days=row["max_retention_days"],
+            access_method=row["access_method"],
+            format=row["format"],
         )
 
     def start_fetch_run(self, endpoint: SourceEndpoint) -> UUID:
