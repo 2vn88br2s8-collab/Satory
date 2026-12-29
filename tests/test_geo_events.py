@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from satory.ingestion.geo_events import GeoEventMaterializer
+from satory.ingestion.geo_events import GeoEventMaterializer, _valid_geometry
 
 
 def test_geo_event_materializer_creates_version_and_point_location():
@@ -59,8 +59,10 @@ def test_geo_event_materializer_creates_version_and_point_location():
     version_params = connection.execute.call_args_list[5].args[1]
     assert version_params["date_precision"] == "exact"
     location_params = connection.execute.call_args_list[7].args[1]
-    assert location_params["longitude"] == 30.5234
-    assert location_params["latitude"] == 50.4501
+    assert location_params["geometry_json"] == (
+        '{"type":"Point","coordinates":[30.5234,50.4501,10]}'
+    )
+    assert "ST_GeomFromGeoJSON" in connection.execute.call_args_list[7].args[0].text
     assert location_params["document_version_id"] == document_version_id
 
 
@@ -120,3 +122,58 @@ def test_geo_event_materializer_is_idempotent_for_document_version():
 
     assert GeoEventMaterializer(engine).process_version(document_version_id) is False
     assert connection.execute.call_count == 3
+
+
+def test_geo_event_materializer_accepts_polygon_and_multipolygon_alert_areas():
+    polygon = {
+        "type": "Polygon",
+        "coordinates": [[
+            [-100.0, 30.0],
+            [-99.0, 30.0],
+            [-99.0, 31.0],
+            [-100.0, 31.0],
+            [-100.0, 30.0],
+        ]],
+    }
+    multipolygon = {
+        "type": "MultiPolygon",
+        "coordinates": [
+            polygon["coordinates"],
+            [[
+                [-98.0, 30.0],
+                [-97.0, 30.0],
+                [-97.0, 31.0],
+                [-98.0, 31.0],
+                [-98.0, 30.0],
+            ]],
+        ],
+    }
+
+    assert _valid_geometry(polygon)
+    assert _valid_geometry(multipolygon)
+    assert _valid_geometry({
+        "type": "Point",
+        "coordinates": [30.5234, 50.4501, 10],
+    })
+
+
+def test_geo_event_materializer_rejects_invalid_alert_area_rings():
+    assert not _valid_geometry({
+        "type": "Polygon",
+        "coordinates": [[
+            [-100.0, 30.0],
+            [-99.0, 30.0],
+            [-99.0, 31.0],
+            [-100.0, 31.0],
+        ]],
+    })
+    assert not _valid_geometry({
+        "type": "MultiPolygon",
+        "coordinates": [[[
+            [-190.0, 30.0],
+            [-99.0, 30.0],
+            [-99.0, 31.0],
+            [-190.0, 30.0],
+        ]]],
+    })
+    assert not _valid_geometry({"type": "GeometryCollection", "geometries": []})
