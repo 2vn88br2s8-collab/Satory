@@ -11,8 +11,8 @@ import httpx
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 from satory.ingestion.models import SourceFetchError
 from satory.undata import (
-    MAX_ROWS,
     MAX_RESPONSE_BYTES,
+    MAX_ROWS,
     UNDataResult,
     parse_undata_csv,
 )
