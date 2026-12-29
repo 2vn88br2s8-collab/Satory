@@ -1,5 +1,6 @@
-from fastapi.testclient import TestClient
 from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
 import satory.main as main
