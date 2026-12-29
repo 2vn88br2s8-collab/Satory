@@ -60,6 +60,13 @@ services:
     environment:
       SATORY_DATABASE_URL: ${SATORY_INGESTION_DATABASE_URL:-postgresql+psycopg://satory_worker:change-this-worker-password@db:5432/satory}
       SATORY_RAW_STORAGE_ROOT: /var/lib/satory/raw
+      SATORY_OBJECT_STORAGE_BACKEND: ${SATORY_OBJECT_STORAGE_BACKEND:-file}
+      SATORY_S3_BUCKET: ${SATORY_S3_BUCKET:-}
+      SATORY_S3_ENDPOINT_URL: ${SATORY_S3_ENDPOINT_URL:-}
+      SATORY_S3_REGION: ${SATORY_S3_REGION:-}
+      SATORY_S3_ACCESS_KEY_ID: ${SATORY_S3_ACCESS_KEY_ID:-}
+      SATORY_S3_SECRET_ACCESS_KEY: ${SATORY_S3_SECRET_ACCESS_KEY:-}
+      SATORY_S3_PREFIX: ${SATORY_S3_PREFIX:-satory/raw}
     depends_on:
       db:
         condition: service_healthy
