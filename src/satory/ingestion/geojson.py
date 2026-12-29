@@ -73,10 +73,16 @@ class GeoJSONAdapter:
         fetched_at = datetime.now(UTC)
         try:
             async with self._client.stream(
-                "GET", url, headers=headers, follow_redirects=True
+                "GET", url, headers=headers, follow_redirects=False
             ) as response:
                 status = response.status_code
                 response_headers = response.headers
+                if 300 <= status < 400 and status != 304:
+                    raise SourceFetchError(
+                        "Source redirects are disabled; register the destination as a reviewed endpoint",
+                        status_code=status,
+                        retryable=False,
+                    )
                 if status == 304:
                     return FetchResult(
                         status="not_modified",
