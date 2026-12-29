@@ -80,7 +80,7 @@ class PostgresIngestionRepository:
               AND se.access_method IN ('rss', 'atom', 'rest')
               AND se.format IN (
                   'rss', 'atom', 'xml', 'geojson', 'worldbank_json',
-                  'eurostat_jsonstat', 'undata_sdmx_csv', 'oecd_sdmx_csv', 'fred_v2_release_json'
+                  'eurostat_jsonstat', 'undata_sdmx_csv', 'oecd_sdmx_csv', 'fred_v2_release_json', 'ckan_catalog_json'
               )
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
