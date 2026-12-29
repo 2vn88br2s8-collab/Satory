@@ -120,3 +120,33 @@ def test_geojson_adapter_rejects_excessive_feature_count() -> None:
 
     with pytest.raises(SourceFetchError, match="feature-count limit"):
         asyncio.run(run())
+
+
+def test_geojson_adapter_stops_reading_when_stream_exceeds_byte_limit() -> None:
+    class OversizedStream(httpx.AsyncByteStream):
+        def __init__(self) -> None:
+            self.yielded = 0
+
+        async def __aiter__(self):
+            self.yielded += 1
+            yield b"123456"
+            self.yielded += 1
+            raise AssertionError("adapter read beyond the first oversized chunk")
+
+        async def aclose(self) -> None:
+            return None
+
+    stream = OversizedStream()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=stream, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await GeoJSONAdapter(client, max_response_bytes=5).fetch(
+                "https://example.org/events.geojson"
+            )
+
+    with pytest.raises(SourceFetchError, match="byte limit"):
+        asyncio.run(run())
+    assert stream.yielded == 1
