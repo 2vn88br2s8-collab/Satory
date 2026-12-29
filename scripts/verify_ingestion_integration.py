@@ -152,6 +152,9 @@ async def run_check() -> None:
         if retry is None or retry.id != job.id or retry.attempts != 2:
             raise AssertionError(f"Unexpected retry claim: {retry}")
 
+        if not queue.renew_lease(retry.id, worker_id):
+            raise AssertionError("Worker could not renew its job lease")
+
         with engine.begin() as connection:
             connection.execute(
                 text(

@@ -54,6 +54,21 @@ class ProcessingJobQueue:
             return None
         return ProcessingJob(**row)
 
+
+    def renew_lease(self, job_id: UUID, worker_id: str) -> bool:
+        query = text(
+            """
+            UPDATE osint.processing_jobs
+            SET started_at = now()
+            WHERE id = :job_id
+              AND status = 'running'
+              AND locked_by = :worker_id
+            """
+        )
+        with self._engine.begin() as connection:
+            result = connection.execute(query, {"job_id": job_id, "worker_id": worker_id})
+        return result.rowcount == 1
+
     def complete(self, job_id: UUID, worker_id: str) -> bool:
         query = text(
             """
