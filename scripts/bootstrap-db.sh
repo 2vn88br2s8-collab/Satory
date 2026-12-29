@@ -8,3 +8,6 @@ docker compose exec -T db bash -c \
 
 docker compose exec -T db bash -c \
   'psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f /workspace/database/security/verify_rls.sql'
+
+docker compose exec -T db bash -c \
+  'psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f /workspace/database/seeds/initial_sources.sql'

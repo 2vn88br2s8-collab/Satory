@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import Engine, text
 
 
@@ -26,7 +28,12 @@ class SourceScheduler:
             )
         return result.rowcount
 
-    def enqueue_due_endpoints(self, *, limit: int = 100) -> int:
+    def enqueue_due_endpoints(
+        self,
+        *,
+        limit: int = 100,
+        source_ids: tuple[UUID, ...] | None = None,
+    ) -> int:
         query = text(
             """
             SELECT
@@ -57,7 +64,9 @@ class SourceScheduler:
                 ORDER BY spv.valid_from DESC, spv.recorded_from DESC
                 LIMIT 1
             ) AS policy ON true
-            WHERE se.is_enabled = true
+            WHERE (CAST(:source_ids AS uuid[]) IS NULL
+                   OR se.source_id = ANY(CAST(:source_ids AS uuid[])))
+              AND se.is_enabled = true
               AND s.status = 'active'
               AND se.access_method IN ('rss', 'atom')
               AND se.format IN ('rss', 'atom', 'xml')
@@ -119,7 +128,13 @@ class SourceScheduler:
         )
         enqueued = 0
         with self._engine.begin() as connection:
-            endpoints = connection.execute(query, {"limit": max(1, limit)}).mappings()
+            endpoints = connection.execute(
+                query,
+                {
+                    "limit": max(1, limit),
+                    "source_ids": list(source_ids) if source_ids else None,
+                },
+            ).mappings()
             for endpoint in endpoints:
                 result = connection.execute(
                     insert,

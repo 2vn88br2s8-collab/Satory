@@ -65,9 +65,9 @@ async def run_check() -> None:
     with tempfile.TemporaryDirectory(prefix="satory-ingestion-ci-") as temp_root:
         object_store = FileObjectStore(Path(temp_root))
         scheduler = SourceScheduler(engine)
-        if scheduler.enqueue_due_endpoints() != 1:
+        if scheduler.enqueue_due_endpoints(source_ids=(SOURCE_ID,)) != 1:
             raise AssertionError("Due reviewed source endpoint was not scheduled")
-        if scheduler.enqueue_due_endpoints() != 0:
+        if scheduler.enqueue_due_endpoints(source_ids=(SOURCE_ID,)) != 0:
             raise AssertionError("Scheduler enqueued a duplicate job in the same interval")
 
         queue = ProcessingJobQueue(engine)
