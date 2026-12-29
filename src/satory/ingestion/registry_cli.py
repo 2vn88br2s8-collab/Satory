@@ -17,7 +17,7 @@ def main() -> None:
     add.add_argument("--access-method", choices=("rss", "atom", "rest"), default="rss")
     add.add_argument(
         "--format",
-        choices=("rss", "atom", "xml", "geojson", "firms_csv", "worldbank_json"),
+        choices=("rss", "atom", "xml", "geojson", "firms_csv", "worldbank_json", "eurostat_jsonstat"),
         default="rss",
     )
     add.add_argument("--poll-seconds", type=int, default=3600)
