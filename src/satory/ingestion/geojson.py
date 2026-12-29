@@ -180,25 +180,45 @@ class GeoJSONAdapter:
             if not isinstance(properties, dict):
                 continue
             geometry = feature.get("geometry") or {}
-            external_id = _as_text(feature.get("id") or properties.get("code"))
-            canonical_url = _as_text(properties.get("url") or properties.get("detail"))
+            if not isinstance(geometry, dict):
+                geometry = {}
+            feature_id = _as_text(feature.get("id"))
+            property_id = _as_text(properties.get("id"))
+            external_id = _as_text(
+                feature_id
+                or property_id
+                or properties.get("code")
+                or properties.get("url")
+            )
+            canonical_url = _as_text(
+                properties.get("url")
+                or property_id
+                or properties.get("detail")
+                or (feature_id if feature_id and feature_id.startswith("https://") else None)
+            )
             if not external_id or not canonical_url:
                 continue
 
-            coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
+            coordinates = geometry.get("coordinates")
             longitude = (
                 coordinates[0]
-                if isinstance(coordinates, list) and len(coordinates) > 0
+                if geometry.get("type") == "Point"
+                and isinstance(coordinates, list)
+                and len(coordinates) > 0
                 else None
             )
             latitude = (
                 coordinates[1]
-                if isinstance(coordinates, list) and len(coordinates) > 1
+                if geometry.get("type") == "Point"
+                and isinstance(coordinates, list)
+                and len(coordinates) > 1
                 else None
             )
             depth_km = (
                 coordinates[2]
-                if isinstance(coordinates, list) and len(coordinates) > 2
+                if geometry.get("type") == "Point"
+                and isinstance(coordinates, list)
+                and len(coordinates) > 2
                 else None
             )
             metadata = {
@@ -211,7 +231,7 @@ class GeoJSONAdapter:
                 "magnitude": properties.get("mag"),
                 "magnitude_type": properties.get("magType"),
                 "place": properties.get("place"),
-                "event_type": properties.get("type"),
+                "event_type": properties.get("event") or properties.get("type"),
                 "event_status": properties.get("status"),
                 "tsunami": properties.get("tsunami"),
                 "felt": properties.get("felt"),
@@ -220,15 +240,46 @@ class GeoJSONAdapter:
                 "network": properties.get("net"),
                 "detail_url": properties.get("detail"),
                 "provider_updated_at": properties.get("updated"),
+                "alert_severity": properties.get("severity"),
+                "alert_urgency": properties.get("urgency"),
+                "alert_certainty": properties.get("certainty"),
+                "alert_status": properties.get("status"),
+                "alert_message_type": properties.get("messageType"),
+                "alert_effective": properties.get("effective"),
+                "alert_onset": properties.get("onset"),
+                "alert_expires": properties.get("expires"),
+                "alert_ends": properties.get("ends"),
+                "alert_response": properties.get("response"),
+                "alert_area_description": properties.get("areaDesc"),
+                "alert_sender_name": properties.get("senderName"),
+                "alert_headline": properties.get("headline"),
+                "alert_category": properties.get("category"),
+                "alert_references": properties.get("references"),
             }
             items.append(
                 FeedItem(
                     external_id=external_id,
                     canonical_url=canonical_url,
-                    title=_as_text(properties.get("title") or properties.get("place")),
-                    summary=_as_text(properties.get("place") or properties.get("description")),
-                    published_at=_as_datetime(properties.get("time")),
-                    language="en",
+                    title=_as_text(
+                        properties.get("title")
+                        or properties.get("headline")
+                        or properties.get("event")
+                        or properties.get("place")
+                    ),
+                    summary=_as_text(
+                        properties.get("summary")
+                        or properties.get("headline")
+                        or properties.get("place")
+                        or properties.get("abstract")
+                    ),
+                    published_at=_as_datetime(
+                        properties.get("time")
+                        or properties.get("updated")
+                        or properties.get("sent")
+                        or properties.get("effective")
+                        or properties.get("onset")
+                    ),
+                    language=_as_text(properties.get("language")) or "en",
                     metadata=metadata,
                 )
             )
