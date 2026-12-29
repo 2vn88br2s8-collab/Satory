@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
-import tempfile
 from pathlib import Path
+import tempfile
 from uuid import UUID
 
 import httpx
@@ -80,9 +80,21 @@ async def run_check() -> None:
                 text(
                     """
                     SELECT
-                        (SELECT count(*) FROM osint.fetch_runs WHERE source_id = :source_id) AS fetch_runs,
-                        (SELECT count(*) FROM osint.raw_objects WHERE source_id = :source_id) AS raw_objects,
-                        (SELECT count(*) FROM osint.documents WHERE source_id = :source_id) AS documents,
+                        (
+                            SELECT count(*)
+                            FROM osint.fetch_runs
+                            WHERE source_id = :source_id
+                        ) AS fetch_runs,
+                        (
+                            SELECT count(*)
+                            FROM osint.raw_objects
+                            WHERE source_id = :source_id
+                        ) AS raw_objects,
+                        (
+                            SELECT count(*)
+                            FROM osint.documents
+                            WHERE source_id = :source_id
+                        ) AS documents,
                         (
                             SELECT count(*)
                             FROM osint.document_versions AS dv
@@ -121,7 +133,8 @@ async def run_check() -> None:
         if not first.raw_storage_uri.startswith("file://"):
             raise AssertionError("Raw feed object was not stored in the file object store")
 
-        print(f"RSS ingestion integration passed: {actual}; raw sha256={hashlib.sha256(FEED_XML).hexdigest()}")
+        digest = hashlib.sha256(FEED_XML).hexdigest()
+        print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
     engine.dispose()
 
 

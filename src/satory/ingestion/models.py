@@ -4,6 +4,7 @@ from typing import Literal
 
 FetchStatus = Literal["succeeded", "not_modified"]
 
+
 @dataclass(frozen=True, slots=True)
 class FeedItem:
     external_id: str
@@ -13,6 +14,7 @@ class FeedItem:
     published_at: datetime | None
     language: str | None
     metadata: dict[str, str] = field(default_factory=dict)
+
 
 @dataclass(frozen=True, slots=True)
 class FetchResult:
