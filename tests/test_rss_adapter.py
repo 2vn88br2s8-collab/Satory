@@ -109,7 +109,7 @@ def test_atom_adapter_parses_namespaced_feed() -> None:
         <summary>Короткий опис</summary>
       </entry>
     </feed>
-    """.encode("utf-8")
+    """.encode()
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=atom_xml, request=request)

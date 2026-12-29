@@ -1,6 +1,6 @@
 import hashlib
 import html
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
@@ -50,8 +50,8 @@ def _parse_datetime(value: str | None) -> datetime | None:
         except (TypeError, ValueError, OverflowError):
             return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
@@ -138,7 +138,7 @@ class RSSAdapter:
         except httpx.HTTPError as exc:
             raise SourceFetchError(str(exc), retryable=True) from exc
 
-        fetched_at = datetime.now(timezone.utc)
+        fetched_at = datetime.now(UTC)
         if response.status_code == 304:
             return FetchResult(
                 status="not_modified",
