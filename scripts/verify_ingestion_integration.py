@@ -328,7 +328,7 @@ async def run_check() -> None:
             transport=httpx.MockTransport(handler)
         ) as client:
             geojson_service = RSSIngestionService(
-                repository, MultiSourceAdapter(client), object_store
+                repository, MultiSourceAdapter(client, pin_dns=False), object_store
             )
             geojson_result = await geojson_service.fetch_endpoint(GEOJSON_ENDPOINT_ID)
         if geojson_result.items_saved != 1:
