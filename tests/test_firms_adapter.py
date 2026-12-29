@@ -36,6 +36,8 @@ def test_firms_adapter_fetches_with_backend_key_and_normalizes_csv() -> None:
             adapter = MultiSourceAdapter(client, firms_map_key="test-map-key", pin_dns=False)
             return await adapter.fetch(
                 BASE_URL,
+                access_method="rest",
+                feed_format="firms_csv",
                 config={
                     "product": "VIIRS_NOAA20_NRT",
                     "area": "world",
