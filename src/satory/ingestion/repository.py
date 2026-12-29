@@ -99,7 +99,6 @@ class PostgresIngestionRepository:
             allow_full_text_storage=row["allow_full_text_storage"],
             allowed_content_hosts=tuple(row["allowed_content_hosts"] or ()),
             robots_policy=row["robots_policy"],
-            max_retention_days=row["max_retention_days"],
         )
 
     def get_article_fetch_context(self, document_version_id: UUID) -> ArticleFetchContext:
