@@ -45,6 +45,14 @@ VALUES
     '{"scope":"global","coverage_note":"Satellite thermal anomalies; not confirmed fires"}'::jsonb,
     ARRAY['wildfires','thermal_anomalies','satellite_observations'],
     interval '6 minutes'
+),
+(
+    '00000000-0000-4000-8000-000000000240',
+    'Ukraine — MeteoAlarm official CAP weather warnings',
+    'emergency_alerts', 'candidate', 'UA', 'uk',
+    '{"scope":"national","country_code":"UA","hazards":["weather"]}'::jsonb,
+    ARRAY['weather','emergency_alerts','warnings','CAP'],
+    interval '5 minutes'
 )
 ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
@@ -112,6 +120,13 @@ VALUES
     'https://firms.modaps.eosdis.nasa.gov/api/area/csv',
     'rest', 'firms_csv', 1, 240, interval '6 minutes', false,
     '{"product":"VIIRS_NOAA20_NRT","area":"world","days":1,"max_rows":120000,"status_note":"candidate; requires SATORY_FIRMS_MAP_KEY and terms/retention review"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000241',
+    '00000000-0000-4000-8000-000000000240',
+    'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-ukraine',
+    'atom', 'atom', 1, 288, interval '5 minutes', false,
+    '{"provider":"MeteoAlarm/WMO SWIC CAP directory","country_code":"UA","hazards":["weather"],"status_note":"candidate; disabled until feed, licence and retention review"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE SET
     endpoint_url = EXCLUDED.endpoint_url,
