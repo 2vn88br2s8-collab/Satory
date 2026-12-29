@@ -4,6 +4,8 @@ from uuid import UUID
 
 from sqlalchemy import Engine, text
 
+from satory.ingestion.content_policy import normalize_content_hosts
+
 
 @dataclass(frozen=True, slots=True)
 class CandidateSource:
@@ -98,6 +100,8 @@ class SourceRegistryRepository:
         allow_raw_feed_storage: bool,
         max_retention_days: int = 365,
         license_id: UUID | None = None,
+        allow_full_text_storage: bool = False,
+        allowed_content_hosts: tuple[str, ...] | list[str] = (),
     ) -> None:
         if not terms_url.startswith("https://"):
             raise ValueError("Terms or license URL must use HTTPS")
@@ -108,9 +112,16 @@ class SourceRegistryRepository:
         if not 1 <= max_retention_days <= 3650:
             raise ValueError("Retention must be between 1 and 3650 days")
 
+        approved_hosts = normalize_content_hosts(allowed_content_hosts)
+        if allow_full_text_storage and not approved_hosts:
+            raise ValueError("Full-text storage requires at least one exact approved content host")
+        if not allow_full_text_storage and approved_hosts:
+            raise ValueError("Content hosts cannot be approved while full-text storage is disabled")
+
         retention_policy = {
             "allow_raw_feed_storage": True,
-            "allow_full_text_storage": False,
+            "allow_full_text_storage": allow_full_text_storage,
+            "allowed_content_hosts": list(approved_hosts),
             "max_retention_days": max_retention_days,
         }
         redistribution_policy = {
