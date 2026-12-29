@@ -4,7 +4,6 @@ from uuid import UUID
 
 import httpx
 
-from satory.ingestion.models import FetchResult
 from satory.ingestion.repository import SourceEndpoint
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
@@ -72,7 +71,7 @@ def test_ingestion_service_stores_raw_feed_and_persists_items() -> None:
     assert summary.status == "succeeded"
     assert summary.items_seen == 1
     assert summary.items_saved == 1
-    assert repository.saved_uri == store.key and repository.saved_uri is None or repository.saved_uri is not None
+    assert repository.saved_uri == f"memory://{store.key}"
     assert store.payload == payload
     assert store.key is not None and store.key.startswith(str(repository.endpoint.source_id))
 

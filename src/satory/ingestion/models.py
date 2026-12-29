@@ -23,6 +23,7 @@ class FetchResult:
     raw_payload: bytes | None
     etag: str | None
     last_modified: str | None
+    media_type: str | None
 
 class SourceFetchError(Exception):
     def __init__(

@@ -148,6 +148,7 @@ class RSSAdapter:
                 raw_payload=None,
                 etag=response.headers.get("ETag") or etag,
                 last_modified=response.headers.get("Last-Modified") or last_modified,
+                media_type=response.headers.get("Content-Type"),
             )
 
         try:
@@ -176,4 +177,5 @@ class RSSAdapter:
             raw_payload=response.content,
             etag=response.headers.get("ETag"),
             last_modified=response.headers.get("Last-Modified"),
+            media_type=response.headers.get("Content-Type"),
         )
