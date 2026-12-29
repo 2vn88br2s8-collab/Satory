@@ -574,16 +574,17 @@ async def run_check() -> None:
         enqueued_embeddings = embedding_service.enqueue_missing(limit=1000)
         if enqueued_embeddings < 1:
             raise AssertionError("Missing document chunks were not queued for embeddings")
-        embedded_chunks = 0
-        while True:
-            embedding_job = queue.claim_one(worker_id, job_types=("embed_chunk",))
-            if embedding_job is None:
-                break
-            if not await embedding_service.process_chunk(embedding_job.object_id):
-                raise AssertionError("Embedding job did not persist a new vector")
+        embedding_jobs = queue.claim_many(
+            worker_id, job_types=("embed_chunk",), limit=1000
+        )
+        embedded_chunks = await embedding_service.process_chunks(
+            [embedding_job.object_id for embedding_job in embedding_jobs]
+        )
+        if embedded_chunks != len(embedding_jobs):
+            raise AssertionError("Embedding batch did not persist every claimed vector")
+        for embedding_job in embedding_jobs:
             if not queue.complete(embedding_job.id, worker_id):
                 raise AssertionError("Could not complete embedding job")
-            embedded_chunks += 1
         with engine.connect() as connection:
             embedding_counts = connection.execute(
                 text(
