@@ -67,8 +67,8 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     result_insert = MagicMock()
     connection.execute.side_effect = [
         duplicate_check,
-        raw_object_insert,
         policy_check,
+        raw_object_insert,
         result_insert,
     ]
     transaction = MagicMock()
@@ -85,7 +85,7 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     assert len(store.objects) == 1
     assert store.objects[0][1] == fetcher.article.raw_html
     assert connection.execute.call_count == 4
-    raw_params = connection.execute.call_args_list[1].args[1]
+    raw_params = connection.execute.call_args_list[2].args[1]
     result_params = connection.execute.call_args_list[3].args[1]
     assert raw_params["sha256"] == result_params["content_sha256"]
     assert result_params["policy_version_id"] == context.policy_version_id
