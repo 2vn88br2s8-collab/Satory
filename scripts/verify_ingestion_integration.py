@@ -501,7 +501,31 @@ async def run_check() -> None:
             if result["document_version_id"] == article_row["id"]
         ]
         if len(article_hits) != 1:
-            raise AssertionError("Full-text lexical search did not return the article chunk")
+            with engine.connect() as connection:
+                search_diagnostics = connection.execute(
+                    text(
+                        """
+                        SELECT
+                            d.status AS document_status,
+                            s.status AS source_status,
+                            dc.content_origin,
+                            to_tsvector('simple'::regconfig, dc.text_content)::text AS vector,
+                            websearch_to_tsquery('simple', 'Full article text')::text AS tsquery,
+                            to_tsvector('simple'::regconfig, dc.text_content)
+                                @@ websearch_to_tsquery('simple', 'Full article text') AS matches
+                        FROM osint.document_chunks AS dc
+                        JOIN osint.document_versions AS dv ON dv.id = dc.document_version_id
+                        JOIN osint.documents AS d ON d.id = dv.document_id
+                        JOIN osint.sources AS s ON s.id = d.source_id
+                        WHERE dv.id = :version_id
+                        """
+                    ),
+                    {"version_id": article_row["id"]},
+                ).mappings().all()
+            raise AssertionError(
+                "Full-text lexical search did not return the article chunk: "
+                f"results={search_results!r}, diagnostics={search_diagnostics!r}"
+            )
         if article_hits[0]["content_origin"] != "article_body":
             raise AssertionError("Search result did not identify its article-body origin")
         if article_hits[0]["policy_version_id"] != str(APPROVED_POLICY_VERSION_ID):
