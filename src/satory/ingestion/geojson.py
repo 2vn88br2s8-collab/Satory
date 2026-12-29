@@ -251,6 +251,8 @@ class GeoJSONAdapter:
                 "alert_ends": properties.get("ends"),
                 "alert_response": properties.get("response"),
                 "alert_area_description": properties.get("areaDesc"),
+                "alert_description": properties.get("description"),
+                "alert_instruction": properties.get("instruction"),
                 "alert_sender_name": properties.get("senderName"),
                 "alert_headline": properties.get("headline"),
                 "alert_category": properties.get("category"),
@@ -268,6 +270,7 @@ class GeoJSONAdapter:
                     ),
                     summary=_as_text(
                         properties.get("summary")
+                        or properties.get("description")
                         or properties.get("headline")
                         or properties.get("place")
                         or properties.get("abstract")
