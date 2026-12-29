@@ -99,6 +99,63 @@ class EmbeddingService:
             ).scalars().all()
         return len(rows)
 
+    async def process_chunks(self, chunk_ids: Sequence[UUID]) -> int:
+        unique_ids = list(dict.fromkeys(chunk_ids))
+        if not unique_ids:
+            return 0
+        with self._engine.connect() as connection:
+            chunks = connection.execute(
+                text(
+                    """
+                    SELECT dc.id, dc.text_content
+                    FROM osint.document_chunks AS dc
+                    WHERE dc.id = ANY(CAST(:chunk_ids AS uuid[]))
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM osint.document_embeddings AS de
+                          WHERE de.document_chunk_id = dc.id
+                            AND de.model_key = :model_key
+                      )
+                    ORDER BY dc.id
+                    """
+                ),
+                {"chunk_ids": unique_ids, "model_key": self._provider.model_key},
+            ).mappings().all()
+        if not chunks:
+            return 0
+
+        vectors = await self._provider.embed([chunk["text_content"] for chunk in chunks])
+        if len(vectors) != len(chunks):
+            raise ValueError("Embedding provider returned an invalid batch length")
+        serialized = [
+            _serialize_vector(vector, expected_dimension=self._provider.dimension)
+            for vector in vectors
+        ]
+
+        inserted = 0
+        with self._engine.begin() as connection:
+            for chunk, vector_literal in zip(chunks, serialized, strict=True):
+                result = connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.document_embeddings (
+                            document_chunk_id, model_key, embedding
+                        )
+                        VALUES (
+                            :chunk_id, :model_key, CAST(:embedding AS vector)
+                        )
+                        ON CONFLICT (document_chunk_id, model_key) DO NOTHING
+                        """
+                    ),
+                    {
+                        "chunk_id": chunk["id"],
+                        "model_key": self._provider.model_key,
+                        "embedding": vector_literal,
+                    },
+                )
+                inserted += result.rowcount == 1
+        return inserted
+
     async def process_chunk(self, chunk_id: UUID) -> bool:
         with self._engine.connect() as connection:
             chunk = connection.execute(
@@ -130,7 +187,7 @@ class EmbeddingService:
         vectors = await self._provider.embed([chunk["text_content"]])
         if len(vectors) != 1 or len(vectors[0]) != self._provider.dimension:
             raise ValueError("Embedding provider returned an invalid vector shape")
-        vector_literal = "[" + ",".join(format(value, ".8g") for value in vectors[0]) + "]"
+        vector_literal = _serialize_vector(vectors[0])
 
         with self._engine.begin() as connection:
             result = connection.execute(
@@ -152,3 +209,17 @@ class EmbeddingService:
                 },
             )
         return result.rowcount == 1
+
+
+
+def _serialize_vector(
+    vector: Sequence[float], *, expected_dimension: int = 1024
+) -> str:
+    if len(vector) != expected_dimension:
+        raise ValueError(
+            f"Embedding provider must return {expected_dimension}-dimensional vectors"
+        )
+    values = [float(value) for value in vector]
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Embedding provider returned a non-finite vector value")
+    return "[" + ",".join(format(value, ".8g") for value in values) + "]"
