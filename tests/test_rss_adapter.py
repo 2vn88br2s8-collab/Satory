@@ -98,7 +98,7 @@ def test_rss_adapter_rejects_malformed_xml() -> None:
 
 
 def test_atom_adapter_parses_namespaced_feed() -> None:
-    atom_xml = b"""<?xml version="1.0"?>
+    atom_xml = """<?xml version="1.0"?>
     <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="uk">
       <title>Atom feed</title>
       <entry>
@@ -109,7 +109,7 @@ def test_atom_adapter_parses_namespaced_feed() -> None:
         <summary>Короткий опис</summary>
       </entry>
     </feed>
-    """
+    """.encode("utf-8")
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=atom_xml, request=request)
