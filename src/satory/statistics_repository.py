@@ -651,6 +651,7 @@ class PostgresStatisticsRepository:
                     else "estimated" if "e" in status
                     else "confidential" if "c" in status
                     else "low_reliability" if "u" in status
+                    else "missing" if "m" in status
                     else "unknown"
                 )
                 observation_rows.append(
