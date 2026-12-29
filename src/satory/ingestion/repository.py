@@ -48,8 +48,10 @@ class PostgresIngestionRepository:
                 se.id, se.source_id, se.endpoint_url, se.access_method, se.format, se.config,
                 policy.id AS policy_version_id,
                 policy.robots_policy,
-                (policy.retention_policy->>'allow_full_text_storage' = 'true')
-                    AS allow_full_text_storage,
+                COALESCE(
+                    policy.retention_policy->>'allow_full_text_storage' = 'true',
+                    false
+                ) AS allow_full_text_storage,
                 COALESCE(
                     policy.retention_policy->'allowed_content_hosts',
                     '[]'::jsonb
@@ -98,9 +100,7 @@ class PostgresIngestionRepository:
             robots_policy=row["robots_policy"],
         )
 
-    def get_article_fetch_context(
-        self, document_version_id: UUID, expected_policy_version_id: UUID
-    ) -> ArticleFetchContext:
+    def get_article_fetch_context(self, document_version_id: UUID) -> ArticleFetchContext:
         """Revalidate the exact policy snapshot before any article network request."""
         query = text(
             """
@@ -119,9 +119,8 @@ class PostgresIngestionRepository:
             JOIN osint.sources AS s ON s.id = d.source_id
             JOIN osint.source_policy_versions AS spv
               ON spv.source_id = s.id
-             AND spv.id = :policy_version_id
+             AND spv.id::text = dv.metadata->>'source_policy_version_id'
             WHERE dv.id = :document_version_id
-              AND dv.metadata->>'source_policy_version_id' = CAST(:policy_version_id AS text)
               AND d.status = 'active'
               AND s.status = 'active'
               AND spv.reviewed_at IS NOT NULL
@@ -141,16 +140,17 @@ class PostgresIngestionRepository:
         with self._engine.connect() as connection:
             row = connection.execute(
                 query,
-                {
-                    "document_version_id": document_version_id,
-                    "policy_version_id": expected_policy_version_id,
-                },
+                {"document_version_id": document_version_id},
             ).mappings().first()
         if row is None:
             raise PermissionError("Article-fetch policy is no longer current and approved")
 
         hosts = tuple(row["allowed_content_hosts"] or ())
-        if not is_approved_content_url(row["canonical_url"] or "", hosts):
+        try:
+            url_approved = is_approved_content_url(row["canonical_url"] or "", hosts)
+        except ValueError:
+            url_approved = False
+        if not url_approved:
             raise PermissionError("Article URL is outside the current exact-host policy")
         return ArticleFetchContext(
             document_version_id=row["document_version_id"],
