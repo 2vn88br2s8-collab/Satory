@@ -183,6 +183,29 @@ async def run_check() -> None:
         if final_job_status != "succeeded":
             raise AssertionError(f"Expected succeeded job, got {final_job_status}")
 
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.processing_jobs (
+                        job_type, object_type, object_id, max_attempts, idempotency_key
+                    )
+                    VALUES (
+                        'ci_dead_letter_test',
+                        'test',
+                        '00000000-0000-4000-8000-000000000199',
+                        1,
+                        'satory-ci-dead-letter-test'
+                    )
+                    """
+                )
+            )
+        dead_letter_job = queue.claim_one(worker_id)
+        if dead_letter_job is None or dead_letter_job.job_type != "ci_dead_letter_test":
+            raise AssertionError(f"Unexpected dead-letter test claim: {dead_letter_job}")
+        if queue.fail(dead_letter_job.id, worker_id, "terminal test error") != "dead_letter":
+            raise AssertionError("Exhausted job was not moved to dead_letter")
+
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")
     engine.dispose()
