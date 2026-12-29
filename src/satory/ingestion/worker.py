@@ -55,7 +55,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             embedding_service = EmbeddingService(engine, embedding_provider)
         service = RSSIngestionService(
             repository,
-            MultiSourceAdapter(client),
+            MultiSourceAdapter(client, firms_map_key=settings.firms_map_key),
             object_store,
         )
         article_service = ArticleFetchService(
