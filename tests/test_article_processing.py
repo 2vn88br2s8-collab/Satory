@@ -71,7 +71,7 @@ async def test_article_fetch_persists_raw_object_and_policy_provenance():
     raw_object_insert = MagicMock()
     raw_object_insert.scalar_one.return_value = uuid4()
     policy_check = MagicMock()
-    policy_check.first.return_value = (1,)
+    policy_check.scalar_one.return_value = True
     result_insert = MagicMock()
     article_result_id = uuid4()
     result_insert.scalar_one_or_none.return_value = article_result_id
@@ -221,7 +221,7 @@ async def test_policy_revoked_before_storage_does_not_upload_object():
     duplicate_check = MagicMock()
     duplicate_check.first.return_value = None
     policy_check = MagicMock()
-    policy_check.first.return_value = None
+    policy_check.scalar_one.return_value = False
     connection.execute.side_effect = [MagicMock(), duplicate_check, policy_check]
     transaction = MagicMock()
     transaction.__enter__.return_value = connection
