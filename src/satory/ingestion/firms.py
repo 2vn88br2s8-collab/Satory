@@ -289,12 +289,12 @@ class FirmsCSVAdapter:
                     )
                 try:
                     response.raise_for_status()
-                except httpx.HTTPStatusError as exc:
+                except httpx.HTTPStatusError:
                     raise SourceFetchError(
                         f"NASA FIRMS request failed with HTTP {status}",
                         status_code=status,
                         retryable=status in {408, 425, 429} or status >= 500,
-                    ) from exc
+                    ) from None
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(body) + len(chunk) > self._max_response_bytes:
@@ -312,7 +312,7 @@ class FirmsCSVAdapter:
             raise SourceFetchError(
                 f"NASA FIRMS transport failed ({type(exc).__name__})",
                 retryable=True,
-            ) from exc
+            ) from None
         finally:
             if request_client is not self._client:
                 await request_client.aclose()
