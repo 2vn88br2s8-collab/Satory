@@ -123,7 +123,12 @@ class RSSAdapter:
         *,
         etag: str | None = None,
         last_modified: str | None = None,
+        access_method: str = "rss",
+        feed_format: str = "rss",
+        config: dict | None = None,
     ) -> FetchResult:
+        if access_method not in {"rss", "atom"} or feed_format not in {"rss", "atom", "xml"}:
+            raise SourceFetchError("RSSAdapter received an unsupported endpoint format")
         headers = {
             "Accept": "application/atom+xml, application/rss+xml, application/xml, text/xml",
             "User-Agent": self._user_agent,
