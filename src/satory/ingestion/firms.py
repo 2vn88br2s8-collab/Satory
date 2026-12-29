@@ -2,10 +2,10 @@ import csv
 import hashlib
 import io
 from datetime import UTC, datetime, time
+from typing import Any
 from urllib.parse import quote, urlsplit
 
 import httpx
-from typing import Any
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 
@@ -228,6 +228,12 @@ class FirmsCSVAdapter:
             raise SourceFetchError("Unsupported NASA FIRMS product", retryable=False)
         area = _validate_area(str(options.get("area", "world")))
         try:
+            max_rows = int(options.get("max_rows", self._max_rows))
+        except (TypeError, ValueError) as exc:
+            raise SourceFetchError("FIRMS max_rows must be a positive integer", retryable=False) from exc
+        if not 1 <= max_rows <= self._max_rows:
+            raise SourceFetchError("FIRMS max_rows exceeds the adapter safety limit", retryable=False)
+        try:
             days = int(options.get("days", 1))
         except (TypeError, ValueError) as exc:
             raise SourceFetchError("FIRMS days must be an integer from 1 to 5", retryable=False) from exc
@@ -311,7 +317,7 @@ class FirmsCSVAdapter:
             if request_client is not self._client:
                 await request_client.aclose()
 
-        items = parse_firms_csv(raw_payload, source=product, max_rows=self._max_rows)
+        items = parse_firms_csv(raw_payload, source=product, max_rows=max_rows)
         return FetchResult(
             status="succeeded",
             http_status=status,
