@@ -29,7 +29,7 @@ from satory.ingestion.storage import FileObjectStore
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
-GEOJSON_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000131")
+GEOJSON_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000141")
 APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
 STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
@@ -308,22 +308,6 @@ async def run_check() -> None:
         if not queue.complete(final_claim.id, worker_id):
             raise AssertionError("Worker could not complete its claimed job")
 
-        with engine.begin() as connection:
-            connection.execute(
-                text(
-                    """
-                    INSERT INTO osint.source_endpoints (
-                        id, source_id, endpoint_url, access_method, format,
-                        is_enabled, config
-                    )
-                    VALUES (
-                        :endpoint_id, :source_id, 'https://ci.invalid/geo.json',
-                        'rest', 'geojson', true, '{}'::jsonb
-                    )
-                    """
-                ),
-                {"endpoint_id": GEOJSON_ENDPOINT_ID, "source_id": SOURCE_ID},
-            )
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(handler)
         ) as client:
