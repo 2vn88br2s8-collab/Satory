@@ -1,7 +1,7 @@
 """Grant the ingestion worker access to canonical event materialization tables.
 
-Revision ID: 0011_geo_event_worker_permissions
-Revises: 0010_app_search_read_permissions
+Revision ID: 0011_geo_event_worker_perms
+Revises: 0009_bge_m3_embeddings
 """
 
 from alembic import op
