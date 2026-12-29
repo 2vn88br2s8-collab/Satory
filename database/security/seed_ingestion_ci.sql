@@ -256,3 +256,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only UNdata SDMX CSV source with approved storage policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000180',
+    'Satory CI UNdata statistics source',
+    'statistics',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000181',
+    '00000000-0000-4000-8000-000000000180',
+    'https://data.un.org/legacy/ws/rest/data/UNSD,DF_TEST,1.0/A.DE+FR.SP.POP.TOTL.PS/',
+    'rest',
+    'undata_sdmx_csv',
+    true,
+    interval '1 day',
+    '{"dataflow_id":"UNSD,DF_TEST,1.0","series_key":"A.DE+FR.SP.POP.TOTL.PS","dataset_name":"Synthetic UNdata fixture","start_period":"2020","end_period":"2024"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000182',
+    '00000000-0000-4000-8000-000000000180',
+    'https://data.un.org/Host.aspx?Content=API',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
