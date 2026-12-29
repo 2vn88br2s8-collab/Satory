@@ -140,3 +140,48 @@ async def test_embedding_service_skips_existing_embedding():
     assert await service.process_chunk(chunk_id) is False
     provider.embed.assert_not_called()
     engine.begin.assert_not_called()
+
+
+
+@pytest.mark.asyncio
+async def test_embedding_service_batches_multiple_chunks_in_one_provider_call():
+    chunk_ids = [uuid4(), uuid4()]
+    engine = MagicMock()
+    read_connection = MagicMock()
+    chunk_result = MagicMock()
+    chunk_result.mappings.return_value.all.return_value = [
+        {"id": chunk_ids[0], "text_content": "first chunk"},
+        {"id": chunk_ids[1], "text_content": "second chunk"},
+    ]
+    read_connection.execute.return_value = chunk_result
+    read_context = MagicMock()
+    read_context.__enter__.return_value = read_connection
+    engine.connect.return_value = read_context
+
+    write_connection = MagicMock()
+    insert_result = MagicMock()
+    insert_result.rowcount = 1
+    write_connection.execute.return_value = insert_result
+    write_context = MagicMock()
+    write_context.__enter__.return_value = write_connection
+    engine.begin.return_value = write_context
+
+    class BatchProvider:
+        model_key = MODEL_KEY
+        dimension = 1024
+
+        def __init__(self):
+            self.seen_texts = None
+
+        async def embed(self, texts):
+            self.seen_texts = list(texts)
+            return [[0.5] * 1024 for _ in texts]
+
+    provider = BatchProvider()
+    service = EmbeddingService(engine, provider)
+
+    inserted = await service.process_chunks(chunk_ids)
+
+    assert inserted == 2
+    assert provider.seen_texts == ["first chunk", "second chunk"]
+    assert write_connection.execute.call_count == 2
