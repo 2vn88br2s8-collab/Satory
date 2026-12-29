@@ -339,3 +339,63 @@ VALUES (
     '{"release_id":52,"status_note":"candidate; requires SATORY_FRED_API_TOKEN and review of per-series copyright_id/terms before activation"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- National government open-data catalogues (CKAN); disabled pending per-catalog terms review.
+INSERT INTO osint.sources (
+    id, name, source_type, status, default_language,
+    coverage_geography, coverage_topics, expected_interval
+)
+VALUES
+(
+    '00000000-0000-4000-8000-000000000400',
+    'United Kingdom — data.gov.uk National Data Library',
+    'catalog',
+    'candidate',
+    'en',
+    '{"country_code":"GB","scope":"United Kingdom central and local public bodies"}'::jsonb,
+    ARRAY['statistics','census','population','economy','government','public_services'],
+    interval '1 day'
+),
+(
+    '00000000-0000-4000-8000-000000000402',
+    'Canada — Open Government Portal',
+    'catalog',
+    'candidate',
+    'en',
+    '{"country_code":"CA","scope":"Canadian federal portal and federated provincial/municipal data"}'::jsonb,
+    ARRAY['statistics','census','population','economy','government','public_services'],
+    interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES
+(
+    '00000000-0000-4000-8000-000000000401',
+    '00000000-0000-4000-8000-000000000400',
+    'https://data.gov.uk/api/3/action/package_search',
+    'rest',
+    'ckan_catalog_json',
+    5,
+    50,
+    interval '1 day',
+    false,
+    '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"candidate; public metadata API, review dataset-level licences before activating"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000403',
+    '00000000-0000-4000-8000-000000000402',
+    'https://open.canada.ca/data/en/api/3/action/package_search',
+    'rest',
+    'ckan_catalog_json',
+    5,
+    50,
+    interval '1 day',
+    false,
+    '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"candidate; read-only public API, review dataset-level licences before activating"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
