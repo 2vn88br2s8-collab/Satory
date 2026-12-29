@@ -342,3 +342,46 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Isolated CI-only FRED API v2 release source with approved synthetic storage policy.
+INSERT INTO osint.sources (id, name, source_type, status)
+VALUES (
+    '00000000-0000-4000-8000-000000000200',
+    'Satory CI FRED statistics source',
+    'statistics',
+    'active'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    is_enabled, poll_interval, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000201',
+    '00000000-0000-4000-8000-000000000200',
+    'https://api.stlouisfed.org/fred/v2/release/observations',
+    'rest',
+    'fred_v2_release_json',
+    true,
+    interval '1 day',
+    '{"release_id":18,"dataset_name":"Synthetic FRED release"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_policy_versions (
+    id, source_id, terms_url, retention_policy, redistribution_policy,
+    robots_policy, reviewed_at, valid_from
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000202',
+    '00000000-0000-4000-8000-000000000200',
+    'https://fred.stlouisfed.org/docs/api/terms_of_use.html',
+    '{"allow_raw_feed_storage":true,"allow_full_text_storage":false,"max_retention_days":30}'::jsonb,
+    '{"republish_full_text":false,"republish_summary":false,"link_to_source":true}'::jsonb,
+    'not_applicable',
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
