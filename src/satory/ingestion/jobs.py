@@ -69,7 +69,6 @@ class ProcessingJobQueue:
             return None
         return ProcessingJob(**row)
 
-
     def renew_lease(self, job_id: UUID, worker_id: str) -> bool:
         query = text(
             """
