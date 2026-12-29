@@ -11,6 +11,7 @@ from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
 from satory.ingestion.extraction import DocumentExtractionService
+from satory.ingestion.geo_events import GeoEventMaterializer
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
@@ -30,6 +31,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
     scheduler = SourceScheduler(engine)
     repository = PostgresIngestionRepository(engine)
     extraction = DocumentExtractionService(engine)
+    geo_event_service = GeoEventMaterializer(engine)
     worker_id = f"satory-worker-{uuid4().hex[:12]}"
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
@@ -69,7 +71,12 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
             job = queue.claim_one(
                 worker_id,
-                job_types=("fetch_source", "extract_document", "fetch_article"),
+                job_types=(
+                    "fetch_source",
+                    "extract_document",
+                    "fetch_article",
+                    "materialize_geo_event",
+                ),
             )
             if job is None and embedding_service is not None:
                 embedding_jobs = queue.claim_many(
@@ -111,6 +118,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":
                     await article_service.process_version(job.object_id)
+                elif job.job_type == "materialize_geo_event":
+                    geo_event_service.process_version(job.object_id)
             except PermissionError as exc:
                 status = queue.fail(
                     job.id, worker_id, str(exc), retry=False
