@@ -3,7 +3,8 @@ import html
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
-from xml.etree import ElementTree
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 import httpx
 
@@ -60,8 +61,8 @@ def _parse_datetime(value: str | None) -> datetime | None:
 def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
     try:
         root = ElementTree.fromstring(payload)
-    except ElementTree.ParseError as exc:
-        raise SourceFetchError("Feed response is not valid XML", retryable=False) from exc
+    except (ElementTree.ParseError, DefusedXmlException) as exc:
+        raise SourceFetchError("Feed response is not safe, well-formed XML", retryable=False) from exc
 
     root_name = _local_name(root.tag)
     if root_name == "rss":
