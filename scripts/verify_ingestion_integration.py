@@ -16,7 +16,6 @@ from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResu
 from satory.eurostat_service import EurostatIngestionService
 from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
 from satory.undata_service import UNDataIngestionService
-from satory.oecd import OECDStatisticsClient
 from satory.oecd_service import OECDIngestionService
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
