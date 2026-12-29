@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import hashlib
+
 import pytest
 
 from satory.ingestion import storage
@@ -44,9 +46,7 @@ def test_s3_object_store_writes_content_and_checksum(monkeypatch) -> None:
 
     assert uri == "s3://satory-test/satory/raw/source-a/abc.xml"
     assert fake.calls[0]["Body"] == b"<rss />"
-    assert fake.calls[0]["Metadata"]["sha256"] == (
-        "f1c3a9b8c3c9f8e9f1a9b4f7f0d8c0f7"
-    ) or len(fake.calls[0]["Metadata"]["sha256"]) == 64
+    assert fake.calls[0]["Metadata"]["sha256"] == hashlib.sha256(b"<rss />").hexdigest()
 
 
 def test_s3_object_store_rejects_path_traversal(monkeypatch) -> None:
