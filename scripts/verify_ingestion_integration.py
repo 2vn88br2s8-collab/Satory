@@ -30,6 +30,7 @@ from satory.ingestion.storage import FileObjectStore
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
 GEOJSON_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000141")
+NWS_GEOJSON_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000143")
 APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
 STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
@@ -111,6 +112,48 @@ async def run_check() -> None:
                 [-116.5, 34.5, 7.0],
             ),
         }
+        if request.url.path == "/alerts/active":
+            alert_payload = {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "id": "https://api.weather.gov/alerts/CI.TEST.1",
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[
+                                [-101.0, 39.0],
+                                [-99.0, 39.0],
+                                [-99.0, 41.0],
+                                [-101.0, 41.0],
+                                [-101.0, 39.0],
+                            ]],
+                        },
+                        "properties": {
+                            "id": "https://api.weather.gov/alerts/CI.TEST.1",
+                            "event": "Tornado Warning",
+                            "headline": "Synthetic NWS tornado warning",
+                            "description": "Synthetic CI alert area only.",
+                            "areaDesc": "Test County, KS",
+                            "severity": "Severe",
+                            "urgency": "Immediate",
+                            "certainty": "Observed",
+                            "status": "Actual",
+                            "messageType": "Alert",
+                            "sent": "2026-12-29T10:00:00-06:00",
+                            "effective": "2026-12-29T10:00:00-06:00",
+                            "onset": "2026-12-29T10:05:00-06:00",
+                            "expires": "2026-12-29T10:30:00-06:00",
+                        },
+                    }
+                ],
+            }
+            return httpx.Response(
+                200,
+                content=json.dumps(alert_payload).encode("utf-8"),
+                headers={"Content-Type": "application/geo+json"},
+                request=request,
+            )
         if request.url.path in geojson_events:
             event_id, event_url, coordinates = geojson_events[request.url.path]
             geojson_payload = {
@@ -338,6 +381,7 @@ async def run_check() -> None:
             "https://ci.invalid/usgs/usgs-ci-all-hour",
             "https://ci.invalid/usgs/usgs-ci-significant-day",
             "https://ci.invalid/usgs/usgs-ci-magnitude-45",
+            "https://api.weather.gov/alerts/CI.TEST.1",
         )
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(handler)
@@ -345,7 +389,7 @@ async def run_check() -> None:
             geojson_service = RSSIngestionService(
                 repository, MultiSourceAdapter(client, pin_dns=False), object_store
             )
-            for endpoint_id in (GEOJSON_ENDPOINT_ID, *usgs_endpoint_ids):
+            for endpoint_id in (GEOJSON_ENDPOINT_ID, *usgs_endpoint_ids, NWS_GEOJSON_ENDPOINT_ID):
                 geojson_result = await geojson_service.fetch_endpoint(endpoint_id)
                 if geojson_result.items_saved != 1:
                     raise AssertionError(
@@ -378,7 +422,7 @@ async def run_check() -> None:
                 )
             if not materializer.process_version(geo_event_job.object_id):
                 raise AssertionError(
-                    f"GeoJSON point was not materialized for {document_url}"
+                    f"GeoJSON geometry was not materialized for {document_url}"
                 )
             if not queue.complete(geo_event_job.id, worker_id):
                 raise AssertionError("Could not complete GeoJSON materialization job")
@@ -393,16 +437,32 @@ async def run_check() -> None:
                 limit=20,
             )
         map_features = map_result["features"]
-        if len(map_features) != 4:
-            raise AssertionError("Map query did not return all four GeoJSON events")
+        if len(map_features) != 5:
+            raise AssertionError("Map query did not return four point events and one NWS alert area")
         if any(
             feature["properties"]["event_type"] != "earthquake"
             for feature in map_features
         ):
             raise AssertionError("Map event type was not preserved")
+        point_features = [
+            feature for feature in map_features
+            if feature["geometry"]["type"] == "Point"
+        ]
+        alert_features = [
+            feature for feature in map_features
+            if feature["geometry"]["type"] == "Polygon"
+        ]
+        if len(point_features) != 4 or len(alert_features) != 1:
+            raise AssertionError("Map query did not preserve point and polygon geometry types")
+        if alert_features[0]["properties"]["event_type"] != "Tornado Warning":
+            raise AssertionError("NWS alert event type was not preserved")
+        if alert_features[0]["properties"]["source_url"] != (
+            "https://api.weather.gov/alerts/CI.TEST.1"
+        ):
+            raise AssertionError("NWS alert source provenance was not preserved")
         map_coordinates = {
             tuple(feature["geometry"]["coordinates"][:2])
-            for feature in map_features
+            for feature in point_features
         }
         if (30.5234, 50.4501) not in map_coordinates:
             raise AssertionError("Synthetic GeoJSON coordinates were not preserved")
