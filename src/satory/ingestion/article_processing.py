@@ -95,27 +95,11 @@ class ArticleFetchService:
                 policy_is_current = connection.execute(
                     text(
                         """
-                        SELECT 1
-                        FROM osint.source_policy_versions AS spv
-                        JOIN osint.document_versions AS dv
-                          ON dv.metadata->>'source_policy_version_id' = spv.id::text
-                        JOIN osint.documents AS d ON d.id = dv.document_id
-                        JOIN osint.sources AS s ON s.id = d.source_id
-                        WHERE dv.id = :document_version_id
-                          AND spv.id = :policy_version_id
-                          AND spv.reviewed_at IS NOT NULL
-                          AND spv.recorded_to IS NULL
-                          AND spv.valid_from <= now()
-                          AND (spv.valid_to IS NULL OR spv.valid_to > now())
-                          AND spv.robots_policy = 'allow'
-                          AND spv.retention_policy->>'allow_full_text_storage' = 'true'
-                          AND COALESCE(
-                              spv.retention_policy->'allowed_content_hosts',
-                              '[]'::jsonb
-                          ) ? :content_host
-                          AND d.status = 'active'
-                          AND s.status = 'active'
-                        FOR SHARE OF spv, d, s
+                        SELECT osint.lock_article_fetch_policy(
+                            :document_version_id,
+                            :policy_version_id,
+                            :content_host
+                        )
                         """
                     ),
                     {
@@ -123,8 +107,8 @@ class ArticleFetchService:
                         "policy_version_id": context.policy_version_id,
                         "content_host": final_host,
                     },
-                ).first()
-                if policy_is_current is None:
+                ).scalar_one()
+                if not policy_is_current:
                     raise PermissionError("Article policy was withdrawn before persistence")
 
                 storage_write_started = True
