@@ -71,7 +71,7 @@ def test_parse_dense_jsonstat_expands_all_dimensions() -> None:
 def test_parse_sparse_jsonstat_preserves_status_and_null_value() -> None:
     payload = {
         **JSONSTAT,
-        "value": {"0": 1.25, "3": None},
+        "value": {"0": 1.25},
         "status": {"3": "m"},
     }
     _, observations = parse_eurostat_jsonstat(payload, dataset_code="test_table")
@@ -97,6 +97,11 @@ def test_jsonstat_rejects_cell_explosion_and_invalid_indexes() -> None:
     }
     with pytest.raises(SourceFetchError, match="contiguous"):
         parse_eurostat_jsonstat(invalid, dataset_code="invalid")
+    with pytest.raises(SourceFetchError, match="dense value block"):
+        parse_eurostat_jsonstat(
+            {**JSONSTAT, "value": [1.0]},
+            dataset_code="truncated",
+        )
 
 
 def test_eurostat_client_requests_official_jsonstat_api() -> None:
