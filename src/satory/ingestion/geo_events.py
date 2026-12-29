@@ -133,6 +133,19 @@ class GeoEventMaterializer:
             if already_materialized:
                 return False
 
+            geometry_is_valid = connection.execute(
+                text(
+                    """
+                    SELECT ST_IsValid(
+                        ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326)
+                    )
+                    """
+                ),
+                {"geometry_json": geometry_json},
+            ).scalar_one()
+            if not geometry_is_valid:
+                return False
+
             event_id = connection.execute(
                 text(
                     """
@@ -305,13 +318,13 @@ class GeoEventMaterializer:
                     """
                     INSERT INTO osint.event_locations (
                         event_id, geom, location_role, precision_level, method,
-                        source_document_version_id, valid_from
+                        source_document_version_id, valid_from, valid_to
                     )
                     VALUES (
                         :event_id,
                         ST_SetSRID(ST_GeomFromGeoJSON(:geometry_json), 4326),
                         :location_role, 'source_coordinate', 'source_geojson',
-                        :document_version_id, :valid_from
+                        :document_version_id, :valid_from, :valid_to
                     )
                     """
                 ),
@@ -321,6 +334,7 @@ class GeoEventMaterializer:
                     "location_role": location_role,
                     "document_version_id": document_version_id,
                     "valid_from": occurred_from,
+                    "valid_to": occurred_to,
                 },
             )
         return True
