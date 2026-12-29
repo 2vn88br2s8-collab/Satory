@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -128,8 +129,6 @@ def test_map_endpoint_rejects_invalid_latitude_bounds(monkeypatch):
 
 def test_map_time_filter_includes_events_overlapping_start_boundary():
     connection = FakeConnection([])
-    from datetime import UTC, datetime
-
     start_at = datetime(2026, 12, 29, tzinfo=UTC)
     PostgresMapService().events(
         connection,
