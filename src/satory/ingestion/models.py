@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 FetchStatus = Literal["succeeded", "not_modified"]
 
@@ -13,7 +13,7 @@ class FeedItem:
     summary: str | None
     published_at: datetime | None
     language: str | None
-    metadata: dict[str, str] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
