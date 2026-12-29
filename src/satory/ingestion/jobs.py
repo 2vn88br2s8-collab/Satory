@@ -21,7 +21,12 @@ class ProcessingJobQueue:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def claim_one(self, worker_id: str) -> ProcessingJob | None:
+    def claim_one(
+        self,
+        worker_id: str,
+        *,
+        job_types: tuple[str, ...] | None = None,
+    ) -> ProcessingJob | None:
         query = text(
             """
             WITH candidate AS (
@@ -30,6 +35,10 @@ class ProcessingJobQueue:
                 WHERE status = 'queued'
                   AND available_at <= now()
                   AND attempts < max_attempts
+                  AND (
+                      CAST(:job_types AS text[]) IS NULL
+                      OR job_type = ANY(CAST(:job_types AS text[]))
+                  )
                 ORDER BY priority DESC, available_at ASC, id ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
@@ -49,7 +58,13 @@ class ProcessingJobQueue:
             """
         )
         with self._engine.begin() as connection:
-            row = connection.execute(query, {"worker_id": worker_id}).mappings().first()
+            row = connection.execute(
+                query,
+                {
+                    "worker_id": worker_id,
+                    "job_types": list(job_types) if job_types else None,
+                },
+            ).mappings().first()
         if row is None:
             return None
         return ProcessingJob(**row)
@@ -92,20 +107,21 @@ class ProcessingJobQueue:
         error: str,
         *,
         retry_delay_seconds: int = 30,
+        retry: bool = True,
     ) -> str | None:
         query = text(
             """
             UPDATE osint.processing_jobs
             SET status = CASE
-                    WHEN attempts >= max_attempts THEN 'dead_letter'
+                    WHEN attempts >= max_attempts OR NOT :retry THEN 'dead_letter'
                     ELSE 'queued'
                 END,
                 available_at = CASE
-                    WHEN attempts >= max_attempts THEN available_at
+                    WHEN attempts >= max_attempts OR NOT :retry THEN available_at
                     ELSE now() + (:retry_delay_seconds * interval '1 second')
                 END,
                 finished_at = CASE
-                    WHEN attempts >= max_attempts THEN now()
+                    WHEN attempts >= max_attempts OR NOT :retry THEN now()
                     ELSE NULL
                 END,
                 locked_by = NULL,
@@ -124,6 +140,7 @@ class ProcessingJobQueue:
                     "worker_id": worker_id,
                     "error": error[:4000],
                     "retry_delay_seconds": max(0, retry_delay_seconds),
+                    "retry": retry,
                 },
             ).scalar_one_or_none()
 

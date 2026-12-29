@@ -1,0 +1,86 @@
+import argparse
+import asyncio
+import logging
+from uuid import uuid4
+
+import httpx
+
+from satory.core.config import get_settings
+from satory.db import get_ingestion_engine
+from satory.ingestion.jobs import ProcessingJobQueue
+from satory.ingestion.repository import PostgresIngestionRepository
+from satory.ingestion.rss import RSSAdapter
+from satory.ingestion.scheduler import SourceScheduler
+from satory.ingestion.service import RSSIngestionService
+from satory.ingestion.models import SourceFetchError
+from satory.ingestion.storage import FileObjectStore
+
+logger = logging.getLogger("satory.worker")
+
+
+async def run_worker(*, poll_seconds: int = 5) -> None:
+    settings = get_settings()
+    engine = get_ingestion_engine()
+    queue = ProcessingJobQueue(engine)
+    scheduler = SourceScheduler(engine)
+    repository = PostgresIngestionRepository(engine)
+    worker_id = f"satory-worker-{uuid4().hex[:12]}"
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+        service = RSSIngestionService(
+            repository,
+            RSSAdapter(client),
+            FileObjectStore(settings.raw_storage_root),
+        )
+        logger.info("Worker started: %s", worker_id)
+        while True:
+            queue.recover_expired(lease_seconds=300)
+            scheduler.recover_stale_fetch_runs(stale_after_seconds=900)
+            scheduler.enqueue_due_endpoints(limit=100)
+
+            job = queue.claim_one(worker_id, job_types=("fetch_source",))
+            if job is None:
+                await asyncio.sleep(max(1, poll_seconds))
+                continue
+
+            try:
+                await service.fetch_endpoint(job.object_id)
+            except SourceFetchError as exc:
+                status = queue.fail(
+                    job.id,
+                    worker_id,
+                    str(exc),
+                    retry_delay_seconds=60,
+                    retry=exc.retryable,
+                )
+                logger.warning(
+                    "Fetch job %s failed (retryable=%s, queue_status=%s): %s",
+                    job.id,
+                    exc.retryable,
+                    status,
+                    exc,
+                )
+            except Exception as exc:
+                status = queue.fail(
+                    job.id,
+                    worker_id,
+                    str(exc),
+                    retry_delay_seconds=60,
+                    retry=True,
+                )
+                logger.exception("Fetch job %s failed (queue_status=%s)", job.id, status)
+            else:
+                if not queue.complete(job.id, worker_id):
+                    logger.warning("Worker lost ownership before completing job %s", job.id)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the Satory source ingestion worker.")
+    parser.add_argument("--poll-seconds", type=int, default=5)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_worker(poll_seconds=args.poll_seconds))
+
+
+if __name__ == "__main__":
+    main()
