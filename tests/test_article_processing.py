@@ -165,10 +165,14 @@ async def test_failed_database_persistence_deletes_uploaded_article_object():
     repository = MagicMock()
     repository.get_article_fetch_context.side_effect = [context, context]
     connection = MagicMock()
+    duplicate_check = MagicMock()
+    duplicate_check.first.return_value = None
+    policy_check = MagicMock()
+    policy_check.first.return_value = (1,)
     connection.execute.side_effect = [
         MagicMock(),
-        MagicMock(),
-        MagicMock(first=lambda: (1,)),
+        duplicate_check,
+        policy_check,
         RuntimeError("database insert failed"),
     ]
     transaction = MagicMock()
