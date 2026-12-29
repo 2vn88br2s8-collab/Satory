@@ -29,8 +29,8 @@ VALUES
     '{"scope":"global"}'::jsonb,
     ARRAY['earthquakes','cyclones','floods','disaster_alerts'],
     interval '6 minutes'
-)
-,(
+),
+(
     '00000000-0000-4000-8000-000000000220',
     'NASA EONET — Global natural events',
     'natural_hazard', 'candidate', NULL, 'en',
@@ -90,8 +90,8 @@ VALUES
     'https://www.gdacs.org/xml/rss_24h.xml',
     'rss', 'rss', 1, 240, interval '6 minutes', false,
     '{"feed_window":"past 24 hours","status_note":"candidate; policy review required"}'::jsonb
-)
-,(
+),
+(
     '00000000-0000-4000-8000-000000000221',
     '00000000-0000-4000-8000-000000000220',
     'https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open',
