@@ -95,3 +95,46 @@ def test_rss_adapter_rejects_malformed_xml() -> None:
 
     with pytest.raises(SourceFetchError, match="valid XML"):
         asyncio.run(run())
+
+
+def test_atom_adapter_parses_namespaced_feed() -> None:
+    atom_xml = b"""<?xml version="1.0"?>
+    <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="uk">
+      <title>Atom feed</title>
+      <entry>
+        <id>atom-1</id>
+        <title>Подія</title>
+        <link href="https://example.org/atom-1" rel="alternate" />
+        <updated>2026-12-29T12:30:00Z</updated>
+        <summary>Короткий опис</summary>
+      </entry>
+    </feed>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=atom_xml, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await RSSAdapter(client).fetch("https://example.org/atom.xml")
+
+    result = asyncio.run(run())
+    assert len(result.items) == 1
+    assert result.items[0].external_id == "atom-1"
+    assert result.items[0].canonical_url == "https://example.org/atom-1"
+    assert result.items[0].language == "uk"
+    assert result.items[0].published_at is not None
+
+
+def test_rss_adapter_rejects_oversized_response() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"<rss>too long</rss>", request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await RSSAdapter(client, max_response_bytes=8).fetch(
+                "https://example.org/feed.xml"
+            )
+
+    with pytest.raises(SourceFetchError, match="exceeds"):
+        asyncio.run(run())

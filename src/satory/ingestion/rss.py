@@ -84,8 +84,8 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
         link = _entry_link(entry)
         external_id = _child_text(entry, "guid", "id") or link
         if not external_id:
-            fingerprint = f"{title or ''}|{_child_text(entry, 'pubDate', 'published', 'updated') or ''}"
-            external_id = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+            fingerprint = ElementTree.tostring(entry, encoding="utf-8")
+            external_id = hashlib.sha256(fingerprint).hexdigest()
 
         published = _child_text(entry, "pubDate", "published", "updated", "date")
         summary = _child_text(entry, "description", "summary", "content", "encoded")
@@ -157,7 +157,7 @@ class RSSAdapter:
             raise SourceFetchError(
                 f"Feed request failed with HTTP {status}",
                 status_code=status,
-                retryable=status == 429 or status >= 500,
+                retryable=status in {408, 425, 429} or status >= 500,
             ) from exc
 
         if len(response.content) > self._max_response_bytes:
