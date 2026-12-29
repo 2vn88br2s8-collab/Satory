@@ -102,3 +102,13 @@ def test_ingestion_service_marks_not_modified_fetch() -> None:
     assert summary.status == "not_modified"
     assert repository.not_modified is True
     assert store.payload is None
+
+
+
+def test_source_endpoint_full_text_policy_defaults_to_disabled() -> None:
+    endpoint = _endpoint()
+
+    assert endpoint.policy_version_id is None
+    assert endpoint.allow_full_text_storage is False
+    assert endpoint.allowed_content_hosts == ()
+    assert endpoint.robots_policy == "not_applicable"
