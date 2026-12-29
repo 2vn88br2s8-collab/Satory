@@ -114,6 +114,7 @@ class PostgresStatisticsRepository:
                       AND spv.recorded_to IS NULL
                       AND spv.valid_from <= now()
                       AND (spv.valid_to IS NULL OR spv.valid_to > now())
+                      AND spv.robots_policy IN ('allow', 'not_applicable')
                       AND spv.retention_policy->>'allow_raw_feed_storage' = 'true'
                     """,
                 ),
