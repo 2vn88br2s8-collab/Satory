@@ -1,0 +1,261 @@
+import math
+from uuid import UUID
+
+from sqlalchemy import Engine, text
+
+
+class GeoEventMaterializer:
+    """Materialize point-based GeoJSON source records into canonical events."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def process_version(self, document_version_id: UUID) -> bool:
+        with self._engine.begin() as connection:
+            source_document = connection.execute(
+                text(
+                    """
+                    SELECT
+                        dv.id,
+                        dv.document_id,
+                        dv.title,
+                        dv.body_text,
+                        dv.published_at,
+                        dv.captured_at,
+                        dv.metadata,
+                        d.status AS document_status
+                    FROM osint.document_versions AS dv
+                    JOIN osint.documents AS d ON d.id = dv.document_id
+                    WHERE dv.id = :document_version_id
+                    """
+                ),
+                {"document_version_id": document_version_id},
+            ).mappings().first()
+            if source_document is None:
+                raise LookupError("GeoJSON source document version was not found")
+            if source_document["document_status"] != "active":
+                return False
+
+            metadata = source_document["metadata"] or {}
+            geometry = metadata.get("geometry")
+            if (
+                metadata.get("provider") != "GeoJSON"
+                or not isinstance(geometry, dict)
+                or geometry.get("type") != "Point"
+            ):
+                return False
+            coordinates = geometry.get("coordinates")
+            if not isinstance(coordinates, list) or len(coordinates) < 2:
+                return False
+            try:
+                longitude = float(coordinates[0])
+                latitude = float(coordinates[1])
+            except (TypeError, ValueError, OverflowError):
+                return False
+            if (
+                not math.isfinite(longitude)
+                or not math.isfinite(latitude)
+                or not -180 <= longitude <= 180
+                or not -90 <= latitude <= 90
+            ):
+                return False
+
+            connection.execute(
+                text(
+                    """
+                    SELECT pg_advisory_xact_lock(
+                        hashtextextended(CAST(:document_id AS text), 2)
+                    )
+                    """
+                ),
+                {"document_id": source_document["document_id"]},
+            )
+            already_materialized = connection.execute(
+                text(
+                    """
+                    SELECT 1
+                    FROM osint.event_documents
+                    WHERE document_version_id = :document_version_id
+                    LIMIT 1
+                    """
+                ),
+                {"document_version_id": document_version_id},
+            ).first()
+            if already_materialized:
+                return False
+
+            event_id = connection.execute(
+                text(
+                    """
+                    SELECT ed.event_id
+                    FROM osint.event_documents AS ed
+                    JOIN osint.document_versions AS prior_dv
+                      ON prior_dv.id = ed.document_version_id
+                    WHERE prior_dv.document_id = :document_id
+                    ORDER BY prior_dv.captured_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"document_id": source_document["document_id"]},
+            ).scalar_one_or_none()
+
+            event_type = str(metadata.get("event_type") or "geospatial_event")[:60]
+            title = str(source_document["title"] or "Geospatial event")[:1000]
+            description = source_document["body_text"] or metadata.get("place")
+            if metadata.get("magnitude") is not None:
+                magnitude_type = metadata.get("magnitude_type") or "magnitude"
+                description = (
+                    f"{description or ''} {magnitude_type}: {metadata['magnitude']}."
+                ).strip()
+            if metadata.get("depth_km") is not None:
+                description = (
+                    f"{description or ''} Depth: {metadata['depth_km']} km."
+                ).strip()
+
+            if event_id is None:
+                event_id = connection.execute(
+                    text(
+                        """
+                        INSERT INTO osint.events (
+                            event_type, canonical_title, summary, event_status,
+                            first_observed_at
+                        )
+                        VALUES (
+                            :event_type, :title, :summary, 'open', :first_observed_at
+                        )
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "event_type": event_type,
+                        "title": title,
+                        "summary": source_document["body_text"] or metadata.get("place"),
+                        "first_observed_at": source_document["captured_at"],
+                    },
+                ).scalar_one()
+                next_version = 1
+                change_reason = "initial_source_report"
+            else:
+                current_version = connection.execute(
+                    text(
+                        """
+                        SELECT version_no
+                        FROM osint.event_versions
+                        WHERE event_id = :event_id
+                          AND recorded_to IS NULL
+                        FOR UPDATE
+                        """
+                    ),
+                    {"event_id": event_id},
+                ).scalar_one_or_none()
+                next_version = (
+                    int(current_version) + 1
+                    if current_version is not None
+                    else connection.execute(
+                        text(
+                            """
+                            SELECT COALESCE(MAX(version_no), 0) + 1
+                            FROM osint.event_versions
+                            WHERE event_id = :event_id
+                            """
+                        ),
+                        {"event_id": event_id},
+                    ).scalar_one()
+                )
+                connection.execute(
+                    text(
+                        """
+                        UPDATE osint.event_versions
+                        SET recorded_to = now()
+                        WHERE event_id = :event_id
+                          AND recorded_to IS NULL
+                        """
+                    ),
+                    {"event_id": event_id},
+                )
+                connection.execute(
+                    text(
+                        """
+                        UPDATE osint.events
+                        SET event_type = :event_type,
+                            canonical_title = :title,
+                            summary = :summary,
+                            updated_at = now()
+                        WHERE id = :event_id
+                        """
+                    ),
+                    {
+                        "event_id": event_id,
+                        "event_type": event_type,
+                        "title": title,
+                        "summary": source_document["body_text"] or metadata.get("place"),
+                    },
+                )
+                change_reason = "source_document_update"
+
+            occurred_at = source_document["published_at"]
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.event_versions (
+                        event_id, version_no, title, description, event_type,
+                        occurred_from, occurred_to, date_precision, recorded_from,
+                        status, change_reason
+                    )
+                    VALUES (
+                        :event_id, :version_no, :title, :description, :event_type,
+                        :occurred_at, :occurred_at, :date_precision, now(),
+                        'reported', :change_reason
+                    )
+                    """
+                ),
+                {
+                    "event_id": event_id,
+                    "version_no": next_version,
+                    "title": title,
+                    "description": description,
+                    "event_type": event_type,
+                    "occurred_at": occurred_at,
+                    "date_precision": "exact" if occurred_at is not None else "unknown",
+                    "change_reason": change_reason,
+                },
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.event_documents (
+                        event_id, document_version_id, relation_type, relevance
+                    )
+                    VALUES (:event_id, :document_version_id, 'reports', 1.0)
+                    ON CONFLICT DO NOTHING
+                    """
+                ),
+                {
+                    "event_id": event_id,
+                    "document_version_id": document_version_id,
+                },
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.event_locations (
+                        event_id, geom, location_role, precision_level, method,
+                        source_document_version_id, valid_from
+                    )
+                    VALUES (
+                        :event_id,
+                        ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326),
+                        'event_site', 'source_coordinate', 'source_geojson',
+                        :document_version_id, :valid_from
+                    )
+                    """
+                ),
+                {
+                    "event_id": event_id,
+                    "longitude": longitude,
+                    "latitude": latitude,
+                    "document_version_id": document_version_id,
+                    "valid_from": occurred_at,
+                },
+            )
+        return True
