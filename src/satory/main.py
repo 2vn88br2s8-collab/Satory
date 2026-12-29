@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -28,7 +30,7 @@ def ready() -> dict[str, str]:
 
 
 @app.get("/api/v1/me", tags=["identity"])
-def me(request: AuthenticatedRequest = Depends(get_request_context)) -> dict[str, str | None]:
+def me(request: Annotated[AuthenticatedRequest, Depends(get_request_context)]) -> dict[str, str | None]:
     return {
         "user_id": str(request.user_id),
         "display_name": request.display_name,
@@ -39,7 +41,7 @@ def me(request: AuthenticatedRequest = Depends(get_request_context)) -> dict[str
 
 @app.get("/api/v1/workspace-context", tags=["identity"])
 def workspace_context(
-    request: AuthenticatedRequest = Depends(get_request_context),
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
 ) -> dict[str, str]:
     if request.workspace_id is None or request.workspace_role is None:
         raise HTTPException(
