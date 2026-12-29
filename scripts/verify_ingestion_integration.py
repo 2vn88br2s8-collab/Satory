@@ -8,6 +8,7 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
@@ -203,6 +204,10 @@ async def run_check() -> None:
         final_claim = queue.claim_one(worker_id)
         if final_claim is None or final_claim.attempts != 3:
             raise AssertionError(f"Unexpected post-recovery claim: {final_claim}")
+        extraction = DocumentExtractionService(engine)
+        chunk_count = extraction.process_version(final_claim.object_id)
+        if chunk_count < 1:
+            raise AssertionError("Feed title/summary was not converted into a searchable chunk")
         if not queue.complete(final_claim.id, worker_id):
             raise AssertionError("Worker could not complete its claimed job")
 
@@ -211,8 +216,32 @@ async def run_check() -> None:
                 text("SELECT status FROM osint.processing_jobs WHERE id = :job_id"),
                 {"job_id": job.id},
             ).scalar_one()
+            extraction_status = connection.execute(
+                text(
+                    """
+                    SELECT extraction_status
+                    FROM osint.document_versions
+                    WHERE id = :version_id
+                    """
+                ),
+                {"version_id": final_claim.object_id},
+            ).scalar_one()
+            stored_chunks = connection.execute(
+                text(
+                    """
+                    SELECT count(*)
+                    FROM osint.document_chunks
+                    WHERE document_version_id = :version_id
+                    """
+                ),
+                {"version_id": final_claim.object_id},
+            ).scalar_one()
         if final_job_status != "succeeded":
             raise AssertionError(f"Expected succeeded job, got {final_job_status}")
+        if extraction_status != "succeeded" or stored_chunks < 1:
+            raise AssertionError(
+                f"Document extraction failed: status={extraction_status}, chunks={stored_chunks}"
+            )
 
         with engine.begin() as connection:
             connection.execute(

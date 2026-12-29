@@ -7,6 +7,7 @@ import httpx
 
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository
@@ -24,6 +25,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
     queue = ProcessingJobQueue(engine)
     scheduler = SourceScheduler(engine)
     repository = PostgresIngestionRepository(engine)
+    extraction = DocumentExtractionService(engine)
     worker_id = f"satory-worker-{uuid4().hex[:12]}"
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
@@ -38,13 +40,19 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             scheduler.recover_stale_fetch_runs(stale_after_seconds=900)
             scheduler.enqueue_due_endpoints(limit=100)
 
-            job = queue.claim_one(worker_id, job_types=("fetch_source",))
+            job = queue.claim_one(
+                worker_id,
+                job_types=("fetch_source", "extract_document"),
+            )
             if job is None:
                 await asyncio.sleep(max(1, poll_seconds))
                 continue
 
             try:
-                await service.fetch_endpoint(job.object_id)
+                if job.job_type == "fetch_source":
+                    await service.fetch_endpoint(job.object_id)
+                elif job.job_type == "extract_document":
+                    extraction.process_version(job.object_id)
             except SourceFetchError as exc:
                 status = queue.fail(
                     job.id,

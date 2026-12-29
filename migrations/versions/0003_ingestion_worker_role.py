@@ -37,6 +37,8 @@ def upgrade() -> None:
         GRANT SELECT, INSERT ON osint.documents TO satory_worker;
         GRANT UPDATE (current_version_id, latest_version_at) ON osint.documents TO satory_worker;
         GRANT SELECT, INSERT ON osint.document_versions TO satory_worker;
+        GRANT UPDATE (extraction_status, metadata) ON osint.document_versions TO satory_worker;
+        GRANT SELECT, INSERT, UPDATE ON osint.document_chunks TO satory_worker;
         GRANT SELECT, INSERT, UPDATE ON osint.processing_jobs TO satory_worker;
         """
     )
