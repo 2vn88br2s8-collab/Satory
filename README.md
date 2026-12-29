@@ -17,7 +17,7 @@ Satori is an open-source platform concept for building a continuously updated, e
 
 ## Planned capabilities
 
-- Layered interactive world map with time navigation, filters, areas of interest, provenance, and confidence indicators.
+- Interactive 3D Earth globe (CesiumJS) with terrain, independently switchable geospatial layers, time navigation, filters, areas of interest, provenance, and confidence indicators.
 - Political, diplomatic, conflict, economic, trade, energy, resource, transport, humanitarian, environmental, and information layers.
 - Global emergency and crisis monitoring.
 - Historical timelines, state snapshots, playback, and date-to-date comparison.
