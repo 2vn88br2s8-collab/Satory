@@ -187,3 +187,61 @@ def test_semantic_search_endpoint_fails_closed_without_inference_endpoint(monkey
 
     assert response.status_code == 503
     assert response.json() == {"detail": "semantic search is not configured"}
+
+
+
+def test_semantic_search_endpoint_uses_configured_embedding_provider(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    calls = []
+
+    class FakeProvider:
+        def __init__(self, client, endpoint, *, model_key, dimension, api_key):
+            calls.append(("configured", endpoint, model_key, dimension, api_key))
+
+        async def embed(self, texts):
+            calls.append(("embed", list(texts)))
+            return [[0.25] * 1024]
+
+    def fake_semantic_search(connection, vector, *, limit):
+        calls.append(("semantic", connection, len(vector), limit))
+        return [{"document_chunk_id": "chunk-semantic"}]
+
+    monkeypatch.setattr(main.settings, "embedding_endpoint", "http://tei:80")
+    monkeypatch.setattr(main.settings, "embedding_model_key", main.BGE_M3_MODEL_KEY)
+    monkeypatch.setattr(main.settings, "embedding_dimension", 1024)
+    monkeypatch.setattr(main, "HttpEmbeddingProvider", FakeProvider)
+    monkeypatch.setattr(main.search_service, "semantic_search", fake_semantic_search)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/search",
+            params={"q": "global shipping disruption", "mode": "semantic", "limit": 9},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 200
+    assert response.json()["mode"] == "semantic"
+    assert response.json()["results"] == [{"document_chunk_id": "chunk-semantic"}]
+    assert calls[0][0:2] == ("configured", "http://tei:80")
+    assert calls[1] == ("embed", ["global shipping disruption"])
+    assert calls[2] == ("semantic", context.connection, 1024, 9)
+
+
+def test_semantic_search_endpoint_rejects_unpinned_model_configuration(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    monkeypatch.setattr(main.settings, "embedding_endpoint", "http://tei:80")
+    monkeypatch.setattr(main.settings, "embedding_model_key", "unreviewed-model")
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/search",
+            params={"q": "global shipping disruption", "mode": "semantic"},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "configured embedding model does not match the active vector index"
+    }
