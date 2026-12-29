@@ -25,7 +25,34 @@ class PostgresMapService:
         rows = connection.execute(
             text(
                 """
-                WITH latest_locations AS (
+                WITH filtered_locations AS (
+                    SELECT el.*
+                    FROM osint.event_locations AS el
+                    WHERE el.geom IS NOT NULL
+                      AND (
+                        (
+                            :west <= :east
+                            AND ST_Intersects(
+                                el.geom,
+                                ST_MakeEnvelope(:west, :south, :east, :north, 4326)
+                            )
+                        )
+                        OR (
+                            :west > :east
+                            AND (
+                                ST_Intersects(
+                                    el.geom,
+                                    ST_MakeEnvelope(:west, :south, 180, :north, 4326)
+                                )
+                                OR ST_Intersects(
+                                    el.geom,
+                                    ST_MakeEnvelope(-180, :south, :east, :north, 4326)
+                                )
+                            )
+                        )
+                      )
+                ),
+                latest_locations AS (
                     SELECT DISTINCT ON (el.event_id, el.location_role)
                         el.id,
                         el.event_id,
@@ -35,10 +62,9 @@ class PostgresMapService:
                         el.precision_level,
                         el.method,
                         el.source_document_version_id
-                    FROM osint.event_locations AS el
+                    FROM filtered_locations AS el
                     LEFT JOIN osint.document_versions AS location_dv
                       ON location_dv.id = el.source_document_version_id
-                    WHERE el.geom IS NOT NULL
                     ORDER BY
                         el.event_id,
                         el.location_role,
@@ -71,29 +97,7 @@ class PostgresMapService:
                   ON dv.id = ll.source_document_version_id
                 LEFT JOIN osint.documents AS d ON d.id = dv.document_id
                 LEFT JOIN osint.sources AS s ON s.id = d.source_id
-                WHERE (
-                    (
-                        :west <= :east
-                        AND ST_Intersects(
-                            ll.geom,
-                            ST_MakeEnvelope(:west, :south, :east, :north, 4326)
-                        )
-                    )
-                    OR (
-                        :west > :east
-                        AND (
-                            ST_Intersects(
-                                ll.geom,
-                                ST_MakeEnvelope(:west, :south, 180, :north, 4326)
-                            )
-                            OR ST_Intersects(
-                                ll.geom,
-                                ST_MakeEnvelope(-180, :south, :east, :north, 4326)
-                            )
-                        )
-                    )
-                )
-                  AND (:start_at IS NULL OR ev.occurred_from >= :start_at)
+                WHERE (:start_at IS NULL OR ev.occurred_from >= :start_at)
                   AND (:end_at IS NULL OR ev.occurred_from <= :end_at)
                   AND (:event_type IS NULL OR ev.event_type = :event_type)
                 ORDER BY ev.occurred_from DESC NULLS LAST, e.id
