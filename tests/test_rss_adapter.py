@@ -6,7 +6,6 @@ import pytest
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.rss import RSSAdapter
 
-
 RSS_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
   <channel>
@@ -22,7 +21,6 @@ RSS_XML = b"""<?xml version="1.0"?>
   </channel>
 </rss>
 """
-
 
 def test_rss_adapter_parses_feed_and_conditional_headers() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -54,7 +52,6 @@ def test_rss_adapter_parses_feed_and_conditional_headers() -> None:
     assert result.items[0].language == "en"
     assert result.items[0].published_at is not None
 
-
 def test_rss_adapter_handles_not_modified_response() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(304, headers={"ETag": '"same"'}, request=request)
@@ -68,7 +65,6 @@ def test_rss_adapter_handles_not_modified_response() -> None:
     assert result.items == ()
     assert result.raw_payload is None
     assert result.etag == '"same"'
-
 
 def test_rss_adapter_marks_server_errors_retryable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
@@ -84,7 +80,6 @@ def test_rss_adapter_marks_server_errors_retryable() -> None:
     assert error.value.status_code == 503
     assert error.value.retryable is True
 
-
 def test_rss_adapter_rejects_malformed_xml() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"<rss><channel>", request=request)
@@ -95,7 +90,6 @@ def test_rss_adapter_rejects_malformed_xml() -> None:
 
     with pytest.raises(SourceFetchError, match="valid XML"):
         asyncio.run(run())
-
 
 def test_atom_adapter_parses_namespaced_feed() -> None:
     atom_xml = """<?xml version="1.0"?>
@@ -124,7 +118,6 @@ def test_atom_adapter_parses_namespaced_feed() -> None:
     assert result.items[0].canonical_url == "https://example.org/atom-1"
     assert result.items[0].language == "uk"
     assert result.items[0].published_at is not None
-
 
 def test_rss_adapter_rejects_oversized_response() -> None:
     def handler(request: httpx.Request) -> httpx.Response:

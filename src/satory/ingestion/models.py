@@ -2,9 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-
 FetchStatus = Literal["succeeded", "not_modified"]
-
 
 @dataclass(frozen=True, slots=True)
 class FeedItem:
@@ -16,7 +14,6 @@ class FeedItem:
     language: str | None
     metadata: dict[str, str] = field(default_factory=dict)
 
-
 @dataclass(frozen=True, slots=True)
 class FetchResult:
     status: FetchStatus
@@ -26,7 +23,6 @@ class FetchResult:
     raw_payload: bytes | None
     etag: str | None
     last_modified: str | None
-
 
 class SourceFetchError(Exception):
     def __init__(
