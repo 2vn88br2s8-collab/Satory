@@ -102,9 +102,13 @@ def _category(dimension: dict[str, Any], size: int) -> tuple[list[str], dict[str
         raise SourceFetchError("Eurostat JSON-stat dimension has no category metadata")
     index = category.get("index")
     if isinstance(index, dict):
-        ordered = sorted(index.items(), key=lambda item: item[1])
-        if any(not isinstance(position, int) for _, position in ordered):
+        items = list(index.items())
+        if any(
+            not isinstance(position, int) or isinstance(position, bool)
+            for _, position in items
+        ):
             raise SourceFetchError("Eurostat JSON-stat category index is invalid")
+        ordered = sorted(items, key=lambda item: item[1])
         codes = [str(code) for code, _ in ordered]
         if [position for _, position in ordered] != list(range(len(ordered))):
             raise SourceFetchError("Eurostat JSON-stat category index is not contiguous")
@@ -165,28 +169,47 @@ def parse_eurostat_jsonstat(
         dimension_labels.append(labels)
 
     values = payload.get("value")
+    sparse_values: dict[int, Any] | None = None
     if isinstance(values, list):
-        cells = ((index, value) for index, value in enumerate(values))
+        if len(values) != total_cells:
+            raise SourceFetchError("Eurostat JSON-stat dense value block has an invalid size")
+        dense_values = values
     elif isinstance(values, dict):
-        cells = (
-            (int(index), value)
-            for index, value in values.items()
-            if str(index).isdigit()
-        )
+        sparse_values = {}
+        for raw_index, value in values.items():
+            if not str(raw_index).isdigit():
+                raise SourceFetchError("Eurostat JSON-stat sparse cell index is invalid")
+            index = int(raw_index)
+            if index < 0 or index >= total_cells:
+                raise SourceFetchError("Eurostat JSON-stat cell index is out of range")
+            sparse_values[index] = value
+        dense_values = None
     else:
         raise SourceFetchError("Eurostat JSON-stat value block is invalid")
 
     status_values = payload.get("status")
     if isinstance(status_values, list):
+        if len(status_values) > total_cells:
+            raise SourceFetchError("Eurostat JSON-stat status block has an invalid size")
         status_map = {index: value for index, value in enumerate(status_values) if value}
     elif isinstance(status_values, dict):
-        status_map = {
-            int(index): value
-            for index, value in status_values.items()
-            if str(index).isdigit() and value
-        }
+        status_map = {}
+        for raw_index, value in status_values.items():
+            if not str(raw_index).isdigit():
+                raise SourceFetchError("Eurostat JSON-stat status index is invalid")
+            index = int(raw_index)
+            if index < 0 or index >= total_cells:
+                raise SourceFetchError("Eurostat JSON-stat status index is out of range")
+            if value:
+                status_map[index] = value
     else:
         status_map = {}
+
+    if sparse_values is not None:
+        cell_indexes = sorted(set(sparse_values) | set(status_map))
+        cells = ((index, sparse_values.get(index)) for index in cell_indexes)
+    else:
+        cells = enumerate(dense_values)
 
     strides: list[int] = []
     stride = 1
