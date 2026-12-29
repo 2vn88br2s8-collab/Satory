@@ -7,6 +7,8 @@ import httpx
 
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
+from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.extraction import DocumentExtractionService
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
@@ -29,10 +31,14 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
     worker_id = f"satory-worker-{uuid4().hex[:12]}"
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+        object_store = create_object_store(settings)
         service = RSSIngestionService(
             repository,
             MultiSourceAdapter(client),
-            create_object_store(settings),
+            object_store,
+        )
+        article_service = ArticleFetchService(
+            repository, object_store, PolicyAwareArticleFetcher()
         )
         logger.info("Worker started: %s", worker_id)
         while True:
@@ -42,7 +48,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
             job = queue.claim_one(
                 worker_id,
-                job_types=("fetch_source", "extract_document"),
+                job_types=("fetch_source", "extract_document", "fetch_article"),
             )
             if job is None:
                 await asyncio.sleep(max(1, poll_seconds))
@@ -53,6 +59,16 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
                     extraction.process_version(job.object_id)
+                elif job.job_type == "fetch_article":
+                    await article_service.process_version(job.object_id)
+            except PermissionError as exc:
+                status = queue.fail(
+                    job.id, worker_id, str(exc), retry=False
+                )
+                logger.warning(
+                    "Policy denied article job %s (queue_status=%s): %s",
+                    job.id, status, exc,
+                )
             except SourceFetchError as exc:
                 status = queue.fail(
                     job.id,
