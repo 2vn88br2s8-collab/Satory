@@ -60,11 +60,11 @@ async def test_denied_by_default_does_not_make_network_request():
 async def test_redirect_to_unapproved_host_is_rejected_before_request():
     client = FakeClient(
         [
-            FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\nAllow: /"),
+            FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\\nAllow: /"),
             FakeResponse(302, {"location": "https://evil.example/story"}),
         ]
     )
-    fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
+    fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     with pytest.raises(ValueError, match="approved HTTPS host"):
         await fetcher.fetch("https://news.example.org/story", make_policy())
     assert client.urls == ["https://news.example.org/robots.txt", "https://news.example.org/story"]
@@ -73,9 +73,9 @@ async def test_redirect_to_unapproved_host_is_rejected_before_request():
 @pytest.mark.asyncio
 async def test_robots_disallow_blocks_article_request():
     client = FakeClient(
-        [FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\nDisallow: /")]
+        [FakeResponse(200, {"content-type": "text/plain"}, b"User-agent: *\\nDisallow: /")]
     )
-    fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
+    fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     with pytest.raises(PermissionError, match="robots.txt"):
         await fetcher.fetch("https://news.example.org/story", make_policy())
     assert len(client.urls) == 1
@@ -93,7 +93,7 @@ async def test_robots_404_is_treated_as_no_robots_file():
             )),
         ]
     )
-    fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
+    fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     article = await fetcher.fetch("https://news.example.org/story", make_policy())
     assert article.canonical_url == "https://news.example.org/story"
     assert article.sha256
@@ -105,7 +105,7 @@ async def test_oversized_robots_response_is_rejected():
     client = FakeClient(
         [FakeResponse(200, {"content-length": "300000"}, b"")]
     )
-    fetcher = PolicyAwareArticleFetcher(client, resolver=lambda *_: None)
+    fetcher = PolicyAwareArticleFetcher(client, resolver=allow_public_test_host)
     with pytest.raises(ValueError, match="size limit"):
         await fetcher.fetch("https://news.example.org/story", make_policy(max_bytes=1000))
 
