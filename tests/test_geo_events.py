@@ -64,6 +64,7 @@ def test_geo_event_materializer_creates_version_and_point_location():
         '{"type":"Point","coordinates":[30.5234,50.4501,10]}'
     )
     assert "ST_GeomFromGeoJSON" in connection.execute.call_args_list[8].args[0].text
+    assert "ST_Force2D" in connection.execute.call_args_list[8].args[0].text
     assert location_params["document_version_id"] == document_version_id
     assert location_params["location_role"] == "event_site"
 
