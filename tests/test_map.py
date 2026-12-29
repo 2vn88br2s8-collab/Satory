@@ -125,3 +125,21 @@ def test_map_endpoint_rejects_invalid_latitude_bounds(monkeypatch):
         main.app.dependency_overrides.pop(main.get_request_context, None)
 
     assert response.status_code == 422
+
+def test_map_time_filter_includes_events_overlapping_start_boundary():
+    connection = FakeConnection([])
+    from datetime import UTC, datetime
+
+    start_at = datetime(2026, 12, 29, tzinfo=UTC)
+    PostgresMapService().events(
+        connection,
+        west=20,
+        south=40,
+        east=40,
+        north=60,
+        start_at=start_at,
+    )
+
+    assert connection.params["start_at"] == start_at
+    assert "COALESCE(ev.occurred_to, ev.occurred_from)" in connection.statement
+    assert ">= CAST(:start_at AS timestamptz)" in connection.statement
