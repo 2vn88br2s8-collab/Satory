@@ -456,10 +456,20 @@ async def run_check() -> None:
             raise AssertionError("Map query did not preserve point and polygon geometry types")
         if alert_features[0]["properties"]["event_type"] != "Tornado Warning":
             raise AssertionError("NWS alert event type was not preserved")
+        if alert_features[0]["properties"]["location_role"] != "affected_area":
+            raise AssertionError("NWS alert polygon was not classified as an affected area")
         if alert_features[0]["properties"]["source_url"] != (
             "https://api.weather.gov/alerts/CI.TEST.1"
         ):
             raise AssertionError("NWS alert source provenance was not preserved")
+        if alert_features[0]["properties"]["occurred_from"] != datetime(
+            2026, 12, 29, 16, 5, tzinfo=UTC
+        ):
+            raise AssertionError("NWS alert onset was not preserved")
+        if alert_features[0]["properties"]["occurred_to"] != datetime(
+            2026, 12, 29, 16, 30, tzinfo=UTC
+        ):
+            raise AssertionError("NWS alert expiry was not preserved")
         map_coordinates = {
             tuple(feature["geometry"]["coordinates"][:2])
             for feature in point_features
