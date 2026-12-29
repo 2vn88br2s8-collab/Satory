@@ -20,6 +20,10 @@ class SourceEndpoint:
     max_retention_days: int
     access_method: str = "rss"
     format: str = "rss"
+    policy_version_id: UUID | None = None
+    allow_full_text_storage: bool = False
+    allowed_content_hosts: tuple[str, ...] = ()
+    robots_policy: str = "not_applicable"
 
 
 class PostgresIngestionRepository:
@@ -31,6 +35,16 @@ class PostgresIngestionRepository:
             """
             SELECT
                 se.id, se.source_id, se.endpoint_url, se.access_method, se.format, se.config,
+                policy.id AS policy_version_id,
+                policy.robots_policy,
+                COALESCE(
+                    (policy.retention_policy->>'allow_full_text_storage')::boolean,
+                    false
+                ) AS allow_full_text_storage,
+                COALESCE(
+                    policy.retention_policy->'allowed_content_hosts',
+                    '[]'::jsonb
+                ) AS allowed_content_hosts,
                 COALESCE(
                     NULLIF(policy.retention_policy->>'max_retention_days', '')::integer,
                     365
@@ -38,7 +52,7 @@ class PostgresIngestionRepository:
             FROM osint.source_endpoints AS se
             JOIN osint.sources AS s ON s.id = se.source_id
             JOIN LATERAL (
-                SELECT spv.retention_policy, spv.robots_policy
+                SELECT spv.id, spv.retention_policy, spv.robots_policy
                 FROM osint.source_policy_versions AS spv
                 WHERE spv.source_id = s.id
                   AND spv.reviewed_at IS NOT NULL
@@ -69,6 +83,10 @@ class PostgresIngestionRepository:
             max_retention_days=row["max_retention_days"],
             access_method=row["access_method"],
             format=row["format"],
+            policy_version_id=row["policy_version_id"],
+            allow_full_text_storage=row["allow_full_text_storage"],
+            allowed_content_hosts=tuple(row["allowed_content_hosts"] or ()),
+            robots_policy=row["robots_policy"],
         )
 
     def start_fetch_run(self, endpoint: SourceEndpoint) -> UUID:
