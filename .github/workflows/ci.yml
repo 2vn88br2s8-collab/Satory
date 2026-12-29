@@ -16,6 +16,7 @@ jobs:
           cache: pip
       - run: python -m pip install -e ".[dev]"
       - run: ruff check src tests
+      - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
       - run: pytest
 
   database:
