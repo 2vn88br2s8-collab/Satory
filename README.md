@@ -102,7 +102,7 @@ Start the scheduler and ingestion worker with:
 docker compose --profile tools up -d worker
 ```
 
-The worker supports RSS/Atom fetching and converts permitted feed titles/summaries into searchable document chunks. It does not fetch full article text. HTML extraction, embeddings, entity/event extraction, and claim/evidence processing remain future stages and must enforce source-specific policy before accessing additional content.
+The worker supports RSS/Atom and GeoJSON REST ingestion, converts feed titles/summaries into searchable chunks, and can fetch full articles only when a current reviewed source policy explicitly permits full-text storage, exact content hosts and robots access. Article HTML, extracted text, policy provenance and article-body chunks are persisted separately; no production source is enabled for full-text retrieval by default.
 
 
 ### Initial source catalog
@@ -133,3 +133,17 @@ SATORY_CONFIRM_RESTORE=YES make restore BACKUP=./backups/satory_satory_YYYYMMDDT
 ```
 
 Test restores in an isolated environment before relying on backups for production recovery.
+
+
+
+### Search and embeddings
+
+The authenticated \`GET /api/v1/search\` endpoint supports:
+
+- \`mode=lexical\` (default): PostgreSQL full-text search with \`websearch_to_tsquery\` and GIN indexing.
+- \`mode=semantic\`: dense vector retrieval through pgvector.
+- \`mode=hybrid\`: reciprocal-rank fusion of lexical and dense results.
+
+Excerpt visibility is controlled by the source's redistribution policy: article-body excerpts require \`republish_full_text=true\`; feed-summary excerpts require \`republish_summary=true\`. Search can still return source metadata and canonical links when excerpts are not permitted.
+
+The selected baseline embedding model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), pinned by revision in \`SATORY_EMBEDDING_MODEL_KEY\` (MIT, 1024 dimensions). Semantic indexing and semantic/hybrid query modes remain disabled until \`SATORY_EMBEDDING_ENDPOINT\` points to a controlled Text Embeddings Inference \`/embed\` service. The endpoint should be self-hosted or otherwise explicitly approved for the source data being processed. The core API and worker do not download or load model weights themselves.
