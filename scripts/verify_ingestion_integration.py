@@ -63,6 +63,16 @@ async def run_check() -> None:
 
     engine = get_ingestion_engine()
     repository = PostgresIngestionRepository(engine)
+    reviewed_endpoint = repository.get_enabled_endpoint(ENDPOINT_ID)
+    if reviewed_endpoint.policy_version_id is None:
+        raise AssertionError("Current reviewed policy version was not exposed")
+    if reviewed_endpoint.allow_full_text_storage:
+        raise AssertionError("Full-text retrieval must remain disabled by default")
+    if reviewed_endpoint.allowed_content_hosts:
+        raise AssertionError("Disabled full-text policy must not expose approved hosts")
+    if reviewed_endpoint.robots_policy != "not_applicable":
+        raise AssertionError("Reviewed robots policy was not exposed")
+
     with tempfile.TemporaryDirectory(prefix="satory-ingestion-ci-") as temp_root:
         object_store = FileObjectStore(Path(temp_root))
         scheduler = SourceScheduler(engine)
