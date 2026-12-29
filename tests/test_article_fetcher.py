@@ -1,10 +1,18 @@
+import asyncio
+import ssl
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
 
 from satory.ingestion.article_fetcher import (
     ContentFetchPolicy,
     PolicyAwareArticleFetcher,
+    _PinnedHTTPTransport,
     _PinnedNetworkBackend,
 )
 
@@ -167,3 +175,85 @@ async def test_pinned_backend_falls_back_only_to_other_validated_ips():
 
     assert result == "connected"
     assert recorder.hosts == [("8.8.8.8", 443), ("1.1.1.1", 443)]
+
+
+
+@pytest.mark.asyncio
+async def test_pinned_transport_uses_ip_socket_and_original_hostname_for_tls(tmp_path):
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "news.example.org")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before_utc(now - timedelta(minutes=1))
+        .not_valid_after_utc(now + timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("news.example.org")]),
+            critical=False,
+        )
+        .sign(private_key, hashes.SHA256())
+    )
+    certificate_path = tmp_path / "certificate.pem"
+    key_path = tmp_path / "private-key.pem"
+    certificate_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.TraditionalOpenSSL,
+            serialization.NoEncryption(),
+        )
+    )
+
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(certificate_path, key_path)
+    server_names = []
+    server_context.set_servername_callback(
+        lambda _socket, server_name, _context: server_names.append(server_name)
+    )
+
+    async def handle_connection(reader, writer):
+        await reader.readuntil(b"\\r\\n\\r\\n")
+        writer.write(
+            b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n"
+            b"Connection: close\\r\\n\\r\\nOK"
+        )
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    server = await asyncio.start_server(
+        handle_connection, "127.0.0.1", 0, ssl=server_context
+    )
+    port = server.sockets[0].getsockname()[1]
+    client_context = ssl.create_default_context(cafile=str(certificate_path))
+    transport = _PinnedHTTPTransport(("127.0.0.1",), ssl_context=client_context)
+    targets = []
+    network_backend = transport._pool._network_backend
+    original_backend = network_backend._backend
+
+    class RecordingBackend:
+        async def connect_tcp(self, host, target_port, **kwargs):
+            targets.append((host, target_port))
+            return await original_backend.connect_tcp(host, target_port, **kwargs)
+
+        async def connect_unix_socket(self, path, **kwargs):
+            return await original_backend.connect_unix_socket(path, **kwargs)
+
+        async def sleep(self, seconds):
+            await original_backend.sleep(seconds)
+
+    network_backend._backend = RecordingBackend()
+    try:
+        async with httpx.AsyncClient(transport=transport, trust_env=False) as client:
+            response = await client.get(f"https://news.example.org:{port}/article")
+        assert response.status_code == 200
+        assert response.text == "OK"
+        assert targets == [("127.0.0.1", port)]
+        assert server_names == ["news.example.org"]
+    finally:
+        server.close()
+        await server.wait_closed()
