@@ -163,6 +163,7 @@ class PostgresIngestionRepository:
             policy_version_id=row["policy_version_id"],
             allowed_content_hosts=hosts,
             robots_policy=row["robots_policy"],
+            max_retention_days=row["max_retention_days"],
         )
 
     def start_fetch_run(self, endpoint: SourceEndpoint) -> UUID:
