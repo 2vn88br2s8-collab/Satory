@@ -1,0 +1,95 @@
+{
+  "description": "Synthetic multilingual smoke-evaluation set. These examples validate retrieval plumbing only; they are not a measure of production quality.",
+  "documents": [
+    {
+      "id": "uk_energy_grid",
+      "language": "uk",
+      "text": "Оператор енергосистеми повідомив про пошкодження високовольтної лінії електропередачі та початок аварійно-відновлювальних робіт."
+    },
+    {
+      "id": "ru_port_closure",
+      "language": "ru",
+      "text": "Порт временно ограничил движение коммерческих судов из-за сильного ветра и работ по восстановлению причала."
+    },
+    {
+      "id": "en_flood_warning",
+      "language": "en",
+      "text": "Authorities issued flood warnings after river levels rose rapidly following prolonged rainfall in the region."
+    },
+    {
+      "id": "uk_election",
+      "language": "uk",
+      "text": "Центральна виборча комісія оприлюднила офіційні результати парламентських виборів та дані про явку."
+    },
+    {
+      "id": "ru_ceasefire",
+      "language": "ru",
+      "text": "Стороны объявили о временном прекращении огня и согласовали механизм наблюдения за соблюдением режима."
+    },
+    {
+      "id": "en_cyber",
+      "language": "en",
+      "text": "A national cyber security agency reported an intrusion affecting several government information systems."
+    },
+    {
+      "id": "en_energy_market",
+      "language": "en",
+      "text": "Electricity market prices increased after a scheduled maintenance outage at a regional power plant."
+    },
+    {
+      "id": "uk_port_weather",
+      "language": "uk",
+      "text": "Метеорологічна служба оголосила штормове попередження для узбережжя та рекомендувала обмежити вихід малих суден у море."
+    }
+  ],
+  "queries": [
+    {
+      "id": "q_ru_energy",
+      "language": "ru",
+      "text": "повреждение высоковольтной линии электропередачи",
+      "relevant_document_ids": [
+        "uk_energy_grid"
+      ]
+    },
+    {
+      "id": "q_uk_port",
+      "language": "uk",
+      "text": "тимчасове обмеження руху суден у порту",
+      "relevant_document_ids": [
+        "ru_port_closure"
+      ]
+    },
+    {
+      "id": "q_uk_flood",
+      "language": "uk",
+      "text": "попередження про повінь через підвищення рівня річки",
+      "relevant_document_ids": [
+        "en_flood_warning"
+      ]
+    },
+    {
+      "id": "q_en_election",
+      "language": "en",
+      "text": "official parliamentary election results and voter turnout",
+      "relevant_document_ids": [
+        "uk_election"
+      ]
+    },
+    {
+      "id": "q_en_ceasefire",
+      "language": "en",
+      "text": "temporary ceasefire agreement and monitoring mechanism",
+      "relevant_document_ids": [
+        "ru_ceasefire"
+      ]
+    },
+    {
+      "id": "q_ru_cyber",
+      "language": "ru",
+      "text": "кибератака на государственные информационные системы",
+      "relevant_document_ids": [
+        "en_cyber"
+      ]
+    }
+  ]
+}
