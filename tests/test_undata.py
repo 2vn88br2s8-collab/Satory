@@ -8,13 +8,12 @@ import pytest
 from satory.ingestion.models import SourceFetchError
 from satory.undata import UNDataClient, parse_undata_csv
 
-
 CSV = (
-    "FREQ,REF_AREA,REF_AREA_NAME,INDICATOR,UNIT_MEASURE,TIME_PERIOD,"
-    "OBS_VALUE,OBS_STATUS,OBS_COMMENT\n"
-    "A,DE,Germany,SP.POP.TOTL,PS,2024,83400000,p,Provisional estimate\n"
-    "A,FR,France,SP.POP.TOTL,PS,2024,,m,Value not available\n"
-).encode()
+    b"FREQ,REF_AREA,REF_AREA_NAME,INDICATOR,UNIT_MEASURE,TIME_PERIOD,"
+    b"OBS_VALUE,OBS_STATUS,OBS_COMMENT\n"
+    b"A,DE,Germany,SP.POP.TOTL,PS,2024,83400000,p,Provisional estimate\n"
+    b"A,FR,France,SP.POP.TOTL,PS,2024,,m,Value not available\n"
+)
 
 
 def test_parse_undata_csv_preserves_dimensions_and_attributes() -> None:
