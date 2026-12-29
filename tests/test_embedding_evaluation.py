@@ -58,7 +58,7 @@ def test_recall_and_ndcg_account_for_all_relevant_documents():
             ],
         }
     ]
-    vectors = [[1.0, 0.0], [0.0, 1.0], [0.8, 0.6], [0.6, 0.8]]
+    vectors = [[1.0, 0.0], [0.9, 0.435889894], [0.8, 0.6], [0.6, 0.8]]
     report = evaluate_retrieval(
         documents, queries, vectors, [[1.0, 0.0]], top_k=3
     )
