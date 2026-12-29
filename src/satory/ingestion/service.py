@@ -5,7 +5,7 @@ from uuid import UUID
 from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.rss import RSSAdapter
-from satory.ingestion.storage import FileObjectStore
+from satory.ingestion.storage import ObjectStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +22,7 @@ class RSSIngestionService:
         self,
         repository: PostgresIngestionRepository,
         adapter: RSSAdapter,
-        object_store: FileObjectStore,
+        object_store: ObjectStore,
     ) -> None:
         self._repository = repository
         self._adapter = adapter
