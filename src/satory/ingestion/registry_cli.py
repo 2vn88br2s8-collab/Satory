@@ -20,7 +20,7 @@ def main() -> None:
         choices=(
             "rss", "atom", "xml", "geojson", "firms_csv",
             "worldbank_json", "eurostat_jsonstat", "undata_sdmx_csv",
-            "oecd_sdmx_csv", "fred_v2_release_json",
+            "oecd_sdmx_csv", "fred_v2_release_json", "ckan_catalog_json",
         ),
         default="rss",
     )
