@@ -10,6 +10,7 @@ from sqlalchemy import text
 from satory.db import get_ingestion_engine
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.repository import PostgresIngestionRepository
+from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import FileObjectStore
@@ -63,9 +64,25 @@ async def run_check() -> None:
     repository = PostgresIngestionRepository(engine)
     with tempfile.TemporaryDirectory(prefix="satory-ingestion-ci-") as temp_root:
         object_store = FileObjectStore(Path(temp_root))
+        scheduler = SourceScheduler(engine)
+        if scheduler.enqueue_due_endpoints() != 1:
+            raise AssertionError("Due reviewed source endpoint was not scheduled")
+        if scheduler.enqueue_due_endpoints() != 0:
+            raise AssertionError("Scheduler enqueued a duplicate job in the same interval")
+
+        queue = ProcessingJobQueue(engine)
+        worker_id = "satory-ci-worker"
+        fetch_job = queue.claim_one(worker_id, job_types=("fetch_source",))
+        if fetch_job is None or fetch_job.object_id != ENDPOINT_ID:
+            raise AssertionError(f"Unexpected scheduled fetch job: {fetch_job}")
+
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             service = RSSIngestionService(repository, RSSAdapter(client), object_store)
-            first = await service.fetch_endpoint(ENDPOINT_ID)
+            first = await service.fetch_endpoint(fetch_job.object_id)
+            if not queue.complete(fetch_job.id, worker_id):
+                raise AssertionError("Fetch worker could not complete the scheduled job")
+            if scheduler.enqueue_due_endpoints() != 0:
+                raise AssertionError("Recently fetched source was scheduled too early")
             second = await service.fetch_endpoint(ENDPOINT_ID)
 
         assert first.status == "succeeded"

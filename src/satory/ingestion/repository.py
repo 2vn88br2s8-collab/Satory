@@ -1,7 +1,7 @@
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
 from uuid import UUID
@@ -17,6 +17,7 @@ class SourceEndpoint:
     source_id: UUID
     url: str
     config: dict[str, Any]
+    max_retention_days: int
 
 
 class PostgresIngestionRepository:
@@ -26,7 +27,12 @@ class PostgresIngestionRepository:
     def get_enabled_endpoint(self, endpoint_id: UUID) -> SourceEndpoint:
         query = text(
             """
-            SELECT se.id, se.source_id, se.endpoint_url, se.config
+            SELECT
+                se.id, se.source_id, se.endpoint_url, se.config,
+                COALESCE(
+                    NULLIF(policy.retention_policy->>'max_retention_days', '')::integer,
+                    365
+                ) AS max_retention_days
             FROM osint.source_endpoints AS se
             JOIN osint.sources AS s ON s.id = se.source_id
             JOIN LATERAL (
@@ -56,6 +62,7 @@ class PostgresIngestionRepository:
             source_id=row["source_id"],
             url=row["endpoint_url"],
             config=row["config"] or {},
+            max_retention_days=row["max_retention_days"],
         )
 
     def start_fetch_run(self, endpoint: SourceEndpoint) -> UUID:
@@ -117,12 +124,12 @@ class PostgresIngestionRepository:
                     INSERT INTO osint.raw_objects (
                         source_id, fetch_run_id, external_id, canonical_url, storage_uri,
                         media_type, byte_size, sha256, etag, http_last_modified,
-                        fetched_at, content_language, metadata
+                        fetched_at, content_language, retention_until, metadata
                     )
                     VALUES (
                         :source_id, :fetch_run_id, :external_id, :canonical_url, :storage_uri,
                         :media_type, :byte_size, :sha256, :etag, :http_last_modified,
-                        :fetched_at, :content_language, CAST(:metadata AS jsonb)
+                        :fetched_at, :content_language, :retention_until, CAST(:metadata AS jsonb)
                     )
                     RETURNING id
                     """
@@ -141,6 +148,9 @@ class PostgresIngestionRepository:
                     "fetched_at": result.fetched_at,
                     "content_language": next(
                         (item.language for item in result.items if item.language), None
+                    ),
+                    "retention_until": (
+                        result.fetched_at + timedelta(days=endpoint.max_retention_days)
                     ),
                     "metadata": json.dumps({"feed_item_count": len(result.items)}),
                 },
