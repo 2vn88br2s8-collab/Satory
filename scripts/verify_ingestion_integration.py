@@ -439,11 +439,6 @@ async def run_check() -> None:
         map_features = map_result["features"]
         if len(map_features) != 5:
             raise AssertionError("Map query did not return four point events and one NWS alert area")
-        if any(
-            feature["properties"]["event_type"] != "earthquake"
-            for feature in map_features
-        ):
-            raise AssertionError("Map event type was not preserved")
         point_features = [
             feature for feature in map_features
             if feature["geometry"]["type"] == "Point"
@@ -454,6 +449,11 @@ async def run_check() -> None:
         ]
         if len(point_features) != 4 or len(alert_features) != 1:
             raise AssertionError("Map query did not preserve point and polygon geometry types")
+        if any(
+            feature["properties"]["event_type"] != "earthquake"
+            for feature in point_features
+        ):
+            raise AssertionError("Earthquake map event type was not preserved")
         if alert_features[0]["properties"]["event_type"] != "Tornado Warning":
             raise AssertionError("NWS alert event type was not preserved")
         if alert_features[0]["properties"]["location_role"] != "affected_area":
