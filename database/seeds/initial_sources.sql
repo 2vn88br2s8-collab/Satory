@@ -303,3 +303,39 @@ VALUES (
     '{"dataflow_ref":"OECD.SDD.NAD,DSD_NAAG@DF_NAAG_I,1.0","status_note":"candidate; discover DSD/codelists and configure a narrow series key before activation"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- FRED API v2: token is supplied only in the Authorization header; release stays disabled pending key/terms review.
+INSERT INTO osint.sources (
+    id, name, source_type, status, default_language,
+    coverage_geography, coverage_topics, expected_interval
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000300',
+    'Federal Reserve Economic Data (FRED) API v2',
+    'statistics',
+    'candidate',
+    'en',
+    '{"scope":"United States and international series","coverage_note":"release and series specific"}'::jsonb,
+    ARRAY['statistics','macroeconomy','finance','monetary','labour','prices','trade'],
+    interval '1 day'
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000301',
+    '00000000-0000-4000-8000-000000000300',
+    'https://api.stlouisfed.org/fred/v2/release/observations',
+    'rest',
+    'fred_v2_release_json',
+    5,
+    50,
+    interval '1 day',
+    false,
+    '{"release_id":52,"status_note":"candidate; requires SATORY_FRED_API_TOKEN and review of per-series copyright_id/terms before activation"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
