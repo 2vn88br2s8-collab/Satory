@@ -1,6 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timedelta
+from collections.abc import Iterator
 from uuid import UUID
 
 from sqlalchemy import text
@@ -139,7 +140,7 @@ class ArticleFetchService:
                 },
             ).scalar_one()
 
-            connection.execute(
+            article_result_id = connection.execute(
                 text(
                     """
                     INSERT INTO osint.article_fetch_results (
@@ -153,6 +154,7 @@ class ArticleFetchService:
                         :content_sha256, 'trafilatura', :fetched_at
                     )
                     ON CONFLICT (document_version_id, content_sha256) DO NOTHING
+                    RETURNING id
                     """
                 ),
                 {
@@ -165,5 +167,70 @@ class ArticleFetchService:
                     "content_sha256": raw_hash,
                     "fetched_at": fetched_at,
                 },
-            )
+            ).scalar_one_or_none()
+
+            if article_result_id is not None:
+                first_chunk_index = connection.execute(
+                    text(
+                        """
+                        SELECT COALESCE(MAX(chunk_index) + 1, 0)
+                        FROM osint.document_chunks
+                        WHERE document_version_id = :document_version_id
+                        """
+                    ),
+                    {"document_version_id": document_version_id},
+                ).scalar_one()
+                for offset, (chunk_text, char_start, char_end) in enumerate(
+                    _split_article_text(article.text)
+                ):
+                    connection.execute(
+                        text(
+                            """
+                            INSERT INTO osint.document_chunks (
+                                document_version_id, chunk_index, text_content,
+                                char_start, char_end, token_count, content_hash,
+                                content_origin, article_fetch_result_id
+                            )
+                            VALUES (
+                                :document_version_id, :chunk_index, :text_content,
+                                :char_start, :char_end, :token_count, :content_hash,
+                                'article_body', :article_fetch_result_id
+                            )
+                            """
+                        ),
+                        {
+                            "document_version_id": document_version_id,
+                            "chunk_index": first_chunk_index + offset,
+                            "text_content": chunk_text,
+                            "char_start": char_start,
+                            "char_end": char_end,
+                            "token_count": len(chunk_text.split()),
+                            "content_hash": hashlib.sha256(
+                                chunk_text.encode("utf-8")
+                            ).digest(),
+                            "article_fetch_result_id": article_result_id,
+                        },
+                    )
         return True
+
+
+def _split_article_text(
+    value: str, *, max_chunk_chars: int = 2000, overlap_chars: int = 150
+) -> Iterator[tuple[str, int, int]]:
+    """Split article text into overlapping, source-offset-preserving chunks."""
+    start = 0
+    while start < len(value):
+        end = min(start + max_chunk_chars, len(value))
+        if end < len(value):
+            boundary = value.rfind(" ", start + max_chunk_chars // 2, end)
+            if boundary > start:
+                end = boundary
+        raw_chunk = value[start:end]
+        chunk_text = raw_chunk.strip()
+        if chunk_text:
+            leading = len(raw_chunk) - len(raw_chunk.lstrip())
+            char_start = start + leading
+            yield chunk_text, char_start, char_start + len(chunk_text)
+        if end >= len(value):
+            break
+        start = max(end - overlap_chars, start + 1)
