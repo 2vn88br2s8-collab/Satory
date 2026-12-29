@@ -2,7 +2,7 @@ import hashlib
 from dataclasses import dataclass
 from uuid import UUID
 
-from satory.ingestion.models import FetchResult, SourceFetchError
+from satory.ingestion.models import SourceFetchError
 from satory.ingestion.repository import PostgresIngestionRepository, SourceEndpoint
 from satory.ingestion.rss import RSSAdapter
 from satory.ingestion.storage import FileObjectStore

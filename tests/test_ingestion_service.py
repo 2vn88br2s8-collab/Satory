@@ -54,10 +54,18 @@ def _endpoint() -> SourceEndpoint:
 
 
 def test_ingestion_service_stores_raw_feed_and_persists_items() -> None:
-    payload = b'<rss><channel><item><guid>one</guid><title>Event</title><link>https://example.org/one</link></item></channel></rss>'
+    payload = (
+        b"<rss><channel><item><guid>one</guid><title>Event</title>"
+        b"<link>https://example.org/one</link></item></channel></rss>"
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=payload, headers={"Content-Type": "application/rss+xml"}, request=request)
+        return httpx.Response(
+            200,
+            content=payload,
+            headers={"Content-Type": "application/rss+xml"},
+            request=request,
+        )
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -73,7 +81,8 @@ def test_ingestion_service_stores_raw_feed_and_persists_items() -> None:
     assert summary.items_saved == 1
     assert repository.saved_uri == f"memory://{store.key}"
     assert store.payload == payload
-    assert store.key is not None and store.key.startswith(str(repository.endpoint.source_id))
+    assert store.key is not None
+    assert store.key.startswith(str(repository.endpoint.source_id))
 
 
 def test_ingestion_service_marks_not_modified_fetch() -> None:

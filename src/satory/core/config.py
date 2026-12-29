@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     migration_database_url: str | None = None
     app_name: str = "Satory API"
     environment: str = "development"
+    raw_storage_root: Path = Path("/var/lib/satory/raw")
 
 
 @lru_cache
