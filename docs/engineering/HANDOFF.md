@@ -111,3 +111,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Updated the integration success message and verified no lines in the modified verifier exceed 100 characters. Source-level inspection only; Python/Ruff/PostgreSQL have not run on this head.
 - Commits: `9f315df6ea31d16a6393606b2fd5b177a820524d`, `3bdb6c97ab6406ecc298544170b6e2df003576bf`, `f8e40096c3988aa9c9c57386505c940b1d7078aa`.
 - Next: fresh CI on the current PR head; if Actions still does not trigger, investigate repository Actions permissions. Keep PR draft and do not merge until all jobs pass.
+
+
+## Worker dispatch contract coverage — 30 December 2026
+
+- Extracted provider routing into `dispatch_source_endpoint` in `src/satory/ingestion/worker.py`; the worker now calls this shared routing function for `fetch_source` jobs.
+- Added `tests/test_worker_dispatch.py`: parametrized coverage for all six registered statistical/catalog formats (`eurostat_jsonstat`, `fred_v2_release_json`, `oecd_sdmx_csv`, `undata_sdmx_csv`, `worldbank_json`, `ckan_catalog_json`) plus generic RSS fallback.
+- Confirmed `scripts/verify-ingestion-ci.sh` invokes `scripts/verify_statistics_integration.py`, so the FRED PostgreSQL fixture is included in the existing database CI step; no extra CI job is needed.
+- Current head: `a9a96d7c6e91de0aab18a2186d095ca2fa353518`. No PR or push workflow run is currently returned for this head. This code is not CI-validated yet.
+- Changes in this increment: `fa789fb14a1b052b7ae9d8da5a98420a191efb53`, `a9a96d7c6e91de0aab18a2186d095ca2fa353518`.
+- Next: obtain a real Actions run for this exact head; check Python/Ruff, full PostgreSQL integration, and frontend build. Keep PR #2 draft until green.
