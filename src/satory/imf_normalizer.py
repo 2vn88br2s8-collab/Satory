@@ -324,6 +324,9 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         series_dims = _ordered_dimensions(structure, "series")
         observation_dims = _ordered_dimensions(structure, "observation")
         all_dimensions = dataset_dim_defs + series_dims + observation_dims
+        ordered_dimensions = sorted(
+            all_dimensions, key=lambda dimension: dimension["keyPosition"]
+        )
         all_positions = [item["keyPosition"] for item in all_dimensions]
         all_ids = [_component_id(item) for item in all_dimensions]
         if len(set(all_positions)) != len(all_positions):
@@ -358,7 +361,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             dataset_indexes: dict[str, int] = dataset_indexes,
             group_attrs_raw: dict[str, Any] = group_attrs_raw,
             dimension_group_attr_defs: list[dict[str, Any]] = dimension_group_attr_defs,
-            all_dimensions: list[dict[str, Any]] = all_dimensions,
+            ordered_dimensions: list[dict[str, Any]] = ordered_dimensions,
             measure_defs: list[dict[str, Any]] = measure_defs,
             observation_attr_defs: list[dict[str, Any]] = observation_attr_defs,
             annotation_table: list[dict[str, Any]] = annotation_table,
@@ -389,7 +392,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                 group_attrs, group_annotations = _dimension_group_values(
                     group_attrs_raw,
                     dimension_group_attr_defs,
-                    sorted(all_dimensions, key=lambda item: item["keyPosition"]),
+                    ordered_dimensions,
                     dimension_indexes,
                     annotation_table,
                 )
