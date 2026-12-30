@@ -644,3 +644,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - The map fetch path now treats body-read errors as normal cancellation when the request's AbortSignal is set, and checks cancellation before validating/caching the payload. This prevents a stale viewport request or logout cleanup from being reported as a failed data load.
 - Commit: `0b95fee47bdfbd1a2cfebbf0e4ab463bfb091da0`.
 - Exact-head CI has not yet been returned; do not treat this change as validated until the full required workflow passes.
+
+
+## OSM response-body cancellation — exact-head CI verified — 30 December 2026
+
+- Full CI run #765 (run ID `52755195269`) passed all four jobs on exact PR head `d4016852e600b820b79db01bf6ad59a1325db4ec`: Python, frontend, PostgreSQL integration and Chromium browser smoke.
+- This validates the OSM response-body cancellation fix at code commit `0b95fee47bdfbd1a2cfebbf0e4ab463bfb091da0`, together with the documentation head.
+- PR #2 remains open, Draft and mergeable. Passing CI does not close live OIDC, live IMF SDMX 3.0, deployment, backup/restore or operational release gates.
