@@ -39,6 +39,13 @@ function escapeHtml(value: unknown): string {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character] ?? character);
 }
+function safeExternalUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch { return null; }
+}
 function dateLabel(value: string | null): string {
   if (!value) return "Время не указано";
   const parsed = new Date(value);
@@ -131,13 +138,14 @@ function renderItems(items: NewsItem[], viewer: Viewer): void {
     const location = item.location
       ? '<span class="news-geo">ГЕОПРИВЯЗКА · ' + escapeHtml(item.location.precision ?? item.location.role ?? "есть") + '</span>'
       : '<span class="news-no-geo">БЕЗ КООРДИНАТ</span>';
+    const sourceUrl = safeExternalUrl(item.source.url);
     return `<article class="news-item">
       <div class="news-meta"><span>${escapeHtml(item.event_type || "Событие")}</span><time>${escapeHtml(dateLabel(time))}</time></div>
       <h3>${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.description || "Краткое описание отсутствует. Откройте первоисточник.")}</p>
       <div class="news-source"><b>${escapeHtml(item.source.name)}</b><span>${escapeHtml(item.source.country_code || "GLOBAL")} · надёжность ${escapeHtml(item.source.reliability_grade || "не оценена")}</span></div>
       <div class="news-foot">${location}<button type="button" data-news-item="${index}" ${item.location ? "" : "disabled"}>На карте</button>
-      ${item.source.url ? '<a href="' + escapeHtml(item.source.url) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : ""}</div>
+      ${sourceUrl ? '<a href="' + escapeHtml(sourceUrl) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : ""}</div>
     </article>`;
   }).join("");
   root.querySelectorAll<HTMLButtonElement>("[data-news-item]").forEach((button) => {
