@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 import httpx
 import pytest
 
@@ -43,7 +42,7 @@ async def test_docker_network_payload_is_internal_for_session(engine):
         internal=True,
     )
     method, path, payload = engine._client.calls[-1]
-    assert method == "POST" and path == "/networks/create"
+    assert method == "POST" and path == "/v1.45/networks/create"
     assert payload["Internal"] is True
     assert payload["IPAM"]["Config"][0]["Subnet"] == "172.30.1.0/28"
 
