@@ -252,3 +252,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: `169aceef8f0d1184416f294de8dee5000fd4ddfa` (client) and `cf450b755469466de9d125409d5c75ed3757923c` (service).
 - Existing tests cover annual, quarterly, monthly, ISO-month and daily labels, monthly ordering, and leap-day conversion. They have not been executed; this is a source-review correction, not a test-pass claim.
 - Current PR #2 remains draft. The connected GitHub integration exposes no workflow-dispatch action, and no current-head CI run has been observed. Run full Python, frontend and PostgreSQL CI against the latest feature head before merge; official IMF response validation remains required before enabling production IMF endpoints.
+
+## Current branch and merge-readiness checkpoint — 30 December 2026
+
+- Rechecked IMF period client/service and focused tests at feature head `825a1e2de23ae95bc42d71fcbd4ed7817bb43543`. The annual, quarterly, monthly (including M1/M01), ISO-month, daily, leap-day and month-ordering cases are present. This was source inspection only; tests were not executed.
+- GitHub reports PR #2 open and Draft, with `mergeable=false`. The feature branch is 165 commits ahead and 16 behind `main`; current PR metadata still has an older validation summary. Do not merge or attempt a blind branch sync. First inspect the 16 base-only commits and determine whether the mergeability result represents conflicts; then reconcile deliberately.
+- No `pull_request`, `push` or `workflow_dispatch` Actions run is associated with feature head `825a1e2de23ae95bc42d71fcbd4ed7817bb43543`. The latest complete green feature run remains #590 on an older revision; it does not validate this head.
+- Official IMF API documentation confirms SDMX 2.1/3.0 APIs but requires a beta-portal account for Swagger exploration. No representative official observation response was obtained, so IMF response-shape/annotation compatibility remains unverified. Source: https://data.imf.org/en/Resource-Pages/IMF-API.
+- Next gates: inspect and safely reconcile the 16-commit base drift; obtain a fresh complete CI run on the resulting exact head; validate a representative official IMF SDMX 3.0 response before enabling production IMF endpoints. Keep PR #2 Draft.
