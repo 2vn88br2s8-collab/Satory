@@ -121,15 +121,21 @@ def list_fact_check_sources(
                 s.default_language,
                 se.endpoint_url AS feed_url,
                 se.is_enabled AS ingestion_enabled,
+                spv.terms_url,
                 spv.reviewed_at AS policy_reviewed_at,
+                spv.robots_policy,
                 COALESCE(
                     spv.retention_policy->>'allow_raw_feed_storage',
                     'false'
-                ) = 'true' AS raw_feed_storage_allowed
+                ) = 'true' AS raw_feed_storage_allowed,
+                COALESCE(
+                    spv.retention_policy->>'review_note',
+                    'Source policy has not been reviewed.'
+                ) AS policy_note
             FROM osint.sources AS s
             LEFT JOIN osint.source_endpoints AS se ON se.source_id = s.id
             LEFT JOIN LATERAL (
-                SELECT reviewed_at, retention_policy
+                SELECT terms_url, reviewed_at, robots_policy, retention_policy
                 FROM osint.source_policy_versions
                 WHERE source_id = s.id AND recorded_to IS NULL
                 ORDER BY valid_from DESC, recorded_from DESC
@@ -150,8 +156,11 @@ def list_fact_check_sources(
                 "language": row["default_language"],
                 "feed_url": row["feed_url"],
                 "ingestion_enabled": row["ingestion_enabled"],
+                "terms_url": row["terms_url"],
                 "policy_reviewed": row["policy_reviewed_at"] is not None,
+                "robots_policy": row["robots_policy"],
                 "raw_feed_storage_allowed": row["raw_feed_storage_allowed"],
+                "policy_note": row["policy_note"],
             }
             for row in rows
         ],
