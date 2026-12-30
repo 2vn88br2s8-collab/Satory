@@ -4,7 +4,11 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
-from satory.community import PostModerationAction, QueueItemAction
+from satory.community import (
+    FeedbackQueueAction,
+    PostModerationAction,
+    ReportQueueAction,
+)
 from satory.community_api import (
     moderate_feedback,
     moderate_post,
@@ -42,14 +46,14 @@ def _ordinary_user():
             moderate_report,
             {
                 "report_id": UUID("c11ce000-0000-4000-8000-000000000002"),
-                "payload": QueueItemAction(action="resolve"),
+                "payload": ReportQueueAction(action="resolve"),
             },
         ),
         (
             moderate_feedback,
             {
                 "feedback_id": UUID("c11ce000-0000-4000-8000-000000000003"),
-                "payload": QueueItemAction(action="close"),
+                "payload": FeedbackQueueAction(action="close"),
             },
         ),
     ],
@@ -70,13 +74,21 @@ def test_post_moderation_action_rejects_unknown_action():
         PostModerationAction(action="publish")
 
 
-@pytest.mark.parametrize(
-    "action", ["mark_reviewing", "resolve", "dismiss", "close"]
-)
-def test_queue_action_allowlist(action):
-    assert QueueItemAction(action=action).action == action
+@pytest.mark.parametrize("action", ["mark_reviewing", "resolve", "dismiss"])
+def test_report_moderation_action_allowlist(action):
+    assert ReportQueueAction(action=action).action == action
 
 
-def test_queue_action_rejects_unknown_action():
+def test_report_moderation_rejects_feedback_only_action():
     with pytest.raises(ValueError):
-        QueueItemAction(action="delete_everything")
+        ReportQueueAction(action="close")
+
+
+@pytest.mark.parametrize("action", ["mark_reviewing", "resolve", "close"])
+def test_feedback_moderation_action_allowlist(action):
+    assert FeedbackQueueAction(action=action).action == action
+
+
+def test_feedback_moderation_rejects_report_only_action():
+    with pytest.raises(ValueError):
+        FeedbackQueueAction(action="dismiss")
