@@ -651,3 +651,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Full CI run #765 (run ID `52755195269`) passed all four jobs on exact PR head `d4016852e600b820b79db01bf6ad59a1325db4ec`: Python, frontend, PostgreSQL integration and Chromium browser smoke.
 - This validates the OSM response-body cancellation fix at code commit `0b95fee47bdfbd1a2cfebbf0e4ab463bfb091da0`, together with the documentation head.
 - PR #2 remains open, Draft and mergeable. Passing CI does not close live OIDC, live IMF SDMX 3.0, deployment, backup/restore or operational release gates.
+
+
+## OSM telephone-directory privacy parity — 30 December 2026
+
+- Aligned the browser phone-directory filter with the API's complete residential-building exclusion set: apartments, bungalow, cabin, detached, dormitory, farm, ger, house, houseboat, residential, semidetached_house, static_caravan and terrace.
+- Added a browser regression that checks the full exclusion set and confirms named public POIs with phone numbers remain eligible; expanded the backend parameterized regression for the same newly covered values.
+- Commits: `3fca93dc7f5e01189eae506abe2e7d6ac474dcfc`, `0cb0b40dbc04b70f907bcec102d3f4f97931a2b0`, `3ab50b8fc16ab43cb918802701ef813ce65d17b9`.
+- CI #776 passed all four jobs on parent head `49d73579cd7373ad2ee0ac0c80a0c026d1061108). These privacy-parity changes are newer and require exact-head CI before being marked validated.
