@@ -5,6 +5,7 @@ import {
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 import { selectPublicPhoneDirectoryElements } from "./phone-directory";
+import { OverpassResponseCache } from "./overpass-cache";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -106,6 +107,48 @@ async function readBoundedJson<T>(response: Response): Promise<T> {
   }
 }
 
+type OverpassPayload = { elements?: unknown[] };
+const overpassResponseCache = new OverpassResponseCache<OverpassPayload>({
+  ttlMs: 5 * 60 * 1000,
+  maxEntries: 8,
+  maxBytes: 16 * 1024 * 1024,
+});
+
+async function fetchOverpass(
+  query: string,
+  signal: AbortSignal,
+): Promise<{ payload: OverpassPayload; cacheHit: boolean } | null> {
+  const cached = overpassResponseCache.get(query);
+  if (cached) return { payload: cached, cacheHit: true };
+
+  let lastError: unknown = null;
+  for (const endpoint of [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ]) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: new URLSearchParams({ data: query }),
+        signal,
+      });
+      if (!response.ok) throw new Error("Overpass HTTP " + response.status);
+      const payload = await readBoundedJson<OverpassPayload>(response);
+      if (!payload || !Array.isArray(payload.elements)) {
+        throw new Error("Overpass returned an invalid element collection");
+      }
+      const byteSize = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
+      overpassResponseCache.set(query, payload, byteSize);
+      return { payload, cacheHit: false };
+    } catch (error) {
+      if (signal.aborted) return null;
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Overpass request failed");
+}
+
 function status(message: string, error = false): void {
   const node = document.querySelector<HTMLDivElement>("#layer-status");
   if (node) { node.textContent = message; node.dataset.state = error ? "error" : "info"; }
@@ -198,27 +241,10 @@ async function refreshIndustrial(): Promise<void> {
     'nwr["industrial"~"factory|oil|chemical|steel|cement|metal_processing|food|textile|electronics|machinery|paper|wood|brewery|refinery"](' + bbox + ');' +
     'nwr["man_made"~"works|petroleum_well"](' + bbox + ');' +
     'nwr["power"="plant"](' + bbox + '););out center tags;';
-  let payload: { elements?: unknown[] } | null = null;
-  let lastError: unknown = null;
-  for (const endpoint of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-        body: new URLSearchParams({ data: query }), signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Overpass HTTP " + response.status);
-      payload = await readBoundedJson<{ elements?: unknown[] }>(response);
-      break;
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      lastError = error;
-    }
-  }
+  const fetched = await fetchOverpass(query, controller.signal);
+  if (!fetched) return;
+  const { payload, cacheHit } = fetched;
   if (requestId !== industrialRequestId || !active["industrial-sites"]) return;
-  if (!payload || !Array.isArray(payload.elements)) {
-    throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
-  }
   const collection = overpassCollection(payload.elements.slice(0, 5000));
   const style = styles["industrial-sites"];
   const source = await GeoJsonDataSource.load(collection, {
@@ -232,7 +258,8 @@ async function refreshIndustrial(): Promise<void> {
   sources.set("industrial-sites", source);
   lastBbox = bbox;
   status("Предприятий в области: " + (collection as { features: unknown[] }).features.length +
-    (payload.elements.length > 5000 ? " (показаны первые 5 000)" : "") + ". OpenStreetMap.");
+    (payload.elements.length > 5000 ? " (показаны первые 5 000)" : "") +
+    (cacheHit ? " · локальный кэш" : "") + ". OpenStreetMap.");
 }
 
 const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string; title: string; max: number }>> = {
@@ -296,28 +323,11 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   const requestId = (thematicIds.get(id) ?? 0) + 1;
   thematicIds.set(id, requestId);
   status("Загружаем: " + config.title + "…");
-  let payload: { elements?: unknown[] } | null = null;
-  let lastError: unknown = null;
-  for (const endpoint of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-        body: new URLSearchParams({ data: config.query(bbox) }),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Overpass HTTP " + response.status);
-      payload = await readBoundedJson<{ elements?: unknown[] }>(response);
-      break;
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      lastError = error;
-    }
-  }
+  const fetched = await fetchOverpass(config.query(bbox), controller.signal);
+  if (!fetched) return;
+  const { payload, cacheHit } = fetched;
   if (thematicIds.get(id) !== requestId || !active[id]) return;
-  if (!payload || !Array.isArray(payload.elements)) {
-    throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
-  }
+  if (!Array.isArray(payload.elements)) throw new Error("Overpass returned invalid data");
   let elements = payload.elements;
   let wasTruncated = false;
   if (id === "telephone-directory") {
@@ -355,7 +365,8 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   sources.set(id, source);
   thematicBboxes.set(id, bbox);
   status(config.title + ": " + collection.features.length +
-    (wasTruncated ? " (первые 5 000)" : "") + ". OpenStreetMap.");
+    (wasTruncated ? " (первые 5 000)" : "") +
+    (cacheHit ? " · локальный кэш" : "") + ". OpenStreetMap.");
 }
 
 async function setLayer(id: LayerId, enabled: boolean): Promise<void> {
