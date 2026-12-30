@@ -21,6 +21,7 @@ from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
+from satory.news_api import router as news_router
 from satory.overpass import OverpassService, RedisOverpassResponseCache
 from satory.rate_limit import SlidingWindowRateLimiter
 from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
@@ -50,6 +51,7 @@ app = FastAPI(
     description="Initial API foundation for the Satory platform.",
 )
 app.include_router(community_router)
+app.include_router(news_router)
 if settings.cors_allowed_origins:
     app.add_middleware(
         CORSMiddleware,
