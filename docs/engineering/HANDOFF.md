@@ -94,3 +94,12 @@
 - Files: frontend/src/news-coverage.ts, frontend/src/news.ts, frontend/src/style.css, frontend/tests/news.spec.ts, README.md.
 - Commits: renderer eb7ac606b4861104f22e6b61b73e1a8cb90bae9e; API wiring e49a80ceef12ba49e7238e76574fe2ae60ed7134; styles aa0785f09e3bae1a0c5d2358fa0fe26550d3e976; browser test 08a2142d6d02752c96d2141a5642f17f5e14f0ad; README 9dab726d6239e965ac0a0e211565480e56d582ee.
 - Exact-head CI pending; no validation claim until all four required jobs pass. PR #2 remains Draft/open/unmerged.
+
+## Явная область полноты анализа coverage — 30 декабря 2026
+
+- API coverage теперь возвращает `analysis_scope` (`complete_event` или `returned_subset`) и булево `analysis_is_complete`. Это машинно-читаемый контракт: downstream-клиенты не должны угадывать полноту по тексту предупреждения.
+- Frontend показывает отдельную метку «Анализ полного набора связей» или «Анализ только показанной части» и уточняет предупреждение о лимите без ложного впечатления, что известен общий объём публикаций за пределами страницы.
+- Добавлены API-тесты для полного и ограниченного набора, обновлён Playwright fixture/assertion и README.
+- Коммиты: API `96fcab71b3c695332a38661392491f456e69175d`; API tests `de05f34cef953aa76567bec1e342c7275c5d069c`; UI `059af73ca809b91f761aa72206c70af82d0b3958`; browser test `7b2da5f8be7e50c42905c12e6b733845d80e9ac7`; README `86e57d3832fae492b0eef6262d2d2a121862c271`.
+- Проверка: CI #988 для предыдущего head `cc817226b3b1f416408e1dcf07f11941dcdc49d1` выполняется; Python и frontend уже прошли, browser и database ещё выполнялись. Новый exact-head CI для этих изменений должен пройти все четыре job; пока не считать изменения CI-проверенными.
+- PR #2 остаётся Draft/open/unmerged.
