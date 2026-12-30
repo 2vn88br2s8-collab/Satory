@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -65,7 +65,7 @@ class PostgresCatalogRepository:
                     JOIN osint.sources AS source ON source.id = spv.source_id
                     WHERE spv.id = :policy_version_id
                       AND spv.source_id = :source_id
-                      AND source.status = 'active'
+                      AND source.status IN ('active', 'candidate')
                       AND spv.reviewed_at IS NOT NULL
                       AND spv.recorded_to IS NULL
                       AND spv.valid_from <= now()
