@@ -202,3 +202,11 @@
 - Fixed the flagged formatting and import order in commits `9da752ab32557cd811d0aaefaf3ace2b30693580`, `ea9e421be915d77d55c1aa32be38c7fcbb5d0bd2`, `fe033006878c429fdef5be71a3829d95659d6ab9`, `dcd4795e73c31df8f97d05204e9e0199c6e08b84`, `e9254dfcb807a5d33785ace21d5e3bab586c2cf9`, and `1e74ce068803e2e7c9355bac3f039ee2f0996a84`.
 - A new exact-head PR workflow run has not yet appeared for head `1e74ce068803e2e7c9355bac3f039ee2f0996a84`; no lint/test pass is claimed. CI workflow supports `pull_request` and manual dispatch; the available GitHub connection does not expose a workflow-dispatch action.
 - PR #2 remains open, Draft, and unmerged.
+
+
+## FAOSTAT exact-head CI lint follow-up — 30 December 2026
+
+- CI run #1057 (`52828315429`) on PR head `2a2dc08e729b8d7988b7b04d721846545a95529f` failed only in the Python Ruff step: `I001` in `tests/test_faostat.py` and `E501` in `tests/test_faostat_service.py:206`. Python tests were skipped after lint failure; frontend, browser and database jobs passed.
+- Corrected the test import ordering and split the long fake-dependency assignment into separate statements. No production behavior or source activation changed.
+- A fresh exact-head CI run is required to validate Ruff and pytest. The workflow has `pull_request` and `workflow_dispatch` triggers; the connected GitHub integration does not expose manual workflow dispatch.
+- PR #2 remains open, Draft, and unmerged; FAOSTAT remains candidate-only and disabled pending source-policy and dataset-reuse review.
