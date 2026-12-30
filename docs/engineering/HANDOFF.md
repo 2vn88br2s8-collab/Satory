@@ -503,4 +503,4 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Documented `VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID`, optional `VITE_OIDC_AUDIENCE` and `VITE_OIDC_REDIRECT_URI` configuration in `frontend/README.md`.
 - Added a Playwright regression asserting the OIDC client exposes no token and fails closed when configuration is absent.
 - Important scope: the browser has not yet been wired to pass the OIDC token to `GET /api/v1/map/osm`; the existing globe fetch path remains unchanged until the next integration step. A real identity-provider round trip also requires deployment-specific issuer/client/redirect registration and CORS configuration.
-- CI must validate the new frontend auth module and browser regression on the exact final PR head. PR #2 remains Draft.
+- CI run `52725136753` passed all four jobs on exact feature head `8acc975b9945aa27ff9ebe2fefb5922ce7e1c732`: frontend build, Python Ruff/pytest, Chromium/Playwright browser smoke (including the OIDC fail-closed regression), and PostgreSQL 16/PostGIS plus persistent RSS ingestion. PR #2 remains Draft.
