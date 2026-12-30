@@ -12,8 +12,9 @@ Base branch: `main`
 - Six focused test modules were restored; `defusedxml>=0.7.1,<1.0` was added for safe IMF SDMX XML parsing.
 - Added migration `0013_statistical_dimensions` on the feature branch. It adds provider dataset identifiers, observation idempotency keys and metadata, queryable observation dimensions, and a unique country-place key.
 - Restored `statistics_repository.py` and `statistics_service.py` for policy-gated World Bank persistence.
+- Restored provider service modules for FRED, Eurostat, OECD and UNdata; they are not yet wired into the worker.
 - Added World Bank JSON support to the current endpoint repository and scheduler, and wired the World Bank service into the worker.
-- Added `scripts/verify_statistics_integration.py` and invoked it from `scripts/verify-ingestion-ci.sh`; it checks first persistence, repeated-snapshot idempotency, one dataset/version/observation, and three dimensions.
+- Added `scripts/verify_statistics_integration.py` and invoked it from `scripts/verify-ingestion-ci.sh`; it checks scheduler eligibility, first persistence, repeated-snapshot idempotency, one dataset/version/observation, and three dimensions. The synthetic endpoint is inserted by the privileged CI seed, not by the worker role.
 - Extended `database/ddl/verify_schema.sql` to assert the statistical persistence schema, idempotency indexes, and worker write permissions.
 - The change is intentionally isolated from `main`; do not merge until CI is green and persistence compatibility tests pass.
 - Snapshot recovery branch remains preserved: `recovery/statistics-snapshot-2026-12-30`. Do not merge its old history wholesale; selectively port compatible code.
@@ -23,7 +24,8 @@ Base branch: `main`
 
 - PR run #549 (run ID `52688087593`): frontend 3D globe build passed; PostgreSQL schema/RSS integration passed; Python Ruff failed on two import-order issues.
 - Main run #550 (run ID `52688328725`) was cancelled after the first import fix; its Python job showed the CAP module-spacing issue still needed correction.
-- Main run #560 (run ID `52688631237`) also failed Ruff on CAP import spacing; the import was normalized to two standard-library `import` statements with one blank line after the import block. Latest main fix: `32c4c813e24ca175a66699270596bf17997cb673`.
+- Main run #560 (run ID `52688631237`) failed Ruff on CAP import spacing; latest main fix normalized the standard-library imports: `32c4c813e24ca175a66699270596bf17997cb673`.
+- Main run #568 (run ID `52688842376`) passed Ruff but pytest found two regressions: CAP UTC timestamp normalization and NASA EONET canonical URL selection. Fixed on main in `0f62318d379736f2a3bc54d6eaa8288c9472a30c` and `dd709493612bcf2c19bbbada66465dd67d53806e`. Fresh main run #574 is pending/in progress.
 - Corrected CAP module spacing on both main and feature branch. Main latest commit: `b1a6617280d250995b58b5b453ef991490c7e7ae`; feature latest CAP fix: `29738ac6ccb23957a0bf61a6183a1f16fd5c51e2`.
 - Corrected the FRED test import grouping on feature branch: `548ad628e937ab613eb34c3f1ab20dccc17fce0f`.
 - Main CI run #554 (run ID `52688429303`) was still in progress when logged.
@@ -42,9 +44,9 @@ Base branch: `main`
 ## Next implementation sequence
 
 1. Recheck PR #2 and main CI. Fix any fresh failures; do not merge while red.
-2. Compare the recovered statistical repository/service SQL with migration 0013 and current source-policy/worker contracts. Check the remaining providers' data shape and generic persistence mapping.
-3. Add PostgreSQL integration coverage for dataset/version creation, duplicate snapshot idempotency, null observations, dimension persistence, and observation revisions/supersession.
-4. Confirm the new World Bank PostgreSQL integration test passes and fix any repository/schema/worker mismatches.
+2. Confirm the World Bank integration script works under the non-owner worker role and that schema migration 0013 is green.
+3. Compare recovered statistical repository/service SQL with migration 0013 and current source-policy/worker contracts. Check remaining providers' data shape and generic persistence mapping.
+4. Extend PostgreSQL integration coverage for null observations, dimension persistence, and observation revisions/supersession.
 5. Generalize the service contract and wire Eurostat, FRED, IMF, OECD, UNdata and CKAN.
 6. Add registry bootstrap candidates only with reviewed source terms, storage and retention policies; keep new providers disabled until approval.
 7. Update README/operator instructions only after the end-to-end path is runnable.
