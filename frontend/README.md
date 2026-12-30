@@ -43,3 +43,15 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 - Wikidata SPARQL is a complementary entity/authority enrichment source, not a complete POI map. It can add multilingual labels, official websites and linked identifiers when integrated through a cached backend.
 - Wikimapia has a documented API with bounding-box search, place geometry/polygons, categories and descriptions. Its API documentation states free access is for non-commercial use with attribution and requires an API key. Do not enable it for a commercial deployment until the applicable licence and terms are reviewed; keep its key server-side.
 - The public Overpass endpoints are best-effort community services, not production SLAs. Production use should proxy/cache queries via Satory ingestion and apply provider usage limits.
+
+## Global public telephone directory
+
+- Added a separate Cesium layer for publicly listed organization/business phone numbers in the current region.
+- The prototype queries OpenStreetMap Overpass for named objects carrying `phone` or `contact:phone`, then retains public POIs (amenity, shop, office, tourism, healthcare, craft, public transport, government, diplomatic, industrial, power, airport or railway categories) and excludes residential building tags.
+- Feature details preserve the raw number, contact number, fax where tagged, object name, category, address, source object ID and OSM URL. The number is not silently reformatted or assigned a guessed country code.
+- OSM phone tagging recommends international-format numbers where possible. OSM's contact tagging guidance says contact data belongs on POIs, not private addresses.
+- Wikidata phone number property P1329 is a complementary enrichment source. It is not complete and can include sensitive personal values; import only organization/facility records, with a valid reference and public source context.
+- No single authoritative worldwide phone directory exists. National sources must be inventoried country by country: official government/municipal directories, regulator and emergency-service directories, public business registers, health/education facility registers, and public utility/service directories. Each adapter must retain source URL, country, licence, retrieval time, update cadence and source record ID.
+- Bulk Wikidata extraction should use dumps or bounded cached backend jobs rather than large unbounded SPARQL scans. Never scrape services whose terms prohibit reuse (e.g. consumer map/search directories) or bulk personal subscriber listings.
+- Production needs a backend proxy/cache or self-hosted OSM regional extracts; public Overpass is best-effort and not a global bulk-download API. Add E.164 validation with country context and keep original source text alongside normalized values.
+- Scope excludes private residential subscriber listings and personal contact details of individuals; only organization/business/public-service POIs are in this layer.
