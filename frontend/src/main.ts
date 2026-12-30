@@ -82,7 +82,7 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
   "telephone-directory": { color: Color.fromCssColorString("#f0c35a"), size: 10 },
 };
 const MAX_MAP_RESPONSE_BYTES = 8 * 1024 * 1024;
-const API_BASE_URL = (import.meta.env.VITE_SATORY_API_BASE_URL ?? "").replace(/\/+$/, "");
+const API_BASE_URL = (import.meta.env.VITE_SATORI_API_BASE_URL ?? import.meta.env.VITE_SATORY_API_BASE_URL ?? "").replace(/\\/+$/, "");
 mountNewsPanel(viewer, API_BASE_URL);
 
 type OverpassPayload = {
