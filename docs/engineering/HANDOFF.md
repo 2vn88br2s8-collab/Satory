@@ -179,3 +179,15 @@
 - Added `tests/test_faostat.py` for CSV/dimension preservation, duplicate headers, authentication, bounded filter query, invalid selectors and response-size limits.
 - Updated catalogue readiness and README: client transport exists, but canonical adapter and worker dispatch are not yet wired. FAOSTAT remains candidate-only; no source is enabled and no license is inferred.
 - Validation: tests were added but not executed in this environment; exact-head CI must be checked. No live FAOSTAT request was made and no token was available or requested.
+
+
+## FAOSTAT canonical adapter and worker integration — 30 December 2026
+
+- Added `src/satory/faostat_service.py`: normalizes FAOSTAT annual domain rows into the existing `UNDataResult`/`UNDataObservation` shared schema. Item + element form the indicator key; area, item, element, year and other returned dimensions are retained, with flags/notes preserved as attributes.
+- Added annual-period validation and finite Decimal parsing. Invalid years, non-numeric values, non-finite values and empty responses fail closed.
+- Added `FAOSTATIngestionService`: validates explicit domain and bounded dimension filters, performs current reviewed-policy preflight before network access and raw object storage, persists via the shared immutable snapshot repository, and records fetch-run success/failure.
+- Wired `faostat_csv` into the ingestion endpoint allowlist and worker dispatch. Added `SATORY_FAOSTAT_API_TOKEN` as a worker-side `SecretStr` setting; it is passed in memory only and is not part of endpoint config or logs.
+- Extended shared persistence metadata with the FAO publisher identity and FAOSTAT API CSV format.
+- Added `tests/test_faostat_service.py` for dimension-preserving normalization, annual periods, numeric validation, policy denial before fetch/storage, missing-token failure, and successful shared-repository handoff.
+- FAOSTAT remains candidate-only. No source row is activated, no schedule is enabled, and dataset-specific licensing/reuse review remains mandatory.
+- Tests have not been run in this environment; verify Ruff/pytest and exact-head CI before considering this increment validated. No live API request was performed.
