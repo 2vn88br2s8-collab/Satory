@@ -26,6 +26,7 @@ class RecordingService:
         "worldbank_json",
         "ckan_catalog_json",
         "imf_sdmx3_json",
+        "ilostat_sdmx_csv",
     ],
 )
 def test_dispatch_source_endpoint_routes_provider_formats(endpoint_format: str) -> None:
