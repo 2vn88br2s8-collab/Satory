@@ -231,6 +231,21 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
+-- Synthetic IMF SDMX 3.0 endpoint for normalized observation persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000130',
+    '00000000-0000-4000-8000-000000000120',
+    'https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.STA/IFS/+/A.USA.PCPI',
+    'rest',
+    'imf_sdmx3_json',
+    true,
+    '{"agency":"IMF.STA","dataflow_id":"IFS","series_key":"A.USA.PCPI","dataset_name":"IMF CI Consumer Prices"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
 -- Synthetic OECD and UNdata endpoints for shared SDMX persistence integration.
 INSERT INTO osint.source_endpoints (
     id, source_id, endpoint_url, access_method, format, is_enabled, config
