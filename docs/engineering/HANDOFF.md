@@ -420,3 +420,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI #633 passed all three jobs on feature head `2886c63ffa03a4cf0d396c92f12cf05467258033`: Python (Ruff + pytest), frontend production build, and PostgreSQL 16/PostGIS schema plus persistent ingestion integration.
 - The passing database integration includes the current IMF CPI synthetic endpoint, its documented dimension order, scheduler admission and duplicate-snapshot persistence assertions.
 - No live IMF observation request or globe browser/CORS validation is claimed. PR #2 remains Draft until those release gates are completed.
+
+
+## Exact-head CI confirmation — 30 December 2026
+
+- CI #634 (run `52717189593`) completed successfully on exact feature head `cdd4f90558178f1553b4c3cb49db82627e14d5e6`.
+- All three jobs passed: Python (Ruff + pytest), frontend production build, and PostgreSQL 16/PostGIS integration.
+- This validates the current branch head for the existing CI suite. It does not replace the outstanding live IMF SDMX 3.0 response validation or browser/CORS testing of the globe's external data layers.
+- PR #2 remains Draft. Next: establish a repeatable browser-level smoke test for globe layer toggles, viewport refresh/cancellation, provider CORS behavior and feature-detail metadata; then validate a real official IMF observation response.
