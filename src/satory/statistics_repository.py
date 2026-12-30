@@ -763,6 +763,7 @@ class PostgresStatisticsRepository:
             "OECD": "Organisation for Economic Co-operation and Development",
             "FRED": "Federal Reserve Bank of St. Louis",
             "IMF": "International Monetary Fund",
+            "ILOSTAT": "International Labour Organization",
         }.get(provider, "United Nations Statistics Division")
         media_type = (
             "application/x-ndjson" if provider == "FRED"
