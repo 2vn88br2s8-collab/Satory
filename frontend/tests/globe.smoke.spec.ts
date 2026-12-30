@@ -123,6 +123,8 @@ test("telephone directory excludes the same residential building types as the AP
       { id: 20, tags: { name: "Public Cafe", amenity: "cafe", phone: "+101" } },
       { id: 21, tags: { name: "Public Office", office: "company", "contact:phone": "+102" } },
       { id: 22, tags: { name: "Unclassified", phone: "+103" } },
+      { id: 23, tags: { "name:en": "English-only public POI", amenity: "library", phone: "+104" } },
+      { id: 24, tags: { name: "Residential building part", amenity: "cafe", phone: "+105", "building:part": "house" } },
     );
     const selected = selectPublicPhoneDirectoryElements(records);
     return {
