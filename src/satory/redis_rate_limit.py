@@ -1,5 +1,4 @@
 from hashlib import sha256
-from math import ceil
 from time import time
 from uuid import uuid4
 
@@ -41,7 +40,12 @@ class RedisSlidingWindowRateLimiter:
         self.limit = limit
         self.window_seconds = window_seconds
         self._window_ms = max(1, int(window_seconds * 1000))
-        self._client = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
+        self._client = Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
 
     def check(self, subject: str) -> int | None:
         now_ms = int(time() * 1000)
