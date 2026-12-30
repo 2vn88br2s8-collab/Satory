@@ -278,7 +278,7 @@ def test_osm_map_endpoint_fails_closed_when_shared_limiter_is_unavailable(monkey
         raise AssertionError("request must not reach Overpass without shared limiter")
 
     monkeypatch.setattr(main, "osm_rate_limiter", Unavailable())
-    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    monkeypatch.setattr(main.overpass_service, "fetch", oversized_fetch)
     main.app.dependency_overrides[main.get_request_context] = lambda: context
     try:
         response = TestClient(main.app).get(
