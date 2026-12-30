@@ -193,3 +193,12 @@
 - Tests have not been run in this environment; verify Ruff/pytest and exact-head CI before considering this increment validated. No live API request was performed.
 
 - Compose follow-up: passed `SATORY_FAOSTAT_API_TOKEN` only into the worker service (not the API container); added a settings regression proving the token is optional and represented as a masked `SecretStr`. Compose rendering and tests await exact-head CI.
+
+
+## FAOSTAT CI lint correction — 30 December 2026
+
+- PR CI run 52827730663 (run #1053) exposed 13 Ruff errors after the FAOSTAT canonical adapter was integrated. The Python job stopped before shell syntax and pytest; frontend passed, while browser and database jobs were still running.
+- Findings were limited to line length in the FAOSTAT transport/service/catalogue and service tests, plus import ordering in `tests/test_faostat.py`.
+- Fixed the flagged formatting and import order in commits `9da752ab32557cd811d0aaefaf3ace2b30693580`, `ea9e421be915d77d55c1aa32be38c7fcbb5d0bd2`, `fe033006878c429fdef5be71a3829d95659d6ab9`, `dcd4795e73c31df8f97d05204e9e0199c6e08b84`, `e9254dfcb807a5d33785ace21d5e3bab586c2cf9`, and `1e74ce068803e2e7c9355bac3f039ee2f0996a84`.
+- A new exact-head PR workflow run has not yet appeared for head `1e74ce068803e2e7c9355bac3f039ee2f0996a84`; no lint/test pass is claimed. CI workflow supports `pull_request` and manual dispatch; the available GitHub connection does not expose a workflow-dispatch action.
+- PR #2 remains open, Draft, and unmerged.
