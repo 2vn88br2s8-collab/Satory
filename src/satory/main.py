@@ -16,6 +16,7 @@ from satory.ai_credentials import AICredentialInput, AICredentialVault, Credenti
 from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.community_api import router as community_router
+from satory.factcheck_api import router as factcheck_router
 from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
@@ -52,6 +53,7 @@ app = FastAPI(
 )
 app.include_router(community_router)
 app.include_router(news_router)
+app.include_router(factcheck_router)
 if settings.cors_allowed_origins:
     app.add_middleware(
         CORSMiddleware,
