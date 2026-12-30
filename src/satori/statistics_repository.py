@@ -12,10 +12,10 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, text
 
-from satory.eurostat import EurostatResult
-from satory.ingestion.repository import SourceEndpoint
-from satory.statistics import WorldBankResult
-from satory.undata import UNDataResult
+from satori.eurostat import EurostatResult
+from satori.ingestion.repository import SourceEndpoint
+from satori.statistics import WorldBankResult
+from satori.undata import UNDataResult
 
 
 @dataclass(frozen=True, slots=True)

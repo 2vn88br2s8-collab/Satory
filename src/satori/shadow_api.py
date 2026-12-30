@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from satory.shadow_redis import (
+from satori.shadow_redis import (
     RedisShadowSessionBroker,
     ShadowSessionCapacityError,
     ShadowSessionError,

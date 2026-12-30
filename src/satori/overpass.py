@@ -12,8 +12,8 @@ from urllib.parse import urlencode
 import httpx
 from redis.exceptions import RedisError
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_ELEMENTS = 5_000
