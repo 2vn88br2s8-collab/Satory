@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
     cors_allowed_origins: list[str] = Field(default_factory=list)
+    osm_rate_limit_requests: int = Field(default=60, ge=1, le=10_000)
+    osm_rate_limit_window_seconds: float = Field(default=60.0, gt=0, le=3600)
     object_storage_backend: str = "file"
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
