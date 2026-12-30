@@ -1,17 +1,17 @@
-# Satory Shadow — privacy and threat model
+# Satory Shade — privacy and threat model
 
 **Status:** accepted product requirement; session capability broker and cookie-only HTTP lifecycle implemented; browser/Tor runtime and deployment controls remain incomplete.  
 **Decision date:** 30 December 2026.
 
 ## Privacy promise
 
-Shadow must not require or infer a real-world identity. It must not collect personal information unless the user deliberately submits it for a clearly explained feature. The default mode is anonymous, disposable browsing.
+Shade must not require or infer a real-world identity. It must not collect personal information unless the user deliberately submits it for a clearly explained feature. The default mode is anonymous, disposable browsing.
 
 This is a data-minimization requirement, not a claim of absolute anonymity. The public HTTPS edge necessarily observes a network connection and may see a source IP unless a separate privacy-preserving access layer is used. The Tor destination sees a Tor exit/relay path, while Satory's gateway can technically observe requested onion destinations unless the design prevents or cryptographically limits that visibility. These limits must be disclosed honestly.
 
 ## Default data policy
 
-- No Shadow account requirement; no OIDC identity token is requested for anonymous browsing.
+- No Shade account requirement; no OIDC identity token is requested for anonymous browsing.
 - No name, email, phone, advertising ID, device fingerprint or contact-book access.
 - No third-party analytics, ad trackers, session replay, behavioural profiling or cross-site identifiers.
 - No persistent browsing history, visited URL log, page body, search query, referrer, cookie jar or downloaded-file archive on Satory servers.
@@ -53,7 +53,7 @@ This is a data-minimization requirement, not a claim of absolute anonymity. The 
 - A server-side remote browser means Satory infrastructure can technically observe page requests and content in memory. Removing logs reduces retained data but does not remove this technical visibility.
 - Tor does not prevent endpoint compromise, account disclosure on a site, user self-identification, traffic correlation or malicious content.
 - The user's mobile browser, keyboard, operating system, screenshots and network provider remain outside Satory's control.
-- Do not describe Shadow as providing guaranteed anonymity or as a full replacement for Tor Browser.
+- Do not describe Shade as providing guaranteed anonymity or as a full replacement for Tor Browser.
 
 ## Release gates
 
