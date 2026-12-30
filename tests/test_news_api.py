@@ -235,3 +235,58 @@ def test_event_source_coverage_groups_exact_content_hashes_without_claiming_orig
     assert group["origin_status"] == "unknown"
     assert all(item["origin_status"] == "unknown" for item in payload["items"])
     assert "article_content_fingerprint" in connection.statement
+
+
+def test_event_source_coverage_surfaces_similar_headlines_as_unverified_candidates():
+    event_id = uuid4()
+    rows = []
+    titles = [
+        "Regional authorities announce emergency closure of the central bridge",
+        "Regional authorities announce emergency closure of the central bridge today",
+    ]
+    for index, title in enumerate(titles):
+        rows.append({
+            "event_id": event_id,
+            "event_title": "Bridge closure",
+            "document_version_id": uuid4(),
+            "article_title": title,
+            "published_at": datetime(2026, 12, 30, index, tzinfo=UTC),
+            "captured_at": datetime(2026, 12, 30, index, tzinfo=UTC),
+            "source_url": f"https://{index}.example/report",
+            "source_id": uuid4(),
+            "source_name": f"Feed {index}",
+            "publisher_id": uuid4(),
+            "publisher_name": f"Publisher {index}",
+            "country_code": "UA",
+            "reliability_grade": "B",
+            "relation_type": "reports",
+            "relevance": 0.9,
+            "content_sha256": None,
+        })
+    client, _ = _client(rows)
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    candidates = response.json()["probable_headline_candidates"]
+    assert len(candidates) == 1
+    assert candidates[0]["method"] == "normalized_headline_similarity_v1"
+    assert candidates[0]["origin_status"] == "unknown"
+
+
+def test_event_source_coverage_does_not_flag_short_headlines():
+    from satory.news_api import _probable_headline_candidates
+
+    base = {
+        "document_version_id": str(uuid4()),
+        "title": "Short headline",
+        "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "A"},
+    }
+    other = {
+        **base,
+        "document_version_id": str(uuid4()),
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "B"},
+    }
+    assert _probable_headline_candidates([base, other]) == []
