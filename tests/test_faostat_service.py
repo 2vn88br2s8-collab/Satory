@@ -203,7 +203,10 @@ def test_faostat_service_policy_denial_happens_before_network_or_storage():
 
 
 def test_faostat_service_missing_token_fails_before_network_or_storage():
-    ingestion, statistics, store, client = FakeIngestion(), FakeStatistics(), FakeStore(), FakeClient()
+    ingestion = FakeIngestion()
+    statistics = FakeStatistics()
+    store = FakeStore()
+    client = FakeClient()
     service = FAOSTATIngestionService(ingestion, statistics, store, None, client)
     with pytest.raises(PermissionError, match="token is not configured"):
         asyncio.run(service.fetch_endpoint(ENDPOINT_ID))
