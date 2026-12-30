@@ -25,7 +25,6 @@ def _message():
                 "annotations": [
                     {"id": "imf-note", "title": "Official annotation"}
                 ],
-                "annotations": [0],
                 "dimensions": {
                     "dataSet": [],
                     "series": [
