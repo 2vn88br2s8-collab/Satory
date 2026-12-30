@@ -1,0 +1,114 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+from fastapi import HTTPException
+
+from satory.overpass import (
+    OverpassResponseCache,
+    OverpassService,
+    _bbox_text,
+    _build_query,
+)
+
+def test_bbox_and_query_templates_are_bounded_and_fixed():
+    assert _bbox_text(10, 20, 11, 21) == "20.00,10.00,21.00,11.00"
+    query = _build_query("government-institutions", "20.00,10.00,21.00,11.00")
+    assert '["office"="government"]' in query
+    assert "20.00,10.00,21.00,11.00" in query
+    with pytest.raises(ValueError, match="Invalid bounding box"):
+        _bbox_text(11, 20, 10, 21)
+    with pytest.raises(ValueError, match="Unsupported"):
+        _build_query("arbitrary-query", "20,10,21,11")
+
+
+def test_server_cache_enforces_ttl_lru_and_byte_limits():
+    now = [0.0]
+    cache = OverpassResponseCache(
+        ttl_seconds=10, max_entries=2, max_bytes=10, clock=lambda: now[0]
+    )
+    a = ({"id": "a"},)
+    b = ({"id": "b"},)
+    c = ({"id": "c"},)
+    cache.set("a", a, 4)
+    cache.set("b", b, 4)
+    assert cache.get("a") == a
+    cache.set("c", c, 4)
+    assert cache.get("b") is None
+    assert cache.get("a") == a
+    cache.set("oversized", ({"id": "x"},), 11)
+    assert cache.get("oversized") is None
+    now[0] = 10.0
+    assert cache.get("a") is None
+    assert cache.get("c") is None
+
+
+def test_phone_layer_filters_to_named_public_contacts_and_uses_shared_cache(monkeypatch):
+    payload = {
+        "elements": [
+            {"id": 1, "tags": {"name": "Unclassified", "phone": "+100"}},
+            {"id": 2, "tags": {"name": "Public Cafe", "amenity": "cafe", "phone": "+101"}},
+            {"id": 3, "tags": {"name": "Residential", "amenity": "cafe", "phone": "+102", "building": "house"}},
+            {"id": 4, "tags": {"name": "Public Office", "office": "company", "contact:phone": "+103"}},
+            {"id": 5, "tags": {"name": "Unnamed", "amenity": "cafe", "phone": "+104"}},
+        ]
+    }
+    calls = []
+    transport = httpx.MockTransport(
+        lambda request: (
+            calls.append(request)
+            or httpx.Response(200, json=payload, request=request)
+        )
+    )
+    monkeypatch.setattr("satory.overpass._PinnedHTTPTransport", lambda addresses: transport)
+
+    async def resolver(host, port):
+        assert host in {"overpass-api.de", "overpass.kumi.systems"}
+        assert port == 443
+        return ("203.0.113.10",)
+
+    service = OverpassService(resolver=resolver)
+
+    async def run():
+        first = await service.fetch(
+            "telephone-directory", west=10, south=20, east=11, north=21
+        )
+        second = await service.fetch(
+            "telephone-directory", west=10, south=20, east=11, north=21
+        )
+        return first, second
+
+    first, second = asyncio.run(run())
+    assert [item["id"] for item in first.elements] == [2, 4]
+    assert first.candidate_count == 2
+    assert first.cache_hit is False
+    assert second.cache_hit is True
+    assert len(calls) == 1
+
+
+def test_overpass_rejects_worldwide_viewport_before_network():
+    async def run():
+        service = OverpassService(resolver=lambda *_: None)
+        return await service.fetch(
+            "telephone-directory", west=-180, south=-90, east=180, north=90
+        )
+
+    with pytest.raises(ValueError, match="Zoom in"):
+        asyncio.run(run())
+
+
+def test_overpass_rejects_oversized_response_without_caching(monkeypatch):
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"x" * 20, request=request)
+    )
+    monkeypatch.setattr("satory.overpass._PinnedHTTPTransport", lambda addresses: transport)
+
+    async def resolver(host, port):
+        return ("203.0.113.10",)
+
+    service = OverpassService(resolver=resolver, max_response_bytes=10)
+    with pytest.raises(Exception, match="All approved Overpass endpoints failed"):
+        asyncio.run(service.fetch(
+            "government-institutions", west=10, south=20, east=11, north=21
+        ))
