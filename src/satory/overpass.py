@@ -196,6 +196,12 @@ class RedisOverpassResponseCache:
         raw = self._client.get(redis_key)
         if raw is None:
             return None
+        # Treat an unexpectedly oversized Redis value as corrupt cache data.
+        # This keeps deserialization bounded even if the cache was populated
+        # by an older or misconfigured writer.
+        if len(raw) > self._max_bytes:
+            self._client.delete(redis_key)
+            return None
         try:
             payload = json.loads(raw)
         except (TypeError, UnicodeDecodeError, json.JSONDecodeError):
