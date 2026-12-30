@@ -85,7 +85,7 @@ def news_events(
                 SELECT el.geom, el.location_role, el.precision_level, el.accuracy_m
                 FROM osint.event_locations AS el
                 WHERE el.event_id = e.id AND el.geom IS NOT NULL
-                ORDER BY el.recorded_from DESC, el.id DESC
+                ORDER BY el.id DESC
                 LIMIT 1
             ) AS loc ON true
             WHERE (
