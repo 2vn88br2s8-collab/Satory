@@ -250,11 +250,7 @@ def event_source_coverage(
               ON s.id = d.source_id AND s.status = 'active'
             LEFT JOIN osint.source_publishers AS sp ON sp.id = s.publisher_id
             LEFT JOIN LATERAL (
-                SELECT afr.content_sha256
-                FROM osint.article_fetch_results AS afr
-                WHERE afr.document_version_id = dv.id
-                ORDER BY afr.fetched_at DESC, afr.created_at DESC
-                LIMIT 1
+                SELECT osint.article_content_fingerprint(dv.id) AS content_sha256
             ) AS latest_fetch ON true
             WHERE e.id = :event_id
             ORDER BY ed.relevance DESC NULLS LAST, dv.published_at DESC NULLS LAST,
