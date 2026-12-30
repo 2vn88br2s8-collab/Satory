@@ -60,12 +60,12 @@ test("anonymous thread and feedback submissions use a short-lived guest session"
   await page.locator('[data-thread-form] input[name="title"]').fill("Test title");
   await page.locator('[data-thread-form] textarea[name="body"]').fill("Test body");
   await page.locator('[data-thread-form] button[type="submit"]').click();
-  await expect(page.getByRole("status")).toContainText("ожидает модерации");
+  await expect(page.locator("[data-community-status]")).toContainText("ожидает модерации");
 
   await page.getByRole("tab", { name: "Обратная связь" }).click();
   await page.locator('[data-feedback-form] textarea[name="message"]').fill("Feedback text");
   await page.locator('[data-feedback-form] button[type="submit"]').click();
-  await expect(page.getByRole("status")).toContainText("feedback-1");
+  await expect(page.locator("[data-community-status]")).toContainText("feedback-1");
   expect(calls).toHaveLength(2);
   expect(calls.every((call) => call.token === "opaque-test-guest-token")).toBe(true);
   expect(JSON.parse(calls[0].body)).toEqual({ title: "Test title", body: "Test body" });
@@ -84,5 +84,5 @@ test("moderation tab fails closed for a non-admin identity", async ({ page }) =>
   await page.getByRole("button", { name: "Сообщество" }).click();
   await page.getByRole("tab", { name: "Модерация" }).click();
   await expect(page.locator("[data-moderation]")).toContainText("Доступ к очереди модерации закрыт");
-  await expect(page.getByRole("status")).toContainText("platform administrator required");
+  await expect(page.locator("[data-community-status]")).toContainText("platform administrator required");
 });
