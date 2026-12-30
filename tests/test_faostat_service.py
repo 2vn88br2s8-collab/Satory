@@ -19,20 +19,22 @@ def _result(rows=None):
         "Flag", "Flag Description", "Note",
     )
     if rows is None:
-        rows = [{
-        "Area Code (M49)": "840",
-        "Area": "United States of America",
-        "Item Code (CPC)": "C",
-        "Item": "Crops",
-        "Element Code": "5510",
-        "Element": "Production",
-        "Year": "2024",
-        "Unit": "tonnes",
-        "Value": "123.50",
-        "Flag": "A",
-        "Flag Description": "Official figure",
-        "Note": "Source note",
-    }]
+        rows = [
+            {
+                "Area Code (M49)": "840",
+                "Area": "United States of America",
+                "Item Code (CPC)": "C",
+                "Item": "Crops",
+                "Element Code": "5510",
+                "Element": "Production",
+                "Year": "2024",
+                "Unit": "tonnes",
+                "Value": "123.50",
+                "Flag": "A",
+                "Flag Description": "Official figure",
+                "Note": "Source note",
+            }
+        ]
     return FAOSTATResult(
         language="en",
         domain_code="QCL",
