@@ -200,18 +200,8 @@ const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string
     title: "Телефонные справочники",
     max: 1.5,
     query: (bbox) => '[out:json][timeout:25];(' +
-      'nwr["phone"]["name"]["amenity"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["amenity"](' + bbox + ');' +
-      'nwr["phone"]["name"]["shop"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["shop"](' + bbox + ');' +
-      'nwr["phone"]["name"]["office"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["office"](' + bbox + ');' +
-      'nwr["phone"]["name"]["tourism"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["tourism"](' + bbox + ');' +
-      'nwr["phone"]["name"]["healthcare"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["healthcare"](' + bbox + ');' +
-      'nwr["phone"]["name"]["craft"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"]["craft"](' + bbox + '););out center tags;',
+      'nwr["phone"]["name"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"](' + bbox + '););out center tags;',
   },
   "places-and-landmarks": {
     title: "Места и достопримечательности",
