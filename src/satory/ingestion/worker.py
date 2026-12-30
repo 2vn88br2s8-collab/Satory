@@ -141,7 +141,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             try:
                 if job.job_type == "fetch_source":
                     endpoint = repository.get_enabled_endpoint(job.object_id)
-                    if endpoint.format == "eurostat_json":
+                    if endpoint.format == "eurostat_jsonstat":
                         await eurostat_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "worldbank_json":
                         await world_bank_service.fetch_endpoint(job.object_id)
