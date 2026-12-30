@@ -225,3 +225,10 @@
 - Ruff's diagnostic only identified the import block, not a production-code issue. Reworked the test to import the FAOSTAT module through the package namespace, avoiding the prior two direct-import arrangement. Commit: `4eae17ddafe248e644d040c36a1d9e660b7af836`.
 - The new exact-head CI has not appeared yet. No Ruff or pytest pass is claimed for the latest correction.
 - FAOSTAT remains candidate-only; no endpoint activation or schedule was added. PR #2 remains open, Draft and unmerged.
+
+
+## FAOSTAT worker dispatch regression — 30 December 2026
+
+- Extended the shared provider-dispatch regression matrix to include `faostat_csv`, checking that FAOSTAT routes to its dedicated service rather than the generic fallback.
+- Commit: `2498051dbbdd491aef7a5a46167cebe742bff1f2`.
+- This is a focused test-only change; FAOSTAT remains candidate-only and disabled pending source-policy and dataset-reuse review. Exact-head CI remains pending.
