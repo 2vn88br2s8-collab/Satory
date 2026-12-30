@@ -5,8 +5,12 @@ from uuid import uuid4
 
 import httpx
 
+from satory.catalog_repository import PostgresCatalogRepository
+from satory.ckan_service import CKANCatalogIngestionService
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.eurostat_service import EurostatIngestionService
+from satory.fred_service import FREDIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -19,7 +23,11 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
+from satory.oecd_service import OECDIngestionService
 from satory.search import BGE_M3_MODEL_KEY
+from satory.statistics_repository import PostgresStatisticsRepository
+from satory.statistics_service import WorldBankIngestionService
+from satory.undata_service import UNDataIngestionService
 
 logger = logging.getLogger("satory.worker")
 
@@ -36,6 +44,38 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
         object_store = create_object_store(settings)
+        statistics_repository = PostgresStatisticsRepository(engine)
+        statistics_service = WorldBankIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        eurostat_service = EurostatIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        undata_service = UNDataIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        oecd_service = OECDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        fred_service = FREDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            settings.fred_api_token,
+        )
+        catalog_service = CKANCatalogIngestionService(
+            repository,
+            PostgresCatalogRepository(engine),
+            object_store,
+        )
         embedding_service = None
         if settings.embedding_endpoint:
             if (
@@ -55,7 +95,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             embedding_service = EmbeddingService(engine, embedding_provider)
         service = RSSIngestionService(
             repository,
-            MultiSourceAdapter(client),
+            MultiSourceAdapter(client, firms_map_key=settings.firms_map_key),
             object_store,
         )
         article_service = ArticleFetchService(
@@ -113,7 +153,21 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
             try:
                 if job.job_type == "fetch_source":
-                    await service.fetch_endpoint(job.object_id)
+                    endpoint = repository.get_enabled_endpoint(job.object_id)
+                    if endpoint.format == "worldbank_json":
+                        await statistics_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "eurostat_jsonstat":
+                        await eurostat_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "undata_sdmx_csv":
+                        await undata_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "oecd_sdmx_csv":
+                        await oecd_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "fred_v2_release_json":
+                        await fred_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "ckan_catalog_json":
+                        await catalog_service.fetch_endpoint(job.object_id)
+                    else:
+                        await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":

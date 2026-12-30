@@ -15,7 +15,15 @@ def main() -> None:
     add.add_argument("--source-type", required=True)
     add.add_argument("--endpoint-url", required=True)
     add.add_argument("--access-method", choices=("rss", "atom", "rest"), default="rss")
-    add.add_argument("--format", choices=("rss", "atom", "xml", "geojson"), default="rss")
+    add.add_argument(
+        "--format",
+        choices=(
+            "rss", "atom", "xml", "geojson", "firms_csv",
+            "worldbank_json", "eurostat_jsonstat", "undata_sdmx_csv",
+            "oecd_sdmx_csv", "fred_v2_release_json", "ckan_catalog_json",
+        ),
+        default="rss",
+    )
     add.add_argument("--poll-seconds", type=int, default=3600)
     add.add_argument("--country-code")
     add.add_argument("--language")

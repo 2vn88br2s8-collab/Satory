@@ -2,15 +2,17 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from sqlalchemy.exc import SQLAlchemyError
 
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
+from satory.webcams import WindyWebcamsClient
 
 settings = get_settings()
 search_service = PostgresSearchService()
@@ -98,6 +100,49 @@ def map_events(
         event_type=event_type,
         limit=limit,
     )
+
+
+@app.get("/api/v1/map/webcams", tags=["map"])
+async def map_webcams(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    west: Annotated[float, Query(ge=-180, le=180)],
+    south: Annotated[float, Query(ge=-90, le=90)],
+    east: Annotated[float, Query(ge=-180, le=180)],
+    north: Annotated[float, Query(ge=-90, le=90)],
+    response: Response,
+    zoom: Annotated[int, Query(ge=0, le=4)] = 2,
+) -> dict[str, object]:
+    if south >= north or west >= east:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="webcam viewport must be a non-crossing WGS84 bounding box",
+        )
+    if not settings.windy_webcams_api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Windy Webcams provider is not configured",
+        )
+    try:
+        provider = WindyWebcamsClient(settings.windy_webcams_api_key)
+        result = await provider.fetch_map(
+            west=west,
+            south=south,
+            east=east,
+            north=north,
+            zoom=zoom,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="invalid webcam viewport",
+        ) from exc
+    except SourceFetchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="webcam provider is temporarily unavailable",
+        ) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @app.get("/api/v1/search", tags=["search"])

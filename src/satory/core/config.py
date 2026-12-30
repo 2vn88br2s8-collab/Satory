@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     )
     embedding_dimension: int = 1024
     embedding_batch_size: int = 16
+    firms_map_key: str | None = None
+    windy_webcams_api_key: str | None = None
+    fred_api_token: str | None = None
 
 
 @lru_cache

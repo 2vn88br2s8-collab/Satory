@@ -178,3 +178,26 @@ The globe is a visualization and exploration surface, not the canonical data sto
 - The closed field indicates the event lifecycle status, but the provider notes that it may not precisely represent the absolute end.
 - Keep EONET category/source references and original event URL with each ingested record; do not convert curated metadata into an independently verified incident.
 - Current CI fixture is synthetic. It validates parsing and persistence shape, not live NASA connectivity or real-world event accuracy.
+
+
+## Common Alerting Protocol (CAP) integration
+
+The ingestion worker now extracts embedded CAP 1.2 alerts from RSS/Atom entries using a hardened XML parser. It preserves issuer, identifier, sent time, status, message type, scope, references, multilingual info blocks, severity, urgency, certainty, effective/onset/expiry, instructions, area descriptions, geocodes and valid polygon geometry. CAP circles are retained as source geometry descriptions; they are not silently converted into approximate polygons. CAP Update/Cancel messages remain separate source messages and must be reconciled through their references before presenting a current alert state.
+
+- [OASIS CAP 1.2 specification](https://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html): canonical message semantics and WGS84 polygon/circle representation.
+- [WMO SWIC CAP sources](https://severeweather.wmo.int/sources.html): directory of 151 issuing organizations and their RSS/Atom CAP feeds. This is a discovery directory, not proof of complete country/hazard coverage.
+- [WMO SWIC CAP statistics](https://severeweather.wmo.int/feeds.html): published counts of CAP messages by issuing organization; zero records do not prove absence of warnings.
+- [WMO CAP notes](https://severeweather.wmo.int/note.html): explains why a country may have warnings that are not present in the CAP aggregation.
+- Ukraine candidate feed: `https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-ukraine`. It is registered as a disabled candidate; no live connectivity or reuse permission is claimed until reviewed.
+- [GDACS API](https://www.gdacs.org/gdacsapi/swagger/index.html) remains a separate international hazard source, not a substitute for national warning authorities.
+
+CAP is a transport/message standard, not a guarantee of truth, authenticity or completeness. Validate issuers against official authority registries where available, preserve the original message, and reconcile Alert/Update/Cancel through CAP identifiers and references. CAP weather warnings do not represent air-raid or civil-defence siren coverage unless the issuing authority explicitly publishes those hazard types.
+
+## Government and private statistics / analysis institutions
+
+See [the country-by-country institutional source registry](institutional-registry.md) for the discovery taxonomy, international APIs (World Bank, Eurostat, UNdata, IMF, OECD, FRED), private-provider due diligence queue, required metadata and phased integration plan. It is a discovery baseline, not a claim that these providers have already been connected.
+
+
+## Public webcams and street-level imagery
+
+See [the global webcam source plan](webcams.md). Windy Webcams API v3 supports viewport map clusters and camera details; the backend-only adapter and authenticated map endpoint are implemented, but no API key or live feed has been configured. KartaView is a separate historical street-imagery source, not a live webcam network. Municipal and road-authority traffic cameras must be discovered country by country. No source provides complete live coverage of every street.

@@ -3,7 +3,8 @@ import hashlib
 import json
 from dataclasses import replace
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -11,6 +12,16 @@ import httpx
 from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
+from satory.ckan import CKANCatalogResult, CKANPage
+from satory.ckan_service import CKANCatalogIngestionService
+from satory.catalog_repository import PostgresCatalogRepository
+from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
+from satory.fred_service import FREDIngestionService
+from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
+from satory.eurostat_service import EurostatIngestionService
+from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satory.undata_service import UNDataIngestionService
+from satory.oecd_service import OECDIngestionService
 from satory.ingestion.article_fetcher import ExtractedArticle
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService
@@ -26,6 +37,9 @@ from satory.ingestion.service import RSSIngestionService
 from satory.map import PostgresMapService
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satory.ingestion.storage import FileObjectStore
+from satory.statistics import WorldBankObservation, WorldBankResult
+from satory.statistics_repository import PostgresStatisticsRepository
+from satory.statistics_service import WorldBankIngestionService
 
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000100")
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000101")
@@ -35,6 +49,18 @@ APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 APPROVED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000121")
 STALE_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000122")
 APPROVED_POLICY_VERSION_ID = UUID("00000000-0000-4000-8000-000000000123")
+WORLD_BANK_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000160")
+WORLD_BANK_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000161")
+EUROSTAT_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000170")
+EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000171")
+UNDATA_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000180")
+UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000181")
+OECD_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000190")
+OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000191")
+FRED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000200")
+FRED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000201")
+CKAN_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000720")
+CKAN_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000721")
 
 FEED_XML = b"""<?xml version="1.0"?>
 <rss version="2.0">
@@ -73,6 +99,97 @@ class StaticArticleFetcher:
             raw_html=raw_html,
         )
 
+
+
+class StaticCKANClient:
+    """Deterministic CKAN package_search response for database integration tests."""
+
+    def __init__(self, result: CKANCatalogResult) -> None:
+        self._result = result
+
+    async def search(self, endpoint_url, *, query, rows=50, max_pages=None):
+        if (
+            "data.gov.uk/api/3/action/package_search" not in endpoint_url
+            or query != "statistics"
+            or rows != 10
+            or max_pages != 2
+        ):
+            raise AssertionError("CKAN client received unexpected endpoint config")
+        return self._result
+
+
+class StaticFREDClient:
+    """Deterministic FRED API v2 release response for database integration tests."""
+
+    def __init__(self, result: FREDReleaseResult) -> None:
+        self._result = result
+
+    async def fetch_release(self, release_id):
+        if release_id != 18:
+            raise AssertionError("FRED client received unexpected release ID")
+        return self._result
+
+
+class StaticOECDClient:
+    """Deterministic OECD SDMX CSV response for database integration tests."""
+
+    def __init__(self, result: UNDataResult) -> None:
+        self._result = result
+
+    async def fetch_dataset(
+        self, dataflow_ref, *, series_key, start_period=None, end_period=None
+    ):
+        if (
+            dataflow_ref != "OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0"
+            or series_key != "A.DE+FR.."
+            or start_period != "2020"
+            or end_period != "2024"
+        ):
+            raise AssertionError("OECD client received unexpected endpoint config")
+        return self._result
+
+
+class StaticUNDataClient:
+    """Deterministic UNdata CSV response for database integration tests."""
+
+    def __init__(self, result: UNDataResult) -> None:
+        self._result = result
+
+    async def fetch_dataflow(
+        self, dataflow_id, *, series_key, start_period=None, end_period=None
+    ):
+        if (
+            dataflow_id != "UNSD,DF_TEST,1.0"
+            or series_key != "A.DE+FR.SP.POP.TOTL.PS"
+            or start_period != "2020"
+            or end_period != "2024"
+        ):
+            raise AssertionError("UNdata client received unexpected endpoint config")
+        return self._result
+
+
+class StaticEurostatClient:
+    """Deterministic Eurostat JSON-stat response for database integration tests."""
+
+    def __init__(self, result: EurostatResult) -> None:
+        self._result = result
+
+    async def fetch_dataset(self, dataset_code, *, filters=None, language="EN"):
+        if dataset_code != "nama_10_gdp" or filters != {"geo": "DE", "time": "2024"}:
+            raise AssertionError("Eurostat client received unexpected endpoint config")
+        return self._result
+
+
+class StaticWorldBankClient:
+    """Deterministic World Bank response for database integration tests."""
+
+    def __init__(self, result: WorldBankResult) -> None:
+        self._result = result
+
+    async def fetch_indicator(self, *, country, indicators, date_range=None):
+        if country != "all" or indicators != "SP.POP.TOTL":
+            raise AssertionError("World Bank client received unexpected endpoint config")
+        return self._result
 
 
 class StaticEmbeddingProvider:
@@ -952,6 +1069,903 @@ async def run_check() -> None:
             pass
         else:
             raise AssertionError("A superseded source policy was allowed to fetch an article")
+
+        world_bank_endpoint = repository.get_enabled_endpoint(WORLD_BANK_ENDPOINT_ID)
+        world_bank_result = WorldBankResult(
+            country_selector="all",
+            indicator_codes=("SP.POP.TOTL",),
+            pagination={"page": 1, "pages": 1, "per_page": 1000, "total": 2},
+            provider_metadata={"lastupdated": "2026-12-01"},
+            observations=(
+                WorldBankObservation(
+                    country_code="US",
+                    country_iso3="USA",
+                    country_name="United States",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    value=Decimal("334914895"),
+                    unit="people",
+                    observation_status=None,
+                    decimal_places=0,
+                    footnote=None,
+                ),
+                WorldBankObservation(
+                    country_code="GB",
+                    country_iso3="GBR",
+                    country_name="United Kingdom",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    value=None,
+                    unit="people",
+                    observation_status="F",
+                    decimal_places=0,
+                    footnote="Synthetic missing/forecast fixture.",
+                ),
+            ),
+            raw_pages=(
+                b'{"page":1,"pages":1,"per_page":1000,"total":2}\\n'
+                b'{"fixture":"synthetic World Bank observation page"}',
+            ),
+            fetched_at=datetime.now(UTC),
+        )
+        statistics_service = WorldBankIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticWorldBankClient(world_bank_result),
+        )
+        first_statistics = await statistics_service.fetch_endpoint(WORLD_BANK_ENDPOINT_ID)
+        second_statistics = await statistics_service.fetch_endpoint(WORLD_BANK_ENDPOINT_ID)
+        if first_statistics.observations_saved != 2 or first_statistics.duplicate_snapshot:
+            raise AssertionError("World Bank snapshot did not persist both observations")
+        if second_statistics.observations_saved != 0 or not second_statistics.duplicate_snapshot:
+            raise AssertionError("Repeated World Bank snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            statistics_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'WDI') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('US','GB')) AS places
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+            missing_observation = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'footnote' AS footnote
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_iso3' = 'GBR'
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+            numeric_observation = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_iso3' = 'USA'
+                    """
+                ),
+                {"source_id": WORLD_BANK_SOURCE_ID},
+            ).mappings().one()
+        expected_statistics = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 6,
+            "places": 2,
+        }
+        if dict(statistics_counts) != expected_statistics:
+            raise AssertionError(
+                f"Unexpected statistical persistence counts: {dict(statistics_counts)}"
+            )
+        if missing_observation["value_json"] != {"missing": True}:
+            raise AssertionError("Null statistical observation was not preserved as missing")
+        if missing_observation["quality_flag"] != "forecast":
+            raise AssertionError("World Bank forecast status was not preserved")
+        if not missing_observation["footnote"]:
+            raise AssertionError("World Bank observation footnote was not preserved")
+        if numeric_observation["value_numeric"] != Decimal("334914895"):
+            raise AssertionError("World Bank numeric observation was not persisted exactly")
+        if numeric_observation["country_code"] != "US":
+            raise AssertionError("World Bank country observation was not linked to its place")
+
+        eurostat_endpoint = repository.get_enabled_endpoint(EUROSTAT_ENDPOINT_ID)
+        eurostat_dimensions_de = (
+            EurostatDimension("freq", "A", "Annual"),
+            EurostatDimension("unit", "MIO_EUR", "Million euro"),
+            EurostatDimension("geo", "DE", "Germany"),
+            EurostatDimension("time", "2024", "2024"),
+        )
+        eurostat_dimensions_fr = (
+            EurostatDimension("freq", "A", "Annual"),
+            EurostatDimension("unit", "MIO_EUR", "Million euro"),
+            EurostatDimension("geo", "FR", "France"),
+            EurostatDimension("time", "2024", "2024"),
+        )
+        eurostat_result = EurostatResult(
+            dataset_code="nama_10_gdp",
+            filters={"geo": "DE", "time": "2024"},
+            provider_metadata={
+                "label": "GDP and main components",
+                "source": "ESTAT",
+                "updated": "2026-12-29T11:00:00+0100",
+                "dimension_ids": ["freq", "unit", "geo", "time"],
+                "dimension_sizes": [1, 1, 2, 1],
+                "total_cells": 2,
+                "returned_observations": 2,
+            },
+            observations=(
+                EurostatObservation(
+                    dataset_code="nama_10_gdp",
+                    indicator_code="EUROSTAT:nama_10_gdp",
+                    indicator_name="GDP and main components",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("4200.5"),
+                    status="p",
+                    dimensions=eurostat_dimensions_de,
+                ),
+                EurostatObservation(
+                    dataset_code="nama_10_gdp",
+                    indicator_code="EUROSTAT:nama_10_gdp",
+                    indicator_name="GDP and main components",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="Million euro",
+                    value=None,
+                    status="m",
+                    dimensions=eurostat_dimensions_fr,
+                ),
+            ),
+            raw_payload=b'{"version":"2.0","class":"dataset","synthetic":true}',
+            fetched_at=datetime.now(UTC),
+        )
+        eurostat_service = EurostatIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticEurostatClient(eurostat_result),
+        )
+        first_eurostat = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+        second_eurostat = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+        if first_eurostat.observations_saved != 2 or first_eurostat.duplicate_snapshot:
+            raise AssertionError("Eurostat snapshot did not persist both observations")
+        if second_eurostat.observations_saved != 0 or not second_eurostat.duplicate_snapshot:
+            raise AssertionError("Repeated Eurostat snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            eurostat_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'nama_10_gdp') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+            missing_eurostat = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'status' AS status
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+            provisional_eurostat = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": EUROSTAT_SOURCE_ID},
+            ).mappings().one()
+        expected_eurostat = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 8,
+            "places": 2,
+        }
+        if dict(eurostat_counts) != expected_eurostat:
+            raise AssertionError(
+                f"Unexpected Eurostat persistence counts: {dict(eurostat_counts)}"
+            )
+        if missing_eurostat["value_json"] != {"missing": True}:
+            raise AssertionError("Eurostat missing observation was not preserved")
+        if missing_eurostat["quality_flag"] != "missing" or missing_eurostat["status"] != "m":
+            raise AssertionError("Eurostat missing status was not preserved")
+        if provisional_eurostat["value_numeric"] != Decimal("4200.5"):
+            raise AssertionError("Eurostat numeric observation was not persisted")
+        if provisional_eurostat["quality_flag"] != "provisional":
+            raise AssertionError("Eurostat provisional status was not preserved")
+        if provisional_eurostat["country_code"] != "DE":
+            raise AssertionError("Eurostat country observation was not linked to its place")
+
+        undata_endpoint = repository.get_enabled_endpoint(UNDATA_ENDPOINT_ID)
+        undata_dimensions_de = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "DE", "Germany"),
+            UNDataDimension("INDICATOR", "SP.POP.TOTL", "Population, total"),
+            UNDataDimension("UNIT_MEASURE", "PS", "Persons"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        undata_dimensions_fr = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "FR", "France"),
+            UNDataDimension("INDICATOR", "SP.POP.TOTL", "Population, total"),
+            UNDataDimension("UNIT_MEASURE", "PS", "Persons"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        undata_result = UNDataResult(
+            dataflow_id="UNSD,DF_TEST,1.0",
+            series_key="A.DE+FR.SP.POP.TOTL.PS",
+            filters={"startPeriod": "2020", "endPeriod": "2024"},
+            provider_metadata={
+                "provider": "UNdata",
+                "dataflow_id": "UNSD,DF_TEST,1.0",
+                "series_key": "A.DE+FR.SP.POP.TOTL.PS",
+                "headers": [
+                    "FREQ", "REF_AREA", "INDICATOR", "UNIT_MEASURE",
+                    "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS",
+                ],
+                "returned_observations": 2,
+            },
+            observations=(
+                UNDataObservation(
+                    dataflow_id="UNSD,DF_TEST,1.0",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="PS",
+                    value=Decimal("84000000"),
+                    status="p",
+                    dimensions=undata_dimensions_de,
+                    attributes={"OBS_STATUS": "p", "OBS_COMMENT": "Provisional"},
+                ),
+                UNDataObservation(
+                    dataflow_id="UNSD,DF_TEST,1.0",
+                    indicator_code="SP.POP.TOTL",
+                    indicator_name="Population, total",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="PS",
+                    value=None,
+                    status="m",
+                    dimensions=undata_dimensions_fr,
+                    attributes={"OBS_STATUS": "m", "OBS_COMMENT": "Missing"},
+                ),
+            ),
+            raw_payload=b"FREQ,REF_AREA,OBS_VALUE\\nA,DE,84000000\\nA,FR,\\n",
+            fetched_at=datetime.now(UTC),
+        )
+        undata_service = UNDataIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticUNDataClient(undata_result),
+        )
+        first_undata = await undata_service.fetch_endpoint(UNDATA_ENDPOINT_ID)
+        second_undata = await undata_service.fetch_endpoint(UNDATA_ENDPOINT_ID)
+        if first_undata.observations_saved != 2 or first_undata.duplicate_snapshot:
+            raise AssertionError("UNdata snapshot did not persist both observations")
+        if second_undata.observations_saved != 0 or not second_undata.duplicate_snapshot:
+            raise AssertionError("Repeated UNdata snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            undata_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = 'UNSD,DF_TEST,1.0') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+            missing_undata = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'status' AS status,
+                           o.metadata->'attributes'->>'OBS_COMMENT' AS comment
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+            provisional_undata = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": UNDATA_SOURCE_ID},
+            ).mappings().one()
+        expected_undata = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 10,
+            "places": 2,
+        }
+        if dict(undata_counts) != expected_undata:
+            raise AssertionError(
+                f"Unexpected UNdata persistence counts: {dict(undata_counts)}"
+            )
+        if missing_undata["value_json"] != {"missing": True}:
+            raise AssertionError("UNdata missing observation was not preserved")
+        if missing_undata["quality_flag"] != "missing" or missing_undata["status"] != "m":
+            raise AssertionError("UNdata missing status was not preserved")
+        if missing_undata["comment"] != "Missing":
+            raise AssertionError("UNdata observation attributes were not preserved")
+        if provisional_undata["value_numeric"] != Decimal("84000000"):
+            raise AssertionError("UNdata numeric observation was not persisted")
+        if provisional_undata["quality_flag"] != "provisional":
+            raise AssertionError("UNdata provisional status was not preserved")
+        if provisional_undata["country_code"] != "DE":
+            raise AssertionError("UNdata country observation was not linked to its place")
+
+        oecd_endpoint = repository.get_enabled_endpoint(OECD_ENDPOINT_ID)
+        oecd_dimensions_de = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "DE", "Germany"),
+            UNDataDimension("MEASURE", "GDP", "Gross domestic product"),
+            UNDataDimension("UNIT_MEASURE", "MIO_EUR", "Million euro"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        oecd_dimensions_fr = (
+            UNDataDimension("FREQ", "A", "Annual"),
+            UNDataDimension("REF_AREA", "FR", "France"),
+            UNDataDimension("MEASURE", "GDP", "Gross domestic product"),
+            UNDataDimension("UNIT_MEASURE", "MIO_EUR", "Million euro"),
+            UNDataDimension("TIME_PERIOD", "2024", "2024"),
+        )
+        oecd_result = UNDataResult(
+            dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+            series_key="A.DE+FR..",
+            filters={
+                "startPeriod": "2020",
+                "endPeriod": "2024",
+                "dimensionAtObservation": "AllDimensions",
+            },
+            provider_metadata={
+                "provider": "OECD",
+                "dataflow_id": "OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                "series_key": "A.DE+FR..",
+                "headers": [
+                    "FREQ", "REF_AREA", "MEASURE", "UNIT_MEASURE",
+                    "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS",
+                ],
+                "returned_observations": 2,
+            },
+            observations=(
+                UNDataObservation(
+                    dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                    indicator_code="GDP",
+                    indicator_name="Gross domestic product",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("4200000.25"),
+                    status="p",
+                    dimensions=oecd_dimensions_de,
+                    attributes={"OBS_STATUS": "p"},
+                ),
+                UNDataObservation(
+                    dataflow_id="OECD.SDD.NAD,DSD_TEST@DF_TEST,1.0",
+                    indicator_code="GDP",
+                    indicator_name="Gross domestic product",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="FR",
+                    country_name="France",
+                    unit="Million euro",
+                    value=None,
+                    status="m",
+                    dimensions=oecd_dimensions_fr,
+                    attributes={"OBS_STATUS": "m"},
+                ),
+            ),
+            raw_payload=b"FREQ,REF_AREA,OBS_VALUE\\nA,DE,4200000.25\\nA,FR,\\n",
+            fetched_at=datetime.now(UTC),
+        )
+        oecd_service = OECDIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            StaticOECDClient(oecd_result),
+        )
+        first_oecd = await oecd_service.fetch_endpoint(OECD_ENDPOINT_ID)
+        second_oecd = await oecd_service.fetch_endpoint(OECD_ENDPOINT_ID)
+        if first_oecd.observations_saved != 2 or first_oecd.duplicate_snapshot:
+            raise AssertionError("OECD snapshot did not persist both observations")
+        if second_oecd.observations_saved != 0 or not second_oecd.duplicate_snapshot:
+            raise AssertionError("Repeated OECD snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            oecd_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id) AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions,
+                        (SELECT count(*) FROM osint.places
+                         WHERE place_type = 'country' AND country_code IN ('DE','FR')) AS places
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+            missing_oecd = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->>'provider' AS provider
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'FR'
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+            provisional_oecd = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, p.country_code, i.code
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.places p ON p.id = o.place_id
+                    JOIN osint.indicators i ON i.id = o.indicator_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'country_code' = 'DE'
+                    """
+                ),
+                {"source_id": OECD_SOURCE_ID},
+            ).mappings().one()
+        expected_oecd = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 10,
+            "places": 2,
+        }
+        if dict(oecd_counts) != expected_oecd:
+            raise AssertionError(f"Unexpected OECD persistence counts: {dict(oecd_counts)}")
+        if missing_oecd["value_json"] != {"missing": True}:
+            raise AssertionError("OECD missing observation was not preserved")
+        if missing_oecd["quality_flag"] != "missing" or missing_oecd["provider"] != "OECD":
+            raise AssertionError("OECD missing status/provider was not preserved")
+        if provisional_oecd["value_numeric"] != Decimal("4200000.25"):
+            raise AssertionError("OECD numeric observation was not persisted")
+        if provisional_oecd["quality_flag"] != "provisional":
+            raise AssertionError("OECD provisional status was not preserved")
+        if provisional_oecd["country_code"] != "DE":
+            raise AssertionError("OECD country observation was not linked to its place")
+        if not provisional_oecd["code"].startswith("OECD:"):
+            raise AssertionError("OECD indicator was not namespaced by provider")
+
+        fred_endpoint = repository.get_enabled_endpoint(FRED_ENDPOINT_ID)
+        fred_result = FREDReleaseResult(
+            release_id=18,
+            release_name="Synthetic FRED release",
+            release_url="https://fred.stlouisfed.org/release?rid=18",
+            sources=(
+                {
+                    "name": "Board of Governors of the Federal Reserve System",
+                    "url": "https://www.federalreserve.gov/",
+                },
+            ),
+            series=(
+                FREDSeries(
+                    series_id="UNRATE",
+                    title="Civilian Unemployment Rate",
+                    frequency="Monthly",
+                    units="Percent",
+                    seasonal_adjustment="Seasonally Adjusted",
+                    last_updated="2026-12-01T12:00:00Z",
+                    copyright_id="public domain: citation requested",
+                    notes="Synthetic CI fixture",
+                    observations=(
+                        FREDObservation(date(2024, 1, 1), Decimal("3.7")),
+                        FREDObservation(date(2024, 2, 1), None),
+                    ),
+                ),
+            ),
+            raw_pages=(
+                b'{"release":{"release_id":18},"series":[{"series_id":"UNRATE"}]}',
+                b'{"has_more":false,"series":[{"series_id":"UNRATE"}]}',
+            ),
+            fetched_at=datetime.now(UTC),
+        )
+        fred_service = FREDIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            "a" * 32,
+            StaticFREDClient(fred_result),
+        )
+        first_fred = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+        second_fred = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+        if first_fred.observations_saved != 2 or first_fred.duplicate_snapshot:
+            raise AssertionError("FRED snapshot did not persist both observations")
+        if second_fred.observations_saved != 0 or not second_fred.duplicate_snapshot:
+            raise AssertionError("Repeated FRED snapshot was not idempotent")
+
+        with engine.connect() as connection:
+            fred_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id
+                           AND external_code = 'FRED_RELEASE:18') AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id
+                           AND media_type = 'application/x-ndjson') AS raw_objects,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations,
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS dimensions
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+            missing_fred = connection.execute(
+                text(
+                    """
+                    SELECT o.value_json, o.quality_flag, o.metadata->'attributes'->>'copyright_id' AS copyright_id
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'period_label' = '2024-02-01'
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+            numeric_fred = connection.execute(
+                text(
+                    """
+                    SELECT o.value_numeric, o.quality_flag, o.unit, o.period_end,
+                           i.code, d.publisher
+                    FROM osint.observations o
+                    JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                    JOIN osint.datasets d ON d.id = dv.dataset_id
+                    JOIN osint.indicators i ON i.id = o.indicator_id
+                    WHERE d.source_id = :source_id
+                      AND o.metadata->>'period_label' = '2024-01-01'
+                    """
+                ),
+                {"source_id": FRED_SOURCE_ID},
+            ).mappings().one()
+        expected_fred = {
+            "datasets": 1,
+            "versions": 1,
+            "raw_objects": 1,
+            "observations": 2,
+            "dimensions": 12,
+        }
+        if dict(fred_counts) != expected_fred:
+            raise AssertionError(f"Unexpected FRED persistence counts: {dict(fred_counts)}")
+        if missing_fred["value_json"] != {"missing": True}:
+            raise AssertionError("FRED missing observation was not preserved")
+        if missing_fred["quality_flag"] != "missing":
+            raise AssertionError("FRED missing quality flag was not preserved")
+        if missing_fred["copyright_id"] != "public domain: citation requested":
+            raise AssertionError("FRED series copyright metadata was not preserved")
+        if numeric_fred["value_numeric"] != Decimal("3.7"):
+            raise AssertionError("FRED exact numeric value was not persisted")
+        if numeric_fred["quality_flag"] != "unknown":
+            raise AssertionError("FRED numeric quality flag is unexpected")
+        if numeric_fred["unit"] != "Percent":
+            raise AssertionError("FRED units were not preserved")
+        if numeric_fred["period_end"] != datetime(2024, 1, 31, 23, 59, 59, 999999, tzinfo=UTC):
+            raise AssertionError("FRED monthly period end was not materialized")
+        if not numeric_fred["code"].startswith("FRED:"):
+            raise AssertionError("FRED indicator was not namespaced by provider")
+        if numeric_fred["publisher"] != "Federal Reserve Bank of St. Louis":
+            raise AssertionError("FRED publisher was not preserved")
+
+        with engine.connect() as connection:
+            ckan_seed_state = connection.execute(
+                text(
+                    """
+                    SELECT
+                        se.id AS endpoint_id,
+                        se.is_enabled,
+                        se.access_method,
+                        se.format,
+                        source.status AS source_status,
+                        policy.id AS policy_id,
+                        policy.robots_policy,
+                        policy.retention_policy->>'allow_raw_feed_storage' AS allow_raw
+                    FROM osint.source_endpoints se
+                    JOIN osint.sources source ON source.id = se.source_id
+                    LEFT JOIN osint.source_policy_versions policy
+                      ON policy.source_id = source.id
+                     AND policy.reviewed_at IS NOT NULL
+                     AND policy.recorded_to IS NULL
+                     AND policy.valid_from <= now()
+                     AND (policy.valid_to IS NULL OR policy.valid_to > now())
+                    WHERE se.id = :endpoint_id
+                    """
+                ),
+                {"endpoint_id": CKAN_ENDPOINT_ID},
+            ).mappings().first()
+        if ckan_seed_state is None:
+            raise AssertionError("CI CKAN endpoint seed row is missing")
+        if (
+            not ckan_seed_state["is_enabled"]
+            or ckan_seed_state["source_status"] != "active"
+            or ckan_seed_state["policy_id"] is None
+            or ckan_seed_state["robots_policy"] not in {"allow", "not_applicable"}
+            or ckan_seed_state["allow_raw"] != "true"
+        ):
+            raise AssertionError(f"CI CKAN endpoint policy is not eligible: {dict(ckan_seed_state)}")
+        ckan_endpoint = repository.get_enabled_endpoint(CKAN_ENDPOINT_ID)
+        ckan_packages = (
+            {
+                "id": "ci-population-dataset",
+                "name": "population-statistics",
+                "title": "Population Statistics",
+                "notes": "Synthetic population metadata",
+                "license_id": "ogl",
+                "license_title": "Open Government Licence",
+                "metadata_created": "2026-01-01T00:00:00Z",
+                "metadata_modified": "2026-12-01T00:00:00Z",
+                "organization": {
+                    "name": "national-statistics",
+                    "title": "National Statistics Office",
+                },
+                "resources": [
+                    {
+                        "id": "population-csv",
+                        "format": "CSV",
+                        "url": "https://data.gov.uk/resources/population.csv",
+                    }
+                ],
+                "tags": [{"name": "population"}, {"name": "statistics"}],
+                "groups": [{"name": "demography"}],
+                "extras": [{"key": "theme", "value": "demography"}],
+            },
+            {
+                "id": "ci-gdp-dataset",
+                "name": "gdp-statistics",
+                "title": "GDP Statistics",
+                "notes": "Synthetic GDP metadata",
+                "license_id": "ogl",
+                "license_title": "Open Government Licence",
+                "metadata_created": "2026-01-02T00:00:00Z",
+                "metadata_modified": "2026-12-02T00:00:00Z",
+                "organization": {
+                    "name": "national-statistics",
+                    "title": "National Statistics Office",
+                },
+                "resources": [
+                    {
+                        "id": "gdp-csv",
+                        "format": "CSV",
+                        "url": "https://data.gov.uk/resources/gdp.csv",
+                    }
+                ],
+                "tags": [{"name": "economy"}],
+                "groups": [],
+                "extras": [],
+            },
+        )
+        ckan_result = CKANCatalogResult(
+            query="statistics",
+            total_count=2,
+            pages=(
+                CKANPage(
+                    start=0,
+                    packages=ckan_packages,
+                    raw_payload=b'{"success":true,"result":{"count":2,"results":[{"id":"ci-population-dataset"},{"id":"ci-gdp-dataset"}]}}',
+                ),
+            ),
+            has_more=False,
+            fetched_at=datetime.now(UTC),
+        )
+        ckan_service = CKANCatalogIngestionService(
+            repository,
+            PostgresCatalogRepository(engine),
+            object_store,
+            StaticCKANClient(ckan_result),
+        )
+        first_ckan = await ckan_service.fetch_endpoint(CKAN_ENDPOINT_ID)
+        second_ckan = await ckan_service.fetch_endpoint(CKAN_ENDPOINT_ID)
+        if first_ckan.packages_seen != 2 or first_ckan.datasets_saved != 2:
+            raise AssertionError("CKAN catalog records were not persisted")
+        if second_ckan.packages_seen != 2 or second_ckan.datasets_saved != 0:
+            raise AssertionError("Repeated CKAN catalog snapshot was not idempotent")
+        if second_ckan.duplicate_versions != 2:
+            raise AssertionError("CKAN duplicate package versions were not detected")
+
+        with engine.connect() as connection:
+            ckan_counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id) AS datasets,
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS versions,
+                        (SELECT count(*) FROM osint.raw_objects
+                         WHERE source_id = :source_id) AS raw_pages,
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id) AS observations
+                    """
+                ),
+                {"source_id": CKAN_SOURCE_ID},
+            ).mappings().one()
+            ckan_record = connection.execute(
+                text(
+                    """
+                    SELECT d.external_code, d.name, d.publisher, d.dataset_type,
+                           dv.schema_definition->>'license_title' AS license_title,
+                           dv.schema_definition->'resources'->0->>'format' AS resource_format,
+                           dv.schema_definition->'tags'->0->>'name' AS first_tag
+                    FROM osint.datasets d
+                    JOIN osint.dataset_versions dv ON dv.dataset_id = d.id
+                    WHERE d.source_id = :source_id
+                      AND d.external_code = 'ci-population-dataset'
+                    """
+                ),
+                {"source_id": CKAN_SOURCE_ID},
+            ).mappings().one()
+        expected_ckan = {
+            "datasets": 2,
+            "versions": 2,
+            "raw_pages": 2,
+            "observations": 0,
+        }
+        if dict(ckan_counts) != expected_ckan:
+            raise AssertionError(f"Unexpected CKAN persistence counts: {dict(ckan_counts)}")
+        if ckan_record["name"] != "Population Statistics":
+            raise AssertionError("CKAN dataset title was not preserved")
+        if ckan_record["publisher"] != "National Statistics Office":
+            raise AssertionError("CKAN publisher was not preserved")
+        if ckan_record["dataset_type"] != "catalog_record":
+            raise AssertionError("CKAN catalog record type was not preserved")
+        if ckan_record["license_title"] != "Open Government Licence":
+            raise AssertionError("CKAN dataset licence metadata was not preserved")
+        if ckan_record["resource_format"] != "CSV" or ckan_record["first_tag"] != "population":
+            raise AssertionError("CKAN resource or tag metadata was not preserved")
 
         digest = hashlib.sha256(FEED_XML).hexdigest()
         print(f"RSS ingestion integration passed: {actual}; raw sha256={digest}")

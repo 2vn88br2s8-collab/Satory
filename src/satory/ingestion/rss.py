@@ -3,11 +3,14 @@ import html
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
-from xml.etree import ElementTree
+from xml.etree.ElementTree import Element
 
 import httpx
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satory.ingestion.cap import parse_cap_alert
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -17,7 +20,7 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].lower()
 
 
-def _child_text(element: ElementTree.Element, *names: str) -> str | None:
+def _child_text(element: Element, *names: str) -> str | None:
     wanted = {name.lower() for name in names}
     for child in element:
         if _local_name(child.tag) in wanted:
@@ -27,7 +30,7 @@ def _child_text(element: ElementTree.Element, *names: str) -> str | None:
     return None
 
 
-def _entry_link(entry: ElementTree.Element) -> str | None:
+def _entry_link(entry: Element) -> str | None:
     for child in entry:
         if _local_name(child.tag) != "link":
             continue
@@ -59,8 +62,10 @@ def _parse_datetime(value: str | None) -> datetime | None:
 def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
     try:
         root = ElementTree.fromstring(payload)
-    except ElementTree.ParseError as exc:
-        raise SourceFetchError("Feed response is not valid XML", retryable=False) from exc
+    except (ElementTree.ParseError, DefusedXmlException) as exc:
+        raise SourceFetchError(
+            "Feed response is not valid XML or contains unsafe XML constructs", retryable=False
+        ) from exc
 
     root_name = _local_name(root.tag)
     if root_name == "rss":
@@ -92,6 +97,50 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
         published = _child_text(entry, "pubDate", "published", "updated", "date")
         summary = _child_text(entry, "description", "summary", "content", "encoded")
         language = entry.attrib.get(_XML_LANG) or feed_language
+        metadata = {"entry_index": str(index), "feed_format": root_name}
+
+        cap_element = next(
+            (
+                node for node in entry.iter()
+                if _local_name(node.tag) == "alert"
+                and node.tag.startswith("{")
+                and node.tag[1:].split("}", 1)[0]
+                == "urn:oasis:names:tc:emergency:cap:1.2"
+            ),
+            None,
+        )
+        if cap_element is not None:
+            try:
+                cap_metadata = parse_cap_alert(
+                    ElementTree.tostring(cap_element, encoding="utf-8")
+                )
+            except ValueError as exc:
+                raise SourceFetchError(
+                    "Atom/RSS entry contains an invalid CAP 1.2 alert",
+                    retryable=False,
+                ) from exc
+            metadata.update(cap_metadata)
+            external_id = cap_metadata["cap_alert"].get("identifier") or external_id
+            published = cap_metadata["cap_alert"].get("sent") or published
+            title = (
+                cap_metadata.get("alert_headline")
+                or cap_metadata.get("event_type")
+                or title
+            )
+            summary = (
+                cap_metadata.get("alert_description")
+                or summary
+            )
+            language = (
+                cap_metadata.get("cap_info", [{}])[0].get("language")
+                or language
+            )
+            if not link:
+                link = (
+                    cap_metadata.get("cap_info", [{}])[0].get("web")
+                    if cap_metadata.get("cap_info")
+                    else None
+                )
 
         items.append(
             FeedItem(
@@ -101,7 +150,7 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
                 summary=summary,
                 published_at=_parse_datetime(published),
                 language=language,
-                metadata={"entry_index": str(index), "feed_format": root_name},
+                metadata=metadata,
             )
         )
     return tuple(items)

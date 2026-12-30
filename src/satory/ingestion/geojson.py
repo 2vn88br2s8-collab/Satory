@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satory.ingestion.firms import FirmsCSVAdapter
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 from satory.ingestion.rss import RSSAdapter
 
@@ -192,10 +193,18 @@ class GeoJSONAdapter:
             )
             canonical_url = _as_text(
                 properties.get("url")
-                or property_id
-                or properties.get("detail")
                 or properties.get("link")
-                or (feature_id if feature_id and feature_id.startswith("https://") else None)
+                or properties.get("detail")
+                or (
+                    property_id
+                    if property_id and property_id.startswith(("https://", "http://"))
+                    else None
+                )
+                or (
+                    feature_id
+                    if feature_id and feature_id.startswith(("https://", "http://"))
+                    else None
+                )
             )
             if not external_id or not canonical_url:
                 continue
@@ -322,7 +331,11 @@ class MultiSourceAdapter:
         *,
         pin_dns: bool = True,
         resolver=resolve_public_host,
+        firms_map_key: str | None = None,
     ) -> None:
+        self._firms = FirmsCSVAdapter(
+            client, map_key=firms_map_key, pin_dns=pin_dns, resolver=resolver
+        )
         self._rss = RSSAdapter(client, pin_dns=pin_dns, resolver=resolver)
         self._geojson = GeoJSONAdapter(client, pin_dns=pin_dns, resolver=resolver)
 
@@ -345,7 +358,16 @@ class MultiSourceAdapter:
                 feed_format=feed_format,
                 config=config,
             )
-        if access_method == "rest":
+        if access_method == "rest" and feed_format == "firms_csv":
+            return await self._firms.fetch(
+                url,
+                etag=etag,
+                last_modified=last_modified,
+                access_method=access_method,
+                feed_format=feed_format,
+                config=config,
+            )
+        if access_method == "rest" and feed_format == "geojson":
             return await self._geojson.fetch(
                 url,
                 etag=etag,
