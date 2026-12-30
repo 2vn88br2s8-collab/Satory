@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
+
 from satory.fred import (
     FREDClient,
     FREDObservation,
