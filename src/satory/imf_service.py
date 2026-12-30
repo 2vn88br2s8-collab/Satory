@@ -24,11 +24,11 @@ def _imf_period_bounds(label: str | None) -> tuple[date | None, date | None]:
     """Convert standard SDMX annual, quarterly, monthly and daily labels to date bounds."""
     if not label:
         return None, None
-    annual = re.fullmatch(r"(\\d{4})(?:-A[1-9]\\d*)?", label)
+    annual = re.fullmatch(r"(\d{4})(?:-A[1-9]\d*)?", label)
     if annual:
         year = int(annual.group(1))
         return date(year, 1, 1), date(year, 12, 31)
-    quarter = re.fullmatch(r"(\\d{4})-Q([1-4])", label)
+    quarter = re.fullmatch(r"(\d{4})-Q([1-4])", label)
     if quarter:
         year, number = int(quarter.group(1)), int(quarter.group(2))
         month = (number - 1) * 3 + 1
@@ -39,8 +39,8 @@ def _imf_period_bounds(label: str | None) -> tuple[date | None, date | None]:
             else (date(year, last_month + 1, 1) - date.resolution).day
         )
         return date(year, month, 1), date(year, last_month, end_day)
-    monthly = re.fullmatch(r"(\\d{4})-M(0[1-9]|1[0-2]|[1-9])", label)
-    iso_month = re.fullmatch(r"(\\d{4})-(0[1-9]|1[0-2])", label)
+    monthly = re.fullmatch(r"(\d{4})-M(0[1-9]|1[0-2]|[1-9])", label)
+    iso_month = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", label)
     if monthly or iso_month:
         match = monthly or iso_month
         year, month = int(match.group(1)), int(match.group(2))
@@ -50,7 +50,7 @@ def _imf_period_bounds(label: str | None) -> tuple[date | None, date | None]:
             else (date(year, month + 1, 1) - date.resolution).day
         )
         return date(year, month, 1), date(year, month, end_day)
-    daily = re.fullmatch(r"(\\d{4})-(\\d{2})-(\\d{2})", label)
+    daily = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", label)
     if daily:
         period = date(int(daily.group(1)), int(daily.group(2)), int(daily.group(3)))
         return period, period
