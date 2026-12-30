@@ -158,7 +158,7 @@ def test_map_time_filter_includes_events_overlapping_start_boundary():
 
 
 def test_osm_map_endpoint_returns_authenticated_cached_layer(monkeypatch):
-    context = SimpleNamespace(connection=object())
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
     calls = []
 
     async def fake_fetch(layer, **kwargs):
