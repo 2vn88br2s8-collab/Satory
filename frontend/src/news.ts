@@ -97,6 +97,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
   if (!token) {
     setStatus("Для новостной ленты войдите в Satory.", true);
     renderItems([], viewer);
+    await clearNewsMap(viewer);
     return;
   }
   setStatus("Собираем публикации из подключённых источников…");
@@ -110,6 +111,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     });
     if (response.status === 401) {
       signOut();
+      await clearNewsMap(viewer);
       setStatus("Сессия истекла. Войдите снова.", true);
       return;
     }
@@ -187,6 +189,12 @@ async function renderGeo(viewer: Viewer, items: NewsItem[]): Promise<void> {
   activeSource = source;
   await viewer.dataSources.add(source);
 }
+export async function clearNewsMap(viewer: Viewer): Promise<void> {
+  requestController?.abort();
+  if (activeSource) await viewer.dataSources.remove(activeSource, true);
+  activeSource = null;
+}
+
 export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
   const header = document.querySelector<HTMLElement>(".topbar");
   const shell = document.querySelector<HTMLElement>(".shell");
