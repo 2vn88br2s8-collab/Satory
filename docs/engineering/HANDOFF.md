@@ -555,3 +555,4 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added configuration tests for defaults, overrides and rejected out-of-range values.
 - Commits: `14e5f38b96e272bcdb516ad7101142694beadefb`, `098501eec3f591c2ffb36910448980bcc70088fc`, `dda358c41ad864fd0305a9e72d5768d1072ff651`, `0d60f0d316cf80f46bb12be6a1c9cae17c0c335b`, `bda707c6bc1934d1c130ef82839e218052e95b26`.
 - CI run `52730147053` is in progress; poll all four jobs before reporting final status.
+- CI run `52730147053` exposed one Ruff import-order issue in the new limiter module; fixed by importing `Callable` from `collections.abc`. That run's browser/database jobs were cancelled after the Python lint failure, so it is not a passing full CI run. Recheck the new exact-head workflow before calling this complete.
