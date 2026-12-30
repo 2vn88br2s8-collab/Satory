@@ -230,6 +230,42 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
     assert observation.observation_annotations == (annotations[6],)
 
 
+
+def test_resolves_dimension_group_annotations_after_attribute_values():
+    message = {
+        "data": {
+            "structures": [{
+                "annotations": [{"id": "group-note", "title": "Group note"}],
+                "dimensions": {
+                    "dataSet": [],
+                    "series": [],
+                    "observation": [
+                        _component("COUNTRY", ["USA"], position=0),
+                        _component("TIME_PERIOD", ["2024"], position=1),
+                    ],
+                },
+                "measures": {"observation": [{"id": "OBS_VALUE"}]},
+                "attributes": {
+                    "dimensionGroup": [{"id": "GEO_SCOPE"}],
+                    "observation": [],
+                },
+            }],
+            "dataSets": [{
+                "dimensionGroupAttributes": {"0:": ["GLOBAL", 0]},
+                "observations": {"0:0": [1.0]},
+            }],
+        }
+    }
+
+    observation = normalize_imf_data_message(message)[0]
+
+    assert observation.dimension_group_attributes == {"GEO_SCOPE": "GLOBAL"}
+    assert observation.dimension_group_annotations == (
+        {"id": "group-note", "title": "Group note"},
+    )
+
+
+
 def test_rejects_out_of_range_annotation_reference():
     message = {
         "data": {
