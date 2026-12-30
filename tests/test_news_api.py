@@ -23,13 +23,16 @@ class _Connection:
     def __init__(self, rows, lineage_rows=None):
         self.rows = rows
         self.lineage_rows = lineage_rows or []
-        self.statement = None
+        self.statement = ""
+        self.statements = []
         self.parameters = None
 
     def execute(self, statement, parameters):
-        self.statement = str(statement)
+        statement_text = str(statement)
+        self.statements.append(statement_text)
+        self.statement = "\\n".join(self.statements)
         self.parameters = parameters
-        if "osint.source_lineage" in str(statement):
+        if "osint.source_lineage" in statement_text:
             return _Result(self.lineage_rows)
         return _Result(self.rows)
 
