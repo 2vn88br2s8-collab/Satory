@@ -6,3 +6,6 @@
 .layer-status[data-state="error"]{border-color:#744044;color:#ffaaa6;background:#25151a}
 .layer-row input{flex:none}
 @media(max-width:520px){.layer-status{font-size:8px;padding:7px}}
+
+.layer-icon.government{background:#203d64;color:#a8c9ff}
+.layer-icon.places{background:#19483c;color:#8ae8c1}
