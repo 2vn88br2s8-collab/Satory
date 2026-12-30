@@ -257,10 +257,6 @@ async function refreshIndustrial(): Promise<void> {
   industrialAbort = controller;
   const requestId = ++industrialRequestId;
   status("Загружаем предприятия OpenStreetMap в текущей области…");
-  const query = '[out:json][timeout:20];(' +
-    'nwr["industrial"~"factory|oil|chemical|steel|cement|metal_processing|food|textile|electronics|machinery|paper|wood|brewery|refinery"](' + bbox + ');' +
-    'nwr["man_made"~"works|petroleum_well"](' + bbox + ');' +
-    'nwr["power"="plant"](' + bbox + '););out center tags;';
   const fetched = await fetchSatoryOsm("industrial-sites", bbox, controller.signal);
   if (!fetched) return;
   const { payload, cacheHit } = fetched;
@@ -278,7 +274,7 @@ async function refreshIndustrial(): Promise<void> {
   sources.set("industrial-sites", source);
   lastBbox = bbox;
   status("Предприятий в области: " + (collection as { features: unknown[] }).features.length +
-    (payload.elements.length > 5000 ? " (показаны первые 5 000)" : "") +
+    (payload.truncated ? " (показаны первые 5 000 из " + String(payload.candidate_count ?? "многих") + ")" : "") +
     (cacheHit ? " · локальный кэш браузера" : payload.cache_hit ? " · кэш API" : "") + ". OpenStreetMap.");
 }
 
@@ -319,7 +315,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   if (!fetched) return;
   const { payload, cacheHit } = fetched;
   if (thematicIds.get(id) !== requestId || !active[id]) return;
-  if (!Array.isArray(payload.elements)) throw new Error("Overpass returned invalid data");
+  if (!Array.isArray(payload.elements)) throw new Error("Satory API вернул некорректные данные.");
   let elements = payload.elements;
   let wasTruncated = payload.truncated === true;
   if (id === "telephone-directory") {
@@ -358,7 +354,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   thematicBboxes.set(id, bbox);
   status(config.title + ": " + collection.features.length +
     (wasTruncated ? " (первые 5 000)" : "") +
-    (cacheHit ? " · локальный кэш" : "") + ". OpenStreetMap.");
+    (cacheHit ? " · локальный кэш браузера" : payload.cache_hit ? " · кэш API" : "") + ". OpenStreetMap.");
 }
 
 async function setLayer(id: LayerId, enabled: boolean): Promise<void> {
@@ -405,14 +401,21 @@ if (signInButton) {
     ? "Войти через OpenID Connect"
     : "Настройте VITE_OIDC_ISSUER и VITE_OIDC_CLIENT_ID";
   signInButton.addEventListener("click", () => {
+    if (getAccessToken()) {
+      signOut();
+      signInButton.textContent = "Войти";
+      signInButton.title = "Локальная сессия завершена";
+      status("Вы вышли из Satory на этом устройстве.");
+      return;
+    }
     void beginSignIn().catch((error: unknown) =>
       status("Ошибка входа: " + (error instanceof Error ? error.message : "OIDC error"), true));
   });
 }
 void completeSignIn().then((signedIn) => {
   if (signedIn && signInButton) {
-    signInButton.textContent = "Сессия активна";
-    signInButton.title = "OIDC bearer token получен";
+    signInButton.textContent = "Выйти";
+    signInButton.title = "Завершить локальную сессию Satory";
   }
 }).catch((error: unknown) => {
   status("Ошибка OIDC callback: " + (error instanceof Error ? error.message : "Unknown error"), true);
