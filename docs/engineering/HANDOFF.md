@@ -743,3 +743,16 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: gateway guard `61001b545783cb8bf4d1022dd7c7d21944dd3593`; tests/latest head `973697b8b3caaa19711b5c397b9e27809747b641`.
 - Exact-head CI has not yet appeared for `973697b8b3caaa19711b5c397b9e27809747b641`. Do not mark this increment validated until all required jobs pass.
 - This remains an internal transport guard. No public AI execution endpoint exists; consent, quotas/spend caps, usage ledger, audit, task-scoped read-only tools and verified administrator identity mapping remain prerequisites before user-facing BYO execution.
+
+
+## Guest BYO credential lifecycle foundation — 30 December 2026
+
+- Added `EphemeralGuestCredentialStore` in `src/satory/guest_credentials.py` as a bounded, thread-safe, process-local store for guest provider credentials.
+- Session tokens are high-entropy opaque bearer values; only SHA-256 token digests are retained for lookup. Provider secrets are held as `SecretStr`, excluded from record representations, and never written to PostgreSQL, Redis, logs, or the repository.
+- The store enforces a 15-minute default TTL, a hard capacity of 256 active sessions, automatic expiry cleanup, provider binding, explicit immediate revocation, and fail-closed capacity handling. The values are configurable at construction for tests and future settings.
+- Added focused tests for provider binding, revocation, expiry, capacity, invalid credentials and malformed tokens.
+- Commits: module `538d3c2263002992625580f6c40fcba22d15e9e3`, tests `765dd776061e037120f4eadb902cedd00585d0d3`, import-order fixes `52650188c14108acf997fa45cb1a586443edb55a` and `3a141d7a8a6bde6d23f090ebc550bf8ba6c9b5bd`.
+- This is only a lifecycle primitive. It is not wired to public API routes, browser sessions, AI completion, guest search, CAPTCHA, or shared cross-process state. A restart or request routed to another API process will not share the session; production deployment must either guarantee a single API process or introduce a carefully bounded, non-persistent shared ephemeral store before enabling multi-worker guest execution.
+- Closing a browser tab cannot be reliably detected by the server. The future UI must call explicit revocation on logout/close where possible, while server TTL remains the authoritative cleanup guarantee.
+- No tests or CI have been executed for these commits in this environment. Exact-head GitHub Actions verification is required; do not claim this increment is validated or enable guest BYO execution.
+- PR #2 remains Draft/open/unmerged.
