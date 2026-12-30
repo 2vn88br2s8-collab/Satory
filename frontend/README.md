@@ -19,8 +19,8 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 
 - Information layers are grouped into natural processes and safety; economy and resources; government and society; plus a separate planned-layer catalogue.
 - The analytical workspace supports semicolon-delimited observations and filters by category, region, source, confidence threshold and period range.
-- Standard indicators: count, sum, arithmetic mean, median, minimum, maximum, population standard deviation, coefficient of variation, change rate and CAGR.
-- Domain formulas: population density, GDP per capita, CPI inflation, trade balance, energy-import dependency, HHI market concentration and unemployment rate. Each result displays its equation and a short interpretation.
+- Standard indicators: count, sum, arithmetic mean, median, minimum, maximum, population standard deviation, coefficient of variation, change rate, CAGR, moving average and z-score.
+- Domain formulas: population density, GDP per capita, CPI inflation, trade balance, energy-import dependency, HHI market concentration, unemployment rate, public debt-to-GDP, fiscal balance-to-GDP and crude mortality rate. Each result displays its equation and a short interpretation.
 - Formula outputs are calculations over user-entered observations or parameters, not claims that live global datasets have already been connected. Check source definitions, units, period alignment and comparability before interpreting results.
 
 - USGS all-hour earthquakes and NWS active weather warnings.
