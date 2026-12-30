@@ -114,7 +114,7 @@ class IMFDataClient:
         )
         for period in (start_period, end_period):
             if period is not None and not re.fullmatch(
-                r"\\d{4}(?:-(?:A[1-9]\\d*|Q[1-4]|M(?:0[1-9]|1[0-2])))?",
+                r"\d{4}-(?:A[1-9]\d*|Q[1-4]|M(?:0[1-9]|1[0-2]))",
                 period,
             ):
                 raise ValueError("Invalid IMF SDMX period")
