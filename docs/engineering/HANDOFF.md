@@ -158,3 +158,5 @@
 - Official references: ILO SDMX REST API guide (https://www.ilo.org/resource/other/ilostat-sdmx-user-guide), production base URL https://sdmx.ilo.org/rest; WHO legacy/deprecation notice (https://www.who.int/data/gho/legacy?target=DATASOURCE), WHO xMart OData documentation (https://extranet.who.int/xmart4/docs/xmart_api/use_API.html).
 - Commits: ILOSTAT client `00d4bbae893a2d42b3549b46e08961427957e093`; tests `6cf108d9a35e3847f78a687bdec4bbb310455653`; identifier fix `9e7ce38d97acf46da1378b89f8df623302a7b387`; catalog correction `257c3b5cd05c4719ac799571f68c97787807c73d`; final formatting and readiness notes `598ec2af23a17fecb0ec634d51ddc032c589efbb`, `e24a1dd05d2843fc2a339a197673ce62d82c4150`.
 - Tests have not been executed in this environment. Exact-head CI must pass before validation claims. PR #2 remains Draft/open/unmerged.
+
+- Follow-up commits: identifier/format fixes `9e7ce38d97acf46da1378b89f8df623302a7b387`, `598ec2af23a17fecb0ec634d51ddc032c589efbb`; catalog endpoint/readiness corrections `e24a1dd05d2843fc2a339a197673ce62d82c4150`; explicit ILOSTAT/WHO readiness regression test `fa758bac2931688bb2761990b53c0d3a7f73c0bb`.
