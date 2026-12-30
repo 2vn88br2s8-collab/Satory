@@ -101,36 +101,37 @@ test("OSM map requests use the authenticated Satory API, not public Overpass", a
   });
 });
 
-
-test("telephone directory filters public named contacts before applying the result cap", async ({ page }) => {
+test("telephone directory excludes the same residential building types as the API", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { selectPublicPhoneDirectoryElements } = await import("/src/phone-directory.ts");
-    const records = [
-      { id: 1, tags: { name: "Unclassified", phone: "+100" } },
-      { id: 2, tags: { name: "Public Cafe", amenity: "cafe", phone: "+101" } },
-      { id: 3, tags: { name: "Residential", amenity: "cafe", phone: "+102", building: "house" } },
-      { id: 4, tags: { name: "Public Office", office: "company", "contact:phone": "+103" } },
-      { id: 5, tags: { name: "Public Shop", shop: "bakery", phone: "+104" } },
-      { id: 6, tags: { amenity: "cafe", phone: "+105" } },
+    const residentialTypes = [
+      "apartments", "bungalow", "cabin", "detached", "dormitory", "farm",
+      "ger", "house", "houseboat", "residential", "semidetached_house",
+      "static_caravan", "terrace",
     ];
-    const capped = selectPublicPhoneDirectoryElements(records, 2);
-    const complete = selectPublicPhoneDirectoryElements(records, 3);
+    const records = residentialTypes.map((building, index) => ({
+      id: index + 1,
+      tags: {
+        name: `Residential ${building}`,
+        amenity: "cafe",
+        phone: "+100",
+        building,
+      },
+    }));
+    records.push(
+      { id: 20, tags: { name: "Public Cafe", amenity: "cafe", phone: "+101" } },
+      { id: 21, tags: { name: "Public Office", office: "company", "contact:phone": "+102" } },
+      { id: 22, tags: { name: "Unclassified", phone: "+103" } },
+    );
+    const selected = selectPublicPhoneDirectoryElements(records);
     return {
-      ids: capped.elements.map((item: { id: number }) => item.id),
-      candidateCount: capped.candidateCount,
-      wasTruncated: capped.wasTruncated,
-      completeWasTruncated: complete.wasTruncated,
-      completeCount: complete.elements.length,
+      ids: selected.elements.map((item: { id: number }) => item.id),
+      candidateCount: selected.candidateCount,
     };
   });
-  expect(result.ids).toEqual([2, 4]);
-  expect(result.candidateCount).toBe(3);
-  expect(result.wasTruncated).toBe(true);
-  expect(result.completeWasTruncated).toBe(false);
-  expect(result.completeCount).toBe(3);
+  expect(result).toEqual({ ids: [20, 21], candidateCount: 2 });
 });
-
 
 test("Overpass response cache expires entries and enforces LRU and byte limits", async ({ page }) => {
   await page.goto("/");
@@ -150,13 +151,7 @@ test("Overpass response cache expires entries and enforces LRU and byte limits",
     cache.set("oversized", { value: "X" }, 11, 4);
     const oversizedRejected = cache.get("oversized", 5) === undefined;
     const expired = cache.get("a", 102) === undefined;
-    return {
-      firstHit,
-      evictedLeastRecentlyUsed,
-      retainedRecent,
-      oversizedRejected,
-      expired,
-    };
+    return { firstHit, evictedLeastRecentlyUsed, retainedRecent, oversizedRejected, expired };
   });
   expect(result).toEqual({
     firstHit: "A",
@@ -167,19 +162,14 @@ test("Overpass response cache expires entries and enforces LRU and byte limits",
   });
 });
 
-
 test("OIDC browser client fails closed when public-client configuration is absent", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const oidc = await import("/src/oidc.ts");
-    return {
-      configured: oidc.isOidcConfigured(),
-      token: oidc.getAccessToken(),
-    };
+    return { configured: oidc.isOidcConfigured(), token: oidc.getAccessToken() };
   });
   expect(result).toEqual({ configured: false, token: null });
 });
-
 
 test("OIDC discovery retries after a temporary provider failure", async ({ page }) => {
   await page.goto("/");
@@ -188,17 +178,12 @@ test("OIDC discovery retries after a temporary provider failure", async ({ page 
     let attempts = 0;
     const fetcher = async () => {
       attempts += 1;
-      if (attempts === 1) {
-        return new Response("temporarily unavailable", { status: 503 });
-      }
+      if (attempts === 1) return new Response("temporarily unavailable", { status: 503 });
       return new Response(JSON.stringify({
         issuer: "https://identity.example.test/",
         authorization_endpoint: "https://identity.example.test/authorize",
         token_endpoint: "https://identity.example.test/token",
-      }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
     };
     let firstAttemptRejected = false;
     try {
@@ -221,7 +206,6 @@ test("OIDC discovery retries after a temporary provider failure", async ({ page 
     tokenEndpoint: "https://identity.example.test/token",
   });
 });
-
 
 test("OSM feature normalization preserves coordinates and source metadata", async ({ page }) => {
   await page.goto("/");
@@ -268,7 +252,6 @@ test("OSM feature normalization preserves coordinates and source metadata", asyn
   });
   expect(result.features[1].properties.name).toBe("English name");
 });
-
 
 test("OSM response-body abort is treated as cancellation, not a layer error", async ({ page }) => {
   await page.goto("/");
