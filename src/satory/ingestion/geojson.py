@@ -192,9 +192,9 @@ class GeoJSONAdapter:
             )
             canonical_url = _as_text(
                 properties.get("url")
-                or property_id
-                or properties.get("detail")
                 or properties.get("link")
+                or properties.get("detail")
+                or (property_id if property_id and property_id.startswith("https://") else None)
                 or (feature_id if feature_id and feature_id.startswith("https://") else None)
             )
             if not external_id or not canonical_url:
