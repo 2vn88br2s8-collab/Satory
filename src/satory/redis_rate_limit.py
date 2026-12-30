@@ -63,3 +63,7 @@ class RedisSlidingWindowRateLimiter:
             )
         )
         return retry_after or None
+
+    def ping(self) -> bool:
+        """Check connectivity for API readiness probes."""
+        return bool(self._client.ping())
