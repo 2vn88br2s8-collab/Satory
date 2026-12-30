@@ -211,7 +211,7 @@ async function loadFactChecks(apiBaseUrl: string): Promise<void> {
 type CoverageItem = {
   title: string | null;
   url: string | null;
-  relation_type: string | null;
+  relation_types: string[];
   source: { name: string; publisher_name: string; country_code: string | null; reliability_grade: string | null };
 };
 async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<void> {
@@ -235,7 +235,7 @@ async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<v
     output.innerHTML = '<h3>Источники события</h3><p><b>Публикаций:</b> ' + payload.publication_count + ' · <b>источников:</b> ' + payload.source_count + ' · <b>издателей:</b> ' + payload.publisher_count + '</p>' +
       payload.items.map((item) => {
         const url = safeExternalUrl(item.url);
-        return '<article class="factcheck-item"><div class="news-meta"><b>' + escapeHtml(item.source.publisher_name || item.source.name) + '</b><span>' + escapeHtml(item.relation_type || "reports") + '</span></div><h4>' + escapeHtml(item.title || "Публикация") + '</h4><p>' + escapeHtml(item.source.country_code || "GLOBAL") + ' · надёжность ' + escapeHtml(item.source.reliability_grade || "не оценена") + '</p>' +
+        return '<article class="factcheck-item"><div class="news-meta"><b>' + escapeHtml(item.source.publisher_name || item.source.name) + '</b><span>' + escapeHtml(item.relation_types.join(" · ") || "reports") + '</span></div><h4>' + escapeHtml(item.title || "Публикация") + '</h4><p>' + escapeHtml(item.source.country_code || "GLOBAL") + ' · надёжность ' + escapeHtml(item.source.reliability_grade || "не оценена") + '</p>' +
           (url ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : "") + '</article>';
       }).join("") + '<p class="news-empty">' + escapeHtml(payload.interpretation) + '</p>';
   } catch (error) {
