@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-_ONION_V3 = re.compile(r"[a-z2-7]{56}\\.onion\\Z")
+_ONION_V3 = re.compile(r"[a-z2-7]{56}\.onion\Z")
 _MAX_URL_LENGTH = 2048
 _ALLOWED_PORTS = {80, 443}
 
@@ -24,7 +24,7 @@ def validate_onion_url(value: str) -> str:
         raise ShadowDestinationError("destination URL is empty or too long")
     if value != value.strip() or any(ord(char) < 0x20 or char.isspace() for char in value):
         raise ShadowDestinationError("destination URL contains whitespace or controls")
-    if "\\\\" in value:
+    if "\\" in value:
         raise ShadowDestinationError("backslashes are not allowed in destination URLs")
     try:
         parsed = urlsplit(value)
