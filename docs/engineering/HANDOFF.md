@@ -185,3 +185,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Removed `UNIT_MULT` as a fallback for the stored unit label; it is a scale multiplier, not a unit. IMF unit mapping now uses `UNIT_MEASURE` or `UNIT` only.
 - The latest feature head before this handoff update is `1c1657ef29ed7fbed83d223cc22365c8bfb6d43c`. Static line-length review is clean for the updated service and integration script. No Python or PostgreSQL test execution is claimed. No current-head GitHub Actions run is available; PR #2 stays draft.
 - Commits: `b0b0956218ff0a21e60420689bf9642c88d777ea`, `1c1657ef29ed7fbed83d223cc22365c8bfb6d43c`.
+
+
+
+## IMF SDMX annotation index preservation — 30 December 2026
+
+- Implemented SDMX annotation reference decoding against the shared `data.annotations` table, with bounds/type validation. Annotation metadata is now resolved at structure, component, component-value, dataset, series, and observation levels.
+- Extended `IMFObservation` to carry the resolved annotation groups. The IMF service serializes per-observation annotation provenance into `IMF_ANNOTATIONS_JSON` so the shared statistics repository persists it alongside the observation attributes; the original raw IMF message remains stored unchanged.
+- Added focused normalizer tests for every supported annotation level and invalid annotation references, plus a service-adapter test proving annotations survive into persisted observation attributes.
+- Static source inspection: the four touched Python files have no lines over 100 characters. Tests have been authored but have NOT been executed; no fresh GitHub Actions run is yet confirmed. This is not live-response validation.
+- The implementation follows the current SDMX JSON data-message field guide: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ and annotation index guidance: https://docs.sdmx.org/latest/json/data_message/3_handling_indexes/. IMF-specific production response shape and semantics still require a representative official IMF fixture.
+- Commits: `324e3ba155cbe60e6b486ba186a2290fb47d0804`, `2ed6c399ffb9955c40b2eac3254c942788d8870e`, `82e09ae1c0df8f619bbcba499e72af5187da8f08`, `d11a88e9d8cbad09fc35525dd1c4eb4dd6043b0a`, `1a828478630e17296f084ee91128fe5bcc93eb59`, `276e7bb607a71d705eab501687cbfa0987db4d22`.
+- Next: verify the annotation payload against an official IMF SDMX 3.0 data response, run the focused IMF tests plus the batched full CI suite, and fix any runtime/schema mismatches. Keep PR #2 draft and IMF production endpoints disabled until those gates pass.
