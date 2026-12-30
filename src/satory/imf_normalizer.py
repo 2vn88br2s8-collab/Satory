@@ -116,6 +116,9 @@ def _dataset_dimensions(structure: dict[str, Any]) -> dict[str, str]:
     components = _components(structure, "dimensions", "dataSet")
     result: dict[str, str] = {}
     for component in components:
+        position = component.get("keyPosition")
+        if not isinstance(position, int) or isinstance(position, bool):
+            raise SourceFetchError("SDMX dataset dimensions require integer keyPosition values")
         values = component.get("values")
         if not isinstance(values, list) or len(values) != 1:
             raise SourceFetchError("Dataset-level SDMX dimensions must have one value")
@@ -172,8 +175,16 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             raise SourceFetchError("IMF SDMX structure must be an object")
 
         dataset_dims = _dataset_dimensions(structure)
+        dataset_dim_defs = _components(structure, "dimensions", "dataSet")
         series_dims = _ordered_dimensions(structure, "series")
         observation_dims = _ordered_dimensions(structure, "observation")
+        all_dimensions = dataset_dim_defs + series_dims + observation_dims
+        all_positions = [item["keyPosition"] for item in all_dimensions]
+        all_ids = [_component_id(item) for item in all_dimensions]
+        if len(set(all_positions)) != len(all_positions):
+            raise SourceFetchError("SDMX dimension key positions are duplicated")
+        if len(set(all_ids)) != len(all_ids):
+            raise SourceFetchError("SDMX dimension identifiers are duplicated")
         dataset_attr_defs = _components(structure, "attributes", "dataSet")
         series_attr_defs = _components(structure, "attributes", "series")
         observation_attr_defs = _components(structure, "attributes", "observation")
