@@ -82,6 +82,16 @@ def test_session_status_requires_cookie_and_does_not_cache():
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_invalid_session_cookie_is_cleared():
+    client = make_client()
+    client.cookies.set(COOKIE_NAME, "invalid-capability", path=COOKIE_PATH, secure=True)
+
+    response = client.get("/api/v1/shadow/session")
+
+    assert response.status_code == 401
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+
 def test_session_revoke_removes_broker_capability_and_cookie():
     broker = FakeBroker()
     client = make_client(broker)
