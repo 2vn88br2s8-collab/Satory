@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -270,8 +271,6 @@ class StaticIMFClient:
                 }],
             }
         }
-        import json
-
         return IMFDataResult(
             agency=agency,
             dataflow_id=dataflow_id,
