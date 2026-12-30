@@ -25,7 +25,7 @@ def test_parse_imf_sdmx_data_message_preserves_payload_and_metadata() -> None:
         series_key="USA.CPI._T.IX.M",
     )
     assert result.dataflow_id == "CPI"
-    assert result.series_key == "A.USA.UNRATE"
+    assert result.series_key == "USA.CPI._T.IX.M"
     assert result.provider_metadata["prepared"] == "2026-12-30T00:00:00Z"
     assert result.data_message["data"]["dataSets"][0]["series"]
     assert result.raw_payload == raw
@@ -40,8 +40,8 @@ def test_parse_imf_sdmx_data_message_rejects_incomplete_payload(payload: bytes) 
         parse_imf_data_message(
             payload,
             agency="IMF.STA",
-            dataflow_id="IFS",
-            series_key="A.USA.UNRATE",
+            dataflow_id="CPI",
+            series_key="USA.CPI._T.IX.M",
         )
 
 
@@ -57,8 +57,8 @@ def test_imf_data_client_builds_sdmx_30_data_request() -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
                 "IMF.STA",
-                "IFS",
-                series_key="A.USA.UNRATE",
+                "CPI",
+                series_key="USA.CPI._T.IX.M",
                 start_period="2010-A1",
                 end_period="2020-A1",
             )
@@ -76,7 +76,7 @@ def test_imf_data_client_rejects_unsafe_selectors_before_request() -> None:
         async with httpx.AsyncClient(transport=transport) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
                 "IMF.STA/../../internal",
-                "IFS",
+                "CPI",
                 series_key="*",
             )
 
@@ -92,7 +92,7 @@ def test_imf_data_client_caps_response_and_rejects_redirects() -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(oversized)) as client:
             return await IMFDataClient(
                 client=client, pin_dns=False, max_response_bytes=10
-            ).fetch_data("IMF.STA", "IFS", series_key="*")
+            ).fetch_data("IMF.STA", "CPI", series_key="*")
 
     with pytest.raises(SourceFetchError, match="byte limit"):
         asyncio.run(run_oversized())
@@ -103,7 +103,7 @@ def test_imf_data_client_caps_response_and_rejects_redirects() -> None:
     async def run_redirect():
         async with httpx.AsyncClient(transport=httpx.MockTransport(redirect)) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
-                "IMF.STA", "IFS", series_key="*"
+                "IMF.STA", "CPI", series_key="*"
             )
 
     with pytest.raises(SourceFetchError, match="redirects are disabled"):
@@ -128,13 +128,13 @@ def test_imf_data_client_accepts_standard_sdmx_period_labels(start_period, end_p
         async with httpx.AsyncClient(transport=transport) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
                 "IMF.STA",
-                "IFS",
+                "CPI",
                 series_key="*",
                 start_period=start_period,
                 end_period=end_period,
             )
 
-    assert asyncio.run(run()).dataflow_id == "IFS"
+    assert asyncio.run(run()).dataflow_id == "CPI"
 
 
 def test_imf_data_client_compares_months_chronologically():
@@ -145,12 +145,12 @@ def test_imf_data_client_compares_months_chronologically():
         async with httpx.AsyncClient(transport=transport) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
                 "IMF.STA",
-                "IFS",
+                "CPI",
                 series_key="*",
                 start_period=start_period,
                 end_period=end_period,
             )
 
-    assert asyncio.run(run("2024-M2", "2024-M12")).dataflow_id == "IFS"
+    assert asyncio.run(run("2024-M2", "2024-M12")).dataflow_id == "CPI"
     with pytest.raises(ValueError, match="must not exceed"):
         asyncio.run(run("2024-M12", "2024-M2"))
