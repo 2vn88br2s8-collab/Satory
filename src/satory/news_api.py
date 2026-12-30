@@ -507,6 +507,8 @@ def event_source_coverage(
         "item_limit": limit,
         "items_truncated": items_truncated,
         "coverage_truncated": items_truncated,
+        "analysis_scope": "returned_subset" if items_truncated else "complete_event",
+        "analysis_is_complete": not items_truncated,
         "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
         "exact_duplicate_group_count": len(duplicate_groups),
