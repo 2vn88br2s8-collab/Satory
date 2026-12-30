@@ -1,6 +1,9 @@
 """Public API for anonymous community and product feedback."""
+
 import hashlib
 from typing import Annotated
+from uuid import UUID
+
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from redis.exceptions import RedisError
 from sqlalchemy import text
@@ -65,8 +68,10 @@ def create_session(request: Request) -> dict[str, object]:
 
 
 @router.get("/api/v1/community/threads", tags=["community"])
-def list_threads(limit: Annotated[int, Query(ge=1, le=50)] = 20,
-                 offset: Annotated[int, Query(ge=0, le=10000)] = 0) -> dict[str, object]:
+def list_threads(
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+) -> dict[str, object]:
     with get_engine().begin() as conn:
         rows = conn.execute(text("""
             SELECT id, title, body, created_at FROM osint.community_posts
@@ -77,7 +82,9 @@ def list_threads(limit: Annotated[int, Query(ge=1, le=50)] = 20,
 
 
 @router.get("/api/v1/community/threads/{thread_id}/comments", tags=["community"])
-def list_comments(thread_id: str, limit: Annotated[int, Query(ge=1, le=100)] = 50) -> dict[str, object]:
+def list_comments(
+    thread_id: UUID, limit: Annotated[int, Query(ge=1, le=100)] = 50
+) -> dict[str, object]:
     with get_engine().begin() as conn:
         exists = conn.execute(text("""
             SELECT 1 FROM osint.community_posts
@@ -94,8 +101,10 @@ def list_comments(thread_id: str, limit: Annotated[int, Query(ge=1, le=100)] = 5
 
 
 @router.post("/api/v1/community/threads", status_code=202, tags=["community"])
-def create_thread(payload: ThreadCreate,
-                  guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None) -> dict[str, str]:
+def create_thread(
+    payload: ThreadCreate,
+    guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None,
+) -> dict[str, str]:
     identity = _identity(guest_session)
     _limit("thread", identity.hex())
     digest = hashlib.sha256((payload.title + "\n" + payload.body).encode()).digest()
@@ -114,8 +123,10 @@ def create_thread(payload: ThreadCreate,
 
 
 @router.post("/api/v1/community/comments", status_code=202, tags=["community"])
-def create_comment(payload: CommentCreate,
-                   guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None) -> dict[str, str]:
+def create_comment(
+    payload: CommentCreate,
+    guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None,
+) -> dict[str, str]:
     identity = _identity(guest_session)
     _limit("comment", identity.hex())
     digest = hashlib.sha256(payload.body.encode()).digest()
@@ -153,8 +164,10 @@ def report_thread(thread_id: str, payload: CommunityReportCreate,
 
 
 @router.post("/api/v1/feedback", status_code=202, tags=["feedback"])
-def submit_feedback(payload: FeedbackCreate,
-                    guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None) -> dict[str, str]:
+def submit_feedback(
+    payload: FeedbackCreate,
+    guest_session: Annotated[str | None, Header(alias="X-Satory-Guest-Session")] = None,
+) -> dict[str, str]:
     identity = _identity(guest_session)
     _limit("feedback", identity.hex())
     with get_engine().begin() as conn:
