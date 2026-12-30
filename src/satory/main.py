@@ -3,11 +3,14 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
+from satory.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
 from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
@@ -117,6 +120,203 @@ def ai_providers(
         "zero_cost": registry.zero_cost,
         "providers": registry.list_available(),
     }
+
+
+@app.get("/api/v1/ai/credentials", tags=["ai"])
+def list_ai_credentials(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, object]:
+    if request.workspace_id is not None:
+        rows = request.connection.execute(
+            text(
+                """
+                SELECT provider_id, key_last_four, created_at, updated_at
+                FROM osint.ai_provider_credentials
+                WHERE workspace_id = :workspace_id
+                ORDER BY provider_id
+                """
+            ),
+            {"workspace_id": request.workspace_id},
+        ).mappings()
+        scope = "workspace"
+    else:
+        rows = request.connection.execute(
+            text(
+                """
+                SELECT provider_id, key_last_four, created_at, updated_at
+                FROM osint.ai_provider_credentials
+                WHERE user_id = :user_id
+                ORDER BY provider_id
+                """
+            ),
+            {"user_id": request.user_id},
+        ).mappings()
+        scope = "user"
+    return {
+        "scope": scope,
+        "credentials": [
+            {
+                "provider_id": row["provider_id"],
+                "key_last_four": row["key_last_four"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.put("/api/v1/ai/credentials", tags=["ai"])
+def save_ai_credential(
+    payload: AICredentialInput,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, str]:
+    provider = next(
+        (
+            item
+            for item in settings.ai_providers
+            if item.id == payload.provider_id
+            and item.enabled
+            and item.kind == "cloud"
+            and item.requires_api_key
+        ),
+        None,
+    )
+    if provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="AI provider is not available for user credentials",
+        )
+    if (
+        request.workspace_id is not None
+        and request.workspace_role not in {"owner", "admin"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="workspace owner or admin role is required to manage shared credentials",
+        )
+    try:
+        vault = AICredentialVault(settings.ai_credentials_encryption_key)
+        encrypted = vault.encrypt(
+            payload.api_key.get_secret_value(),
+            provider_id=payload.provider_id,
+            user_id=request.user_id if request.workspace_id is None else None,
+            workspace_id=request.workspace_id,
+        )
+    except CredentialVaultError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI credential vault is unavailable or misconfigured",
+        ) from exc
+
+    scope_filter = (
+        "user_id IS NOT DISTINCT FROM :user_id "
+        "AND workspace_id IS NOT DISTINCT FROM :workspace_id"
+    )
+    params = {
+        "provider_id": payload.provider_id,
+        "user_id": request.user_id if request.workspace_id is None else None,
+        "workspace_id": request.workspace_id,
+        "ciphertext": encrypted.ciphertext,
+        "nonce": encrypted.nonce,
+        "key_version": encrypted.key_version,
+        "key_last_four": payload.api_key.get_secret_value()[-4:],
+        "created_by": request.user_id,
+    }
+    existing_id = request.connection.execute(
+        text(
+            f"""
+            SELECT id
+            FROM osint.ai_provider_credentials
+            WHERE provider_id = :provider_id AND {scope_filter}
+            FOR UPDATE
+            """
+        ),
+        params,
+    ).scalar_one_or_none()
+    try:
+        if existing_id is None:
+            row = request.connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.ai_provider_credentials (
+                        user_id, workspace_id, provider_id, ciphertext, nonce,
+                        key_version, key_last_four, created_by
+                    )
+                    VALUES (
+                        :user_id, :workspace_id, :provider_id, :ciphertext, :nonce,
+                        :key_version, :key_last_four, :created_by
+                    )
+                    RETURNING id
+                    """
+                ),
+                params,
+            ).scalar_one()
+        else:
+            row = request.connection.execute(
+                text(
+                    """
+                    UPDATE osint.ai_provider_credentials
+                    SET ciphertext = :ciphertext,
+                        nonce = :nonce,
+                        key_version = :key_version,
+                        key_last_four = :key_last_four,
+                        updated_at = now()
+                    WHERE id = :credential_id
+                    RETURNING id
+                    """
+                ),
+                {**params, "credential_id": existing_id},
+            ).scalar_one()
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="AI credential changed concurrently; retry the request",
+        ) from exc
+    return {
+        "status": "stored",
+        "credential_id": str(row),
+        "provider_id": payload.provider_id,
+        "scope": "workspace" if request.workspace_id else "user",
+        "key_last_four": payload.api_key.get_secret_value()[-4:],
+    }
+
+
+@app.delete("/api/v1/ai/credentials/{provider_id}", tags=["ai"])
+def delete_ai_credential(
+    provider_id: str,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, str]:
+    if (
+        request.workspace_id is not None
+        and request.workspace_role not in {"owner", "admin"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="workspace owner or admin role is required to manage shared credentials",
+        )
+    result = request.connection.execute(
+        text(
+            """
+            DELETE FROM osint.ai_provider_credentials
+            WHERE provider_id = :provider_id
+              AND user_id IS NOT DISTINCT FROM :user_id
+              AND workspace_id IS NOT DISTINCT FROM :workspace_id
+            RETURNING provider_id
+            """
+        ),
+        {
+            "provider_id": provider_id,
+            "user_id": request.user_id if request.workspace_id is None else None,
+            "workspace_id": request.workspace_id,
+        },
+    ).scalar_one_or_none()
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="AI credential not found",
+        )
+    return {"status": "deleted", "provider_id": result}
 
 
 @app.get("/api/v1/map/events", tags=["map"])
