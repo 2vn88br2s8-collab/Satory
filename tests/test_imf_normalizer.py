@@ -190,8 +190,8 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
     measure = {"id": "OBS_VALUE", "annotations": [3]}
     message = {
         "data": {
-            "annotations": annotations,
             "structures": [{
+                "annotations": annotations,
                 "annotations": [0],
                 "dimensions": {
                     "dataSet": [],
@@ -199,14 +199,17 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
                     "observation": [time],
                 },
                 "measures": {"observation": [measure]},
-                "attributes": {"observation": []},
+                "attributes": {"observation": [
+                    {"id": "OBS_STATUS", "values": [{"id": "P"}]},
+                    {"id": "NOTE", "values": [{"id": "N"}]},
+                ]},
             }],
             "dataSets": [{
                 "annotations": [4],
                 "series": {
                     "0": {
                         "annotations": [5],
-                        "observations": {"0": [12.5, 6]},
+                        "observations": {"0": [12.5, 0, null, 6]},
                     }
                 },
             }],
@@ -231,8 +234,8 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
 def test_rejects_out_of_range_annotation_reference():
     message = {
         "data": {
-            "annotations": [{"id": "only"}],
             "structures": [{
+                "annotations": [{"id": "only"}],
                 "dimensions": {"dataSet": [], "series": [], "observation": [
                     _component("TIME_PERIOD", ["2024"], position=0)
                 ]},
