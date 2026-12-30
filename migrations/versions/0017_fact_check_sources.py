@@ -1,4 +1,4 @@
-"""Catalog independent fact-check publishers and their RSS endpoints.
+"""Catalog independent fact-check publishers with conservative reuse gates.
 
 Revision ID: 0017_fact_check_sources
 Revises: 0016_community_moderation_audit
@@ -15,12 +15,35 @@ depends_on = None
 def upgrade() -> None:
     op.get_bind().exec_driver_sql(
         """
-        WITH publishers(name, country_code, language, feed_url, catalog_status) AS (
+        WITH publishers(
+            name, country_code, language, feed_url, source_status,
+            terms_url, robots_policy, policy_reason
+        ) AS (
             VALUES
-                ('FactCheck.org', 'US', 'en', 'https://www.factcheck.org/feed/', 'candidate'),
-                ('Snopes', 'US', 'en', 'https://www.snopes.com/fact-check/feed/', 'candidate'),
-                ('Full Fact', 'GB', 'en', 'https://fullfact.org/feed/', 'candidate'),
-                ('PolitiFact', 'US', 'en', 'https://www.politifact.com/rss/all/', 'degraded')
+                (
+                    'FactCheck.org', 'US', 'en',
+                    'https://www.factcheck.org/feed/', 'candidate',
+                    'https://www.factcheck.org/copyright-policy/', 'unknown',
+                    'Online republication requires attribution, a prominent link, and notification to the publisher.'
+                ),
+                (
+                    'Snopes', 'US', 'en',
+                    NULL, 'blocked',
+                    'https://www.snopes.com/terms-and-conditions/', 'disallow',
+                    'Terms prohibit automated copying and storage; no public API is offered. Link-only access remains possible.'
+                ),
+                (
+                    'Full Fact', 'GB', 'en',
+                    NULL, 'candidate',
+                    'https://fullfact.org/terms-and-conditions/', 'unknown',
+                    'All rights reserved; obtain a license before storing or redistributing publisher content.'
+                ),
+                (
+                    'PolitiFact', 'US', 'en',
+                    'https://api.politifact.com/rss/factchecks/', 'blocked',
+                    'https://api.politifact.com/copyright/', 'unknown',
+                    'Terms prohibit storing or archiving significant portions or creating a database from site content.'
+                )
         ),
         inserted_sources AS (
             INSERT INTO osint.sources (
@@ -30,7 +53,7 @@ def upgrade() -> None:
             SELECT
                 p.name,
                 'fact_check',
-                CASE WHEN p.catalog_status = 'degraded' THEN 'degraded' ELSE 'candidate' END,
+                p.source_status,
                 p.country_code,
                 p.language,
                 ARRAY['fact_checking', 'misinformation', 'public_claims'],
@@ -68,12 +91,14 @@ def upgrade() -> None:
             false,
             jsonb_build_object(
                 'publisher', p.name,
-                'catalog_status', p.catalog_status,
+                'catalog_status', p.source_status,
                 'ingestion_profile', 'fact_check_rss',
-                'metadata_only_until_policy_review', true
+                'disabled_reason', p.policy_reason,
+                'metadata_only_until_explicit_policy_approval', true
             )
         FROM publishers AS p
         JOIN all_sources AS s ON lower(s.name) = lower(p.name)
+        WHERE p.feed_url IS NOT NULL
         ON CONFLICT (source_id, endpoint_url) DO NOTHING;
 
         INSERT INTO osint.source_policy_versions (
@@ -87,29 +112,33 @@ def upgrade() -> None:
         )
         SELECT
             s.id,
-            NULL,
+            p.terms_url,
             jsonb_build_object(
                 'allow_raw_feed_storage', false,
                 'allow_full_text_storage', false,
-                'max_retention_days', 30,
-                'review_required', true
+                'allow_metadata_storage', false,
+                'max_retention_days', 0,
+                'review_required', true,
+                'review_note', p.policy_reason
             ),
             jsonb_build_object(
                 'allow_public_redistribution', false,
+                'allow_link_only_reference', true,
                 'review_required', true
             ),
-            'not_applicable',
+            p.robots_policy,
             NULL,
             now()
-        FROM osint.sources AS s
-        WHERE s.source_type = 'fact_check'
-          AND lower(s.name) IN ('factcheck.org', 'snopes', 'full fact', 'politifact')
-          AND NOT EXISTS (
-              SELECT 1
-              FROM osint.source_policy_versions AS existing
-              WHERE existing.source_id = s.id
-                AND existing.recorded_to IS NULL
-          );
+        FROM publishers AS p
+        JOIN osint.sources AS s
+          ON s.source_type = 'fact_check'
+         AND lower(s.name) = lower(p.name)
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM osint.source_policy_versions AS existing
+            WHERE existing.source_id = s.id
+              AND existing.recorded_to IS NULL
+        );
         """
     )
 
