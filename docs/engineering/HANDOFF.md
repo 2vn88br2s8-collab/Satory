@@ -223,3 +223,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - This enables a maintainer to manually run the existing three-job CI workflow against `feature/reintegrate-global-statistics` from GitHub Actions → CI → Run workflow → select the feature branch. The connected GitHub integration exposes no workflow-dispatch action, so the manual run cannot be started from this session.
 - After a run is started, verify all Python, frontend and PostgreSQL jobs against the exact feature head before merging PR #2. The latest code changes remain unvalidated by execution.
 - Main-branch workflow change is committed and pushed; the feature branch handoff log records the operational recovery step.
+
+## IMF series-annotation helper regression — 30 December 2026
+
+- Code review of the latest IMF normalizer found a runtime defect: the hierarchical-series path passed `current_series_annotations` to the nested observation helper, but the helper signature did not accept that keyword. This would raise `TypeError` for series-shaped SDMX messages.
+- Fixed the helper signature to accept the decoded annotation tuple (defaulting to empty for flat observations). Existing hierarchical annotation regression coverage exercises this path.
+- Fix commit: `1be9072489396ead5d62d1750ac058133d34e428`.
+- No local pytest/Ruff run is available, and GitHub Actions returned no `pull_request` or `workflow_dispatch` run for the fix commit. Do not describe the fix as runtime-tested.
+- IMF API research reconfirmed the official IMF page advertises SDMX 2.1/3.0 but requires a beta-portal account for Swagger exploration. No representative official data response has yet been validated. Sources: https://data.imf.org/en/Resource-Pages/IMF-API and https://portal.api.imf.org/apis.
+- PR #2 remains draft. Next: obtain a fresh CI run on the latest feature head, then validate a real official IMF SDMX 3.0 response before enabling IMF endpoints.
