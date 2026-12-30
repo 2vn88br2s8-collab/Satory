@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 
-from satory.auth import AuthenticatedRequest, get_request_context
+from satori.auth import AuthenticatedRequest, get_request_context
 
 router = APIRouter(prefix="/api/v1/news", tags=["news"])
 

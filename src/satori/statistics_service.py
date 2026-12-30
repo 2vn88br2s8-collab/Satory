@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 from uuid import UUID
 
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
-from satory.statistics import WorldBankIndicatorsClient
-from satory.statistics_repository import (
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
+from satori.statistics import WorldBankIndicatorsClient
+from satori.statistics_repository import (
     PostgresStatisticsRepository,
     StatisticsPersistSummary,
 )
