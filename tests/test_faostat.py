@@ -21,8 +21,8 @@ def test_parse_faostat_csv_preserves_domain_dimensions():
 def test_parse_faostat_csv_rejects_duplicate_headers_and_row_overflow():
     with pytest.raises(ingestion_models.SourceFetchError, match="duplicate"):
         faostat.parse_faostat_csv(b"Area,Area\nUS,United States\n")
-    with pytest.raises(SourceFetchError, match="row limit"):
-        parse_faostat_csv(CSV, max_rows=0)
+    with pytest.raises(ingestion_models.SourceFetchError, match="row limit"):
+        faostat.parse_faostat_csv(CSV, max_rows=0)
 
 
 def test_faostat_request_is_authenticated_and_dimension_bounded():
@@ -34,7 +34,7 @@ def test_faostat_request_is_authenticated_and_dimension_bounded():
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await faostat.faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
+            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
                 "QCL",
                 bearer_token="opaque-test-token",
                 area=("USA",),
@@ -67,7 +67,7 @@ def test_faostat_rejects_invalid_domain_token_and_filters(kwargs):
         async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, content=CSV)
         )) as client:
-            return await FAOSTATDataClient(client=client, pin_dns=False).fetch_data(**kwargs)
+            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(**kwargs)
 
     with pytest.raises(ValueError):
         asyncio.run(run())
@@ -78,7 +78,7 @@ def test_faostat_response_byte_cap_is_enforced():
         async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, content=CSV)
         )) as client:
-            return await FAOSTATDataClient(
+            return await faostat.FAOSTATDataClient(
                 client=client, pin_dns=False, max_response_bytes=8
             ).fetch_data("QCL", bearer_token="token")
 
