@@ -288,3 +288,10 @@ ILOSTAT now has a policy-gated ingestion adapter. Configure an explicitly select
 The adapter preserves the flow, provider and series identifiers, period, frequency and other returned dimensions, unit, observation status, and original area code. Numeric values are parsed as finite decimals; missing values remain missing and malformed values fail the fetch. Dataset snapshots remain immutable and content-hash deduplicated through the existing repository. Raw CSV storage is performed only through the existing reviewed source-policy gate, which requires a current active source policy explicitly permitting raw storage.
 
 **ILOSTAT remains a candidate and is not enabled or scheduled by default.** This integration does not approve source terms, create an endpoint, or authorize retention. A source must independently pass the source-policy review and be explicitly enabled before the worker can fetch it.
+
+
+### Statistical source integration status
+
+- ILOSTAT uses the reviewed `ilostat_sdmx_csv` endpoint format and is now accepted by the endpoint repository allowlist and worker dispatch. It remains a candidate: an endpoint must still be independently approved and enabled under the current source policy before any fetch or raw retention.
+- FAOSTAT's current developer portal documents a bearer-authenticated REST API with domain-scoped data queries and JSON/CSV output. Satory records the production API base `https://faostatservices.fao.org/api/v1` as a discovery candidate only. API credentials/tokens are not embedded in the repository; no automated login or data ingestion is enabled.
+- FAOSTAT also publishes bulk archives, but the full A–S and T–Z archives are very large. Prefer explicit bounded domain/dimension slices for a future adapter; confirm dataset-specific licensing, attribution, and redistribution conditions before retention or republication.
