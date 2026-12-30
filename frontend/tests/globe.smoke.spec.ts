@@ -73,3 +73,33 @@ test("Overpass endpoint exposes a browser-readable CORS response", async ({ page
   expect(result.type).toBe("cors");
   expect(result.status).toBeGreaterThanOrEqual(200);
 });
+
+
+test("telephone directory filters public named contacts before applying the result cap", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { selectPublicPhoneDirectoryElements } = await import("/src/phone-directory.ts");
+    const records = [
+      { id: 1, tags: { name: "Unclassified", phone: "+100" } },
+      { id: 2, tags: { name: "Public Cafe", amenity: "cafe", phone: "+101" } },
+      { id: 3, tags: { name: "Residential", amenity: "cafe", phone: "+102", building: "house" } },
+      { id: 4, tags: { name: "Public Office", office: "company", "contact:phone": "+103" } },
+      { id: 5, tags: { name: "Public Shop", shop: "bakery", phone: "+104" } },
+      { id: 6, tags: { amenity: "cafe", phone: "+105" } },
+    ];
+    const capped = selectPublicPhoneDirectoryElements(records, 2);
+    const complete = selectPublicPhoneDirectoryElements(records, 3);
+    return {
+      ids: capped.elements.map((item: { id: number }) => item.id),
+      candidateCount: capped.candidateCount,
+      wasTruncated: capped.wasTruncated,
+      completeWasTruncated: complete.wasTruncated,
+      completeCount: complete.elements.length,
+    };
+  });
+  expect(result.ids).toEqual([2, 4]);
+  expect(result.candidateCount).toBe(3);
+  expect(result.wasTruncated).toBe(true);
+  expect(result.completeWasTruncated).toBe(false);
+  expect(result.completeCount).toBe(3);
+});
