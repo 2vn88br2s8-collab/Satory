@@ -14,8 +14,8 @@ from urllib.parse import quote
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 UNDATA_HOST = "data.un.org"
 UNDATA_BASE_URL = "https://data.un.org/legacy/ws/rest/data"
