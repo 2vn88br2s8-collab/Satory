@@ -296,3 +296,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Changes committed to `feature/reintegrate-global-statistics`: `b9a3313` (normalizer/lint), `326b669` (test), `2d0616f` (persistence), `4a161e3` (annotation-only handling). Current branch head after this handoff update must be rechecked before reporting.
 - Static source check: re-fetched the normalizer, service and test files; no lines exceed 100 characters. No local Ruff, pytest or PostgreSQL execution is claimed. CI #597 remains a failed run until a fresh run validates the fixes.
 - PR #2 remains Draft. Next: verify fresh CI on the exact new head, inspect any remaining lint/test failures, then validate a representative official IMF SDMX 3.0 observation response before enabling production ingestion.
+
+## IMF dimension-group annotation and Ruff CI follow-up — 30 December 2026
+
+- CI #597 on head `7e602871bff5ac9251b6379246c99fe7bf2226f2`: PostgreSQL and frontend passed; Python Ruff failed with 27 B023 findings in the nested IMF observation decoder; pytest was skipped.
+- CI #600 on head `e08cb6f2607241ccd98024f39042e77567184ca7`: frontend passed; Python Ruff still reported one B023 closure capture in a lambda plus four I001 import-format findings; pytest was skipped and database job was cancelled by a newer run.
+- CI #601 was cancelled after a newer commit arrived.
+- Fixed the remaining closure issue by sorting dimension definitions outside the nested decoder and binding the sorted list as a per-dataset default. Reordered the worker import and normalized blank-line spacing in the three affected test modules.
+- Implemented SDMX dimension-group annotation decoding. Per the official field guide, `dimensionGroupAttributes` values contain attribute slots followed by annotation indexes; indexes reference the current structure's annotation table. Added normalization, persistence in `IMF_ANNOTATIONS_JSON`, and regression coverage for both attribute-plus-annotation and annotation-only dimension groups.
+- Official reference: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ (dimensionGroupAttributes, lines 951–971).
+- Latest code head before this handoff update: `b785c3846bc41f2e6943987344f6da9c39bacdfc`. CI #602 was queued/running on that head; no result was available at the time of this note. The handoff-only commit will cause CI to run again on the new exact head.
+- Static source check: modified normalizer, service and test files contain no lines longer than 100 characters. No local Ruff, pytest or PostgreSQL execution is claimed.
+- PR #2 remains open, Draft and mergeable. Do not merge or enable production IMF endpoints until fresh full CI passes and a representative official IMF SDMX 3.0 response is validated.
