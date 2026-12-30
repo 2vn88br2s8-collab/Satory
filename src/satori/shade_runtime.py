@@ -1,6 +1,7 @@
 """Disposable per-session Shade network, Tor gateway, and browser orchestration."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import ipaddress
 import time
@@ -91,6 +92,7 @@ class ShadeSessionOrchestrator:
             raise ValueError("Shade gateway memory limit is outside the allowed range")
         if not 32 <= gateway_pids_limit <= 512:
             raise ValueError("Shade gateway process limit is outside the allowed range")
+        self._start_lock = asyncio.Lock()
         self._engine = engine
         self._browser_image = browser_image
         self._gateway_image = gateway_image
@@ -122,6 +124,11 @@ class ShadeSessionOrchestrator:
         return str(ipaddress.ip_network((address, 28)))
 
     async def start(self, capability: str, expires_at: float) -> ShadeRuntime:
+        """Serialize local provisioning so concurrent requests cannot overbook slots."""
+        async with self._start_lock:
+            return await self._start_locked(capability, expires_at)
+
+    async def _start_locked(self, capability: str, expires_at: float) -> ShadeRuntime:
         digest = self._digest(capability)
         if expires_at <= self._clock():
             raise ShadeRuntimeError("Shade capability has already expired")
@@ -153,20 +160,19 @@ class ShadeSessionOrchestrator:
                 last_error = exc
                 continue
 
-            egress_created = gateway_created = browser_created = False
+            # From this point the session network is ours. Cleanup is idempotent and
+            # unconditional because a Docker response can be lost after resource creation.
             try:
                 await self._engine.create_network(
                     names["egress"], None,
                     {**labels, "io.satori.shade.kind": "egress"}, internal=False,
                 )
-                egress_created = True
                 await self._engine.create_gateway(
                     names["gateway"], self._gateway_image, names["egress"], subnet,
                     {**labels, "io.satori.shade.kind": "gateway"},
                     memory_bytes=self._gateway_memory, pids_limit=self._gateway_pids,
                     transport=self._tor_transport, bridge_lines=self._tor_bridges,
                 )
-                gateway_created = True
                 await self._engine.connect_gateway(names["gateway"], names["network"])
                 await self._engine.start_gateway(names["gateway"])
                 await self._engine.wait_gateway_ready(names["gateway"])
@@ -176,25 +182,18 @@ class ShadeSessionOrchestrator:
                     memory_bytes=self._browser_memory,
                     nano_cpus=self._browser_cpus, pids_limit=self._browser_pids,
                 )
-                browser_created = True
                 await self._engine.start_browser(names["browser"])
             except Exception as exc:
-                for created, key in ((browser_created, "browser"),
-                                     (gateway_created, "gateway")):
-                    if created:
-                        try:
-                            await self._engine.remove_container(names[key])
-                        except Exception:
-                            pass
-                if egress_created:
+                for key in ("browser", "gateway"):
                     try:
-                        await self._engine.remove_network(names["egress"])
+                        await self._engine.remove_container(names[key])
                     except Exception:
                         pass
-                try:
-                    await self._engine.remove_network(names["network"])
-                except Exception:
-                    pass
+                for key in ("egress", "network"):
+                    try:
+                        await self._engine.remove_network(names[key])
+                    except Exception:
+                        pass
                 raise ShadeRuntimeError("Shade session provisioning failed") from exc
 
             return ShadeRuntime(
