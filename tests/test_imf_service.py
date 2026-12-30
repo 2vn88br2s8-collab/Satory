@@ -21,8 +21,10 @@ FETCH_RUN_ID = UUID("00000000-0000-4000-8000-000000000131")
 def _message():
     return {
         "data": {
-            "annotations": [{"id": "imf-note", "title": "Official annotation"}],
             "structures": [{
+                "annotations": [
+                    {"id": "imf-note", "title": "Official annotation"}
+                ],
                 "annotations": [0],
                 "dimensions": {
                     "dataSet": [],
