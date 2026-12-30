@@ -5,10 +5,11 @@ import {
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
-type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones";
+type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks";
 const active: Record<LayerId, boolean> = {
   earthquakes: false, "weather-alerts": false, "industrial-sites": false,
   "mineral-resources": false, "economic-zones": false,
+  "government-institutions": false, "places-and-landmarks": false,
 };
 const sources = new Map<LayerId, GeoJsonDataSource>();
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -23,7 +24,7 @@ app.innerHTML =
   '<div class="section-title">ПРОМЫШЛЕННОСТЬ</div><label class="layer-row"><span class="layer-icon industry">▦</span><span><b>Заводы и предприятия</b><small>OpenStreetMap · по области обзора</small></span><input type="checkbox" data-layer="industrial-sites"></label>' +
   '<div class="section-title">ПРИРОДНЫЕ РЕСУРСЫ</div><label class="layer-row"><span class="layer-icon minerals">◆</span><span><b>Месторождения и минералы</b><small>USGS · 22 группы минералов</small></span><input type="checkbox" data-layer="mineral-resources"></label>' +
   '<div class="section-title">ЭКОНОМИЧЕСКАЯ ГЕОГРАФИЯ</div><label class="layer-row"><span class="layer-icon zones">◇</span><span><b>Свободные экономические зоны</b><small>World Bank · 586 точек · 2021</small></span><input type="checkbox" data-layer="economic-zones"></label>' +
-  '<div class="layer-status" id="layer-status" role="status" aria-live="polite">Слои загружаются только по запросу.</div>' +
+  '<div class="section-title">ГОСУДАРСТВО</div><label class="layer-row"><span class="layer-icon government">▣</span><span><b>Государственные учреждения</b><small>OSM · органы власти и публичные службы</small></span><input type="checkbox" data-layer="government-institutions"></label><div class="section-title">КАРТА МЕСТ И ОБЪЕКТОВ</div><label class="layer-row"><span class="layer-icon places">⌖</span><span><b>Места и достопримечательности</b><small>OSM · исторические, культурные и городские POI</small></span><input type="checkbox" data-layer="places-and-landmarks"></label><div class="layer-status" id="layer-status" role="status" aria-live="polite">Слои загружаются только по запросу.</div>' +
   '<div class="section-title">СКОРО В КАТАЛОГЕ</div><div class="catalog-row"><span class="catalog-dot"></span><span>Почвы и геология<small>ISRIC · FAO · OneGeology</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Спутниковые снимки<small>Copernicus · NASA · Landsat</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Пожары и катастрофы<small>NASA FIRMS · GDACS · EONET</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Гражданские тревоги<small>WMO CAP · национальные API</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Авиация и море<small>NOTAM · AIS · порты</small></span><em>ПЛАН</em></div>' +
   '<div class="sidebar-foot"><b>ПРОИСХОЖДЕНИЕ ДАННЫХ</b><p>У объектов отображаются доступные сведения о поставщике, статусе и местоположении. Покрытие и точность различаются по странам.</p></div></aside>' +
   '<section class="globe-panel"><div id="globe" aria-label="Интерактивный трёхмерный глобус Земли"></div><div class="globe-label"><span class="live-dot"></span> EARTH / 3D</div><div class="coordinates" id="coordinates">WGS84 · GLOBAL VIEW</div><div class="timeline"><span>ИСТОРИЯ</span><input type="range" min="0" max="100" value="100" disabled /><span>СЕЙЧАС</span></div><div class="attribution">© OpenStreetMap contributors · USGS · World Bank</div></section></section></main>';
@@ -61,6 +62,8 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
   "industrial-sites": { color: Color.fromCssColorString("#f0a44b"), size: 8 },
   "mineral-resources": { color: Color.fromCssColorString("#b59af7"), size: 9 },
   "economic-zones": { color: Color.fromCssColorString("#45c8d8"), size: 10 },
+  "government-institutions": { color: Color.fromCssColorString("#70a8ff"), size: 10 },
+  "places-and-landmarks": { color: Color.fromCssColorString("#67d6a3"), size: 7 },
 };
 function status(message: string, error = false): void {
   const node = document.querySelector<HTMLDivElement>("#layer-status");
@@ -167,18 +170,120 @@ async function refreshIndustrial(): Promise<void> {
   status("Предприятий в области: " + (collection as { features: unknown[] }).features.length +
     (payload.elements.length > 5000 ? " (показаны первые 5 000)" : "") + ". OpenStreetMap.");
 }
+
+const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string; title: string; max: number }>> = {
+  "government-institutions": {
+    title: "Государственные учреждения",
+    max: 18,
+    query: (bbox) => '[out:json][timeout:25];(' +
+      'nwr["office"="government"](' + bbox + ');' +
+      'nwr["government"](' + bbox + ');' +
+      'nwr["building"~"government|government_office"](' + bbox + ');' +
+      'nwr["amenity"~"townhall|courthouse|police|fire_station"](' + bbox + ');' +
+      'nwr["diplomatic"~"embassy|consulate"](' + bbox + ');' +
+      'nwr["office"="diplomatic"](' + bbox + '););out center tags;',
+  },
+  "places-and-landmarks": {
+    title: "Места и достопримечательности",
+    max: 10,
+    query: (bbox) => '[out:json][timeout:25];(' +
+      'nwr["tourism"~"attraction|museum|gallery|viewpoint|zoo|theme_park|artwork|information"](' + bbox + ');' +
+      'nwr["historic"](' + bbox + ');' +
+      'nwr["amenity"~"library|theatre|arts_centre|community_centre|place_of_worship|marketplace|university|college|school|hospital"](' + bbox + ');' +
+      'nwr["leisure"~"park|garden|nature_reserve|stadium"](' + bbox + ');' +
+      'nwr["natural"~"peak|volcano|waterfall|cave_entrance|spring"](' + bbox + ');' +
+      'nwr["aeroway"="aerodrome"](' + bbox + ');' +
+      'nwr["railway"="station"](' + bbox + ');' +
+      'nwr["man_made"~"lighthouse|tower|water_tower"](' + bbox + '););out center tags;',
+  },
+};
+const thematicAbort = new Map<LayerId, AbortController>();
+const thematicIds = new Map<LayerId, number>();
+const thematicBboxes = new Map<LayerId, string>();
+async function refreshThematicLayer(id: LayerId): Promise<void> {
+  const config = overpassQueries[id];
+  if (!config || !active[id]) return;
+  const rect = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+  if (!rect) { status("Не удалось определить область обзора.", true); return; }
+  const west = rect.west * 180 / Math.PI, south = rect.south * 180 / Math.PI;
+  const east = rect.east * 180 / Math.PI, north = rect.north * 180 / Math.PI;
+  const width = east - west, height = north - south;
+  if (width <= 0 || width > config.max || height > config.max) {
+    status("Приблизьте глобус до региона (область обзора до " + config.max + "°).");
+    return;
+  }
+  const bbox = [south, west, north, east].map(v => v.toFixed(2)).join(",");
+  if (bbox === thematicBboxes.get(id) && sources.has(id)) return;
+  thematicAbort.get(id)?.abort();
+  const controller = new AbortController();
+  thematicAbort.set(id, controller);
+  const requestId = (thematicIds.get(id) ?? 0) + 1;
+  thematicIds.set(id, requestId);
+  status("Загружаем: " + config.title + "…");
+  let payload: { elements?: unknown[] } | null = null;
+  let lastError: unknown = null;
+  for (const endpoint of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+        body: new URLSearchParams({ data: config.query(bbox) }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("Overpass HTTP " + response.status);
+      payload = await response.json() as { elements?: unknown[] };
+      break;
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      lastError = error;
+    }
+  }
+  if (thematicIds.get(id) !== requestId || !active[id]) return;
+  if (!payload || !Array.isArray(payload.elements)) {
+    throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
+  }
+  const collection = overpassCollection(payload.elements.slice(0, 5000)) as {
+    features: Array<{ properties: Record<string, unknown> }>;
+  };
+  for (const feature of collection.features) {
+    feature.properties.category = config.title;
+    const tags = feature.properties;
+    tags.description = tags.description ?? tags["description:en"] ?? "";
+    tags.website = tags.website ?? "";
+    tags.wikidata = tags.wikidata ?? "";
+    tags.opening_hours = tags.opening_hours ?? "";
+    tags.address = [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]]
+      .filter(Boolean).join(", ");
+  }
+  const style = styles[id];
+  const source = await GeoJsonDataSource.load(collection, {
+    clampToGround: true, markerColor: style.color, markerSize: style.size,
+    stroke: style.color, fill: style.color.withAlpha(0.18), strokeWidth: 2,
+  });
+  if (thematicIds.get(id) !== requestId || !active[id]) return;
+  const previous = sources.get(id);
+  if (previous) await viewer.dataSources.remove(previous, true);
+  await viewer.dataSources.add(source);
+  sources.set(id, source);
+  thematicBboxes.set(id, bbox);
+  status(config.title + ": " + collection.features.length +
+    (payload.elements.length > 5000 ? " (первые 5 000)" : "") + ". OpenStreetMap.");
+}
+
 async function setLayer(id: LayerId, enabled: boolean): Promise<void> {
   active[id] = enabled;
   if (!enabled) {
     if (id === "industrial-sites") {
       industrialAbort?.abort(); industrialRequestId += 1; lastBbox = "";
     }
+    if (overpassQueries[id]) { thematicAbort.get(id)?.abort(); thematicIds.set(id, (thematicIds.get(id) ?? 0) + 1); thematicBboxes.delete(id); }
     const previous = sources.get(id);
     if (previous) { await viewer.dataSources.remove(previous, true); sources.delete(id); }
     status("Слой выключен.");
     return;
   }
   if (id === "industrial-sites") { await refreshIndustrial(); return; }
+  if (overpassQueries[id]) { await refreshThematicLayer(id); return; }
   if (sources.has(id)) return;
   const base = urls[id];
   if (!base) throw new Error("Для слоя не настроен источник данных");
@@ -210,5 +315,9 @@ viewer.camera.moveEnd.addEventListener(() => {
     "° / " + (center.longitude * 180 / Math.PI).toFixed(2) + "°";
   if (active["industrial-sites"]) void refreshIndustrial().catch((error: unknown) =>
     status("Не удалось обновить предприятия: " + (error instanceof Error ? error.message : "Unknown error"), true));
+  for (const id of ["government-institutions", "places-and-landmarks"] as const) {
+    if (active[id]) void refreshThematicLayer(id).catch((error: unknown) =>
+      status("Не удалось обновить слой: " + (error instanceof Error ? error.message : "Unknown error"), true));
+  }
 });
-window.addEventListener("beforeunload", () => { industrialAbort?.abort(); viewer.destroy(); }, { once: true });
+window.addEventListener("beforeunload", () => { industrialAbort?.abort(); for (const controller of thematicAbort.values()) controller.abort(); viewer.destroy(); }, { once: true });
