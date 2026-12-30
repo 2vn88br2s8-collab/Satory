@@ -13,3 +13,15 @@
 
 
 - Follow-up hardening: split report and feedback moderation payloads into distinct action allowlists so reports cannot receive the feedback-only `close` action and feedback cannot receive report-only `dismiss`. Added regression tests. Commits: `8df4e87827164d99783d85356ca830cbc99821b2`, `f045cb58da5313264283bb3a647f4be33cbd26e0`, `4a329be25b33d5b074ca54634e8965f394856db8`.
+
+
+## Community frontend foundation — 30 December 2026
+
+- Added `frontend/src/community.ts` and mounted it from the existing Cesium globe shell. The new side panel provides public approved-thread browsing, anonymous thread/comment submission, reports, product feedback, and platform-admin moderation tabs.
+- Guest tokens remain in module memory (not local/session storage); content is HTML-escaped before rendering. No file uploads are exposed.
+- Moderation UI calls authenticated endpoints and fails closed on 403/unauthenticated responses. It does not infer admin status from workspace role.
+- Added Playwright coverage for safe rendering, guest-token submission headers, feedback reference display, and non-admin moderation denial.
+- Commits: UI module `3e3402270740fd0dd2cca6dc52bda4269d2f9923`, shell mount `76fef2ddb49f5f774d89b93dc7f8d7a115eb3630`, styles `852cab73325c1ed8b4e3b1a3a8c35e63455554f3`, browser tests `74818db6e545e51b3cd23366045d86064b0161b0`, frontend documentation `[updated in next commit]`.
+- Still not implemented: CAPTCHA/adaptive challenge, upload handling, feedback status lookup for anonymous users, thumbs-up/down usefulness feedback, and full end-to-end runtime verification.
+- Build and Playwright tests have not been run locally or by exact-head CI yet. Do not mark the UI verified or public-ready.
+- PR #2 remains Draft/open/unmerged.
