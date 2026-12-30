@@ -397,6 +397,67 @@ def event_source_coverage(
             ],
         })
 
+    lineage_rows = request.connection.execute(
+        text(
+            """
+            SELECT
+                child_dv.id AS child_document_version_id,
+                child_dv.title AS child_title,
+                child_d.canonical_url AS child_url,
+                child_s.name AS child_source_name,
+                parent_dv.id AS parent_document_version_id,
+                parent_dv.title AS parent_title,
+                parent_d.canonical_url AS parent_url,
+                parent_s.name AS parent_source_name,
+                sl.lineage_type,
+                sl.confidence,
+                sl.method,
+                sl.created_at
+            FROM osint.source_lineage AS sl
+            JOIN osint.document_versions AS child_dv
+              ON child_dv.raw_object_id = sl.child_raw_object_id
+            JOIN osint.documents AS child_d
+              ON child_d.id = child_dv.document_id AND child_d.status = 'active'
+            JOIN osint.sources AS child_s
+              ON child_s.id = child_d.source_id AND child_s.status = 'active'
+            LEFT JOIN osint.document_versions AS parent_dv
+              ON parent_dv.raw_object_id = sl.parent_raw_object_id
+            LEFT JOIN osint.documents AS parent_d
+              ON parent_d.id = parent_dv.document_id
+            LEFT JOIN osint.sources AS parent_s
+              ON parent_s.id = parent_d.source_id
+            WHERE child_dv.id = ANY(:document_version_ids)
+            ORDER BY sl.created_at DESC, sl.id
+            LIMIT 200
+            """
+        ),
+        {"document_version_ids": list(items_by_document)},
+    ).mappings().all()
+    provenance_edges = [
+        {
+            "child_document_version_id": str(row["child_document_version_id"]),
+            "child_title": row["child_title"],
+            "child_url": row["child_url"],
+            "child_source": row["child_source_name"],
+            "parent_document_version_id": (
+                str(row["parent_document_version_id"])
+                if row["parent_document_version_id"]
+                else None
+            ),
+            "parent_title": row["parent_title"],
+            "parent_url": row["parent_url"],
+            "parent_source": row["parent_source_name"],
+            "relation_type": row["lineage_type"],
+            "confidence": (
+                float(row["confidence"]) if row["confidence"] is not None else None
+            ),
+            "method": row["method"],
+            "recorded_at": row["created_at"],
+            "origin_status": "unknown",
+        }
+        for row in lineage_rows
+    ]
+
     source_keys = {item["source"]["id"] for item in items}
     publisher_keys = {
         item["source"]["publisher_id"] or item["source"]["id"] for item in items
@@ -410,6 +471,8 @@ def event_source_coverage(
         "exact_duplicate_group_count": len(duplicate_groups),
         "duplicate_groups": duplicate_groups,
         "probable_headline_candidates": _probable_headline_candidates(items),
+        "provenance_edges": provenance_edges,
+        "provenance_edge_limit": 200,
         "items": items,
         "interpretation": (
             "Количество публикаций и издателей показывает охват источниками, "
