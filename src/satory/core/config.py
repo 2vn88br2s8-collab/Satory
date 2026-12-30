@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -101,6 +102,7 @@ class Settings(BaseSettings):
     ai_providers: list[AIProviderConfig] = Field(default_factory=list)
     ai_credentials_encryption_key: SecretStr | None = None
     community_session_secret: SecretStr | None = None
+    platform_admin_user_ids: set[UUID] = Field(default_factory=set)
 
     @field_validator("cors_allowed_origins")
     @classmethod
