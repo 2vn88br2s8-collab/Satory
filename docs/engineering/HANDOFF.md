@@ -331,7 +331,7 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added separate Cesium layers for government institutions and places/landmarks.
 - Government layer queries OSM Overpass for `office=government`, `government=*`, government buildings, town halls, courts, police/fire stations and embassies/consulates.
 - Places layer queries OSM Overpass for tourism attractions/museums/viewpoints, historic objects, libraries/theatres/community venues, parks/gardens/nature reserves, selected natural landmarks, airports and railway stations.
-- Both layers are viewport-bounded and require regional zoom (government max 18 degrees, places max 10 degrees). Two public Overpass instances are tried sequentially; requests abort on layer-off or newer view.
+- Both layers are viewport-bounded and require regional zoom (government max 8 degrees, places max 3 degrees to bound broad POI query sizes). Two public Overpass instances are tried sequentially; requests abort on layer-off or newer view.
 - Features retain OSM type/id/source URL and expose available name, description, Wikidata ID, website, opening hours and address in GeoJSON properties. Ways/relations are represented by centre points in this prototype.
 - Wikidata SPARQL is catalogued as entity enrichment. Wikimapia API supports bbox place search and geometry/descriptions/categories, but official docs say free access is non-commercial with attribution and requires an API key. Do not enable until current licence and commercial-use eligibility are reviewed; API key must remain server-side.
 - Sources: https://wiki.openstreetmap.org/wiki/Tag:office%3Dgovernment ; https://wiki.openstreetmap.org/wiki/Tag:building%3Dgovernment ; https://query.wikidata.org/ ; https://wikimapia.org/api .
