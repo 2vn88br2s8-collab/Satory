@@ -26,7 +26,7 @@ def _probable_headline_candidates(items: list[dict[str, Any]]) -> list[dict[str,
     candidates = []
     for index, left in enumerate(items):
         left_title = _normalized_headline(left.get("title"))
-        if len(left_title) < 48 or len(left_title.split()) < 6:
+        if len(left_title) < 48 or len(left_title) > 300 or len(left_title.split()) < 6:
             continue
         for right in items[index + 1:]:
             left_publisher = left["source"]["publisher_id"] or left["source"]["id"]
@@ -34,7 +34,12 @@ def _probable_headline_candidates(items: list[dict[str, Any]]) -> list[dict[str,
             if left_publisher == right_publisher:
                 continue
             right_title = _normalized_headline(right.get("title"))
-            if len(right_title) < 48 or len(right_title.split()) < 6:
+            if len(right_title) < 48 or len(right_title) > 300 or len(right_title.split()) < 6:
+                continue
+            if (
+                left.get("content_fingerprint")
+                and left.get("content_fingerprint") == right.get("content_fingerprint")
+            ):
                 continue
             left_time, right_time = left.get("published_at"), right.get("published_at")
             if (
