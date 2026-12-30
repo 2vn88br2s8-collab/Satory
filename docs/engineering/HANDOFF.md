@@ -629,3 +629,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Workflow commit: `395f164c77fb60aaea155fda66de7e7279775ade`. This workflow change requires a new exact-head CI run; the previous #742 result validates its parent code head, not the new workflow revision.
 - Live OIDC provider login and authenticated map access remain unverified pending real issuer/client/redirect/audience/JWKS settings and a provisioned test subject. Live official IMF SDMX 3.0 observation normalization and PostgreSQL persistence also remain open.
 - Shared Redis rate limiting and readiness are now included in the successful #742 Python and database CI run. Production still requires deployment configuration and operational verification.
+
+## Live IMF SDMX 3.0 pre-ingestion gate — 30 December 2026
+
+- Added `scripts/verify_imf_live.py`, a read-only command that calls the official IMF SDMX 3.0 client and runs the production normalizer. It reports status, normalized count, a bounded sample, and raw-response SHA-256; it never writes to PostgreSQL, object storage, or the scheduler.
+- Documented the command and default `IMF.STA/CPI`, `USA.CPI._T.IX.M` selector in the root README.
+- The live call itself is not confirmed from this session: the IMF API endpoint could not be retrieved through the available web transport, which is not evidence that the IMF service is down. Run `python scripts/verify_imf_live.py` from a network-enabled Satory environment; treat HTTP/auth/network errors as blocked, and do not enable/persist the feed until a real response normalizes successfully.
+- CI #744 (`52740329839`) passed all four jobs, including the explicit Docker Compose configuration check, on the then-current head. The live-test script and README/handoff follow-up are newer commits and need their own exact-head CI result.
