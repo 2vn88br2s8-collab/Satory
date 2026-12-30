@@ -1,6 +1,7 @@
 # Satori
 
-**Global Intelligence & Situational Awareness Platform**
+**Global Intelligence & Situational Awareness Platform**  
+*Beyond the Event Horizon.*
 
 Satori is an open-source platform concept for building a continuously updated, evidence-grounded picture of global events, relationships, risks, and change over time. It combines open-source information, structured datasets, geospatial context, historical reconstruction, and user-directed analytical workflows.
 
@@ -76,23 +77,23 @@ Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `p
 Sources are created as disabled candidates. Review the provider's terms and robots policy before activating storage:
 
 ```bash
-docker compose run --rm --entrypoint satory-source migrate add \
-  --name "Example public feed" \
-  --source-type news \
-  --endpoint-url "https://example.org/feed.xml" \
-  --access-method rss \
-  --format rss \
+docker compose run --rm --entrypoint satory-source migrate add \\
+  --name "Example public feed" \\
+  --source-type news \\
+  --endpoint-url "https://example.org/feed.xml" \\
+  --access-method rss \\
+  --format rss \\
   --poll-seconds 3600
 ```
 
 Use the returned source ID to approve the policy:
 
 ```bash
-docker compose run --rm --entrypoint satory-source migrate approve \
-  --source-id "<SOURCE_UUID>" \
-  --terms-url "https://example.org/terms" \
-  --robots-policy allow \
-  --allow-raw-feed-storage \
+docker compose run --rm --entrypoint satory-source migrate approve \\
+  --source-id "<SOURCE_UUID>" \\
+  --terms-url "https://example.org/terms" \\
+  --robots-policy allow \\
+  --allow-raw-feed-storage \\
   --max-retention-days 365
 ```
 
@@ -138,24 +139,24 @@ Test restores in an isolated environment before relying on backups for productio
 
 ### Search and embeddings
 
-The authenticated \`GET /api/v1/search\` endpoint supports:
+The authenticated `GET /api/v1/search` endpoint supports:
 
-- \`mode=lexical\` (default): PostgreSQL full-text search with \`websearch_to_tsquery\` and GIN indexing.
-- \`mode=semantic\`: dense vector retrieval through pgvector.
-- \`mode=hybrid\`: reciprocal-rank fusion of lexical and dense results.
+- `mode=lexical` (default): PostgreSQL full-text search with `websearch_to_tsquery` and GIN indexing.
+- `mode=semantic`: dense vector retrieval through pgvector.
+- `mode=hybrid`: reciprocal-rank fusion of lexical and dense results.
 
-Excerpt visibility is controlled by the source's redistribution policy: article-body excerpts require \`republish_full_text=true\`; feed-summary excerpts require \`republish_summary=true\`. Search can still return source metadata and canonical links when excerpts are not permitted.
+Excerpt visibility is controlled by the source's redistribution policy: article-body excerpts require `republish_full_text=true`; feed-summary excerpts require `republish_summary=true`. Search can still return source metadata and canonical links when excerpts are not permitted.
 
-The selected baseline embedding model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), pinned by revision in \`SATORY_EMBEDDING_MODEL_KEY\` (MIT, 1024 dimensions). Semantic indexing and semantic/hybrid query modes remain disabled until \`SATORY_EMBEDDING_ENDPOINT\` points to a controlled Text Embeddings Inference \`/embed\` service. The endpoint should be self-hosted or otherwise explicitly approved for the source data being processed. The worker batches chunk jobs (default batch size 16); the core API and worker do not download or load model weights themselves.
+The selected baseline embedding model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), pinned by revision in `SATORY_EMBEDDING_MODEL_KEY` (MIT, 1024 dimensions). Semantic indexing and semantic/hybrid query modes remain disabled until `SATORY_EMBEDDING_ENDPOINT` points to a controlled Text Embeddings Inference `/embed` service. The endpoint should be self-hosted or otherwise explicitly approved for the source data being processed. The worker batches chunk jobs (default batch size 16); the core API and worker do not download or load model weights themselves.
 
 
 ### Multilingual retrieval smoke evaluation
 
 With a controlled embedding endpoint configured, run:
 
-\`\`\`bash
+```bash
 python scripts/evaluate_embeddings.py --top-k 5
-\`\`\`
+```
 
 The bundled Ukrainian/Russian/English fixture is synthetic and checks cross-language retrieval plumbing, not production quality. The report includes Recall@1, Recall@3, Recall@K, MRR@K and nDCG@K, both in aggregate and grouped by query-to-document language pair. Recall counts all relevant documents rather than only checking the first hit. The fixture is intentionally synthetic: it validates scoring and cross-language plumbing, not model quality. Before enabling semantic search for real users, expand it with reviewed, licensed examples and record latency alongside these ranking metrics.
 
