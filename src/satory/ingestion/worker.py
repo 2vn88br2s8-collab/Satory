@@ -15,6 +15,8 @@ from satory.eurostat_service import EurostatIngestionService
 from satory.fred import FREDClient
 from satory.fred_service import FREDIngestionService
 from satory.imf_service import IMFIngestionService
+from satory.ilostat import ILOSTATDataClient
+from satory.ilostat_service import ILOSTATIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -111,6 +113,12 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             object_store,
             UNDataClient(client=client),
         )
+        ilostat_service = ILOSTATIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            ILOSTATDataClient(client=client),
+        )
         imf_service = IMFIngestionService(
             repository,
             statistics_repository,
@@ -193,6 +201,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                             "oecd_sdmx_csv": oecd_service,
                             "undata_sdmx_csv": undata_service,
                             "imf_sdmx3_json": imf_service,
+                            "ilostat_sdmx_csv": ilostat_service,
                             "worldbank_json": world_bank_service,
                             "ckan_catalog_json": ckan_service,
                         },
