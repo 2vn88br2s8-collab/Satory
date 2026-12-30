@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+
 from satory.auth import AuthenticatedRequest, get_request_context, require_platform_admin
 from satory.community import (
     AnonymousSessionError,
