@@ -13,6 +13,7 @@ Base branch: `main`
 - Added migration `0013_statistical_dimensions` on the feature branch. It adds provider dataset identifiers, observation idempotency keys and metadata, queryable observation dimensions, and a unique country-place key.
 - Restored `statistics_repository.py` and `statistics_service.py` for policy-gated World Bank persistence.
 - Restored provider service modules for FRED, Eurostat, OECD and UNdata; they are not yet wired into the worker.
+- Restored CKAN catalog repository/service and wired `ckan_catalog_json` endpoints through repository lookup, scheduler and worker.
 - Added World Bank JSON support to the current endpoint repository and scheduler, and wired the World Bank service into the worker.
 - Added `scripts/verify_statistics_integration.py` and invoked it from `scripts/verify-ingestion-ci.sh`; it checks scheduler eligibility, first persistence, repeated-snapshot idempotency, one dataset/version/observation, and three dimensions. The synthetic endpoint is inserted by the privileged CI seed, not by the worker role.
 - Extended `database/ddl/verify_schema.sql` to assert the statistical persistence schema, idempotency indexes, and worker write permissions.
@@ -46,10 +47,11 @@ Base branch: `main`
 1. Recheck PR #2 and main CI. Fix any fresh failures; do not merge while red.
 2. Confirm the World Bank integration script works under the non-owner worker role and that schema migration 0013 is green.
 3. Compare recovered statistical repository/service SQL with migration 0013 and current source-policy/worker contracts. Check remaining providers' data shape and generic persistence mapping.
-4. Extend PostgreSQL integration coverage for null observations, dimension persistence, and observation revisions/supersession.
-5. Generalize the service contract and wire Eurostat, FRED, IMF, OECD, UNdata and CKAN.
-6. Add registry bootstrap candidates only with reviewed source terms, storage and retention policies; keep new providers disabled until approval.
-7. Update README/operator instructions only after the end-to-end path is runnable.
+4. Confirm CKAN catalog persistence/idempotency integration passes; keep its endpoint allowlist restricted to reviewed portals.
+5. Extend PostgreSQL integration coverage for null observations, dimension persistence, and observation revisions/supersession.
+6. Generalize the service contract and wire Eurostat, FRED, IMF, OECD and UNdata.
+7. Add registry bootstrap candidates only with reviewed source terms, storage and retention policies; keep new providers disabled until approval.
+8. Update README/operator instructions only after the end-to-end path is runnable.
 
 ## Safety and quality constraints
 
