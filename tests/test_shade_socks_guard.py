@@ -1,4 +1,4 @@
-from infra.shade.tor.socks_guard import peer_allowed, valid_onion_target
+from satori.shade_socks_guard import peer_allowed, valid_onion_target
 
 VALID_ONION = "a" * 56 + ".onion"
 
