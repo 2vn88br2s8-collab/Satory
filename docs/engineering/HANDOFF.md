@@ -62,3 +62,12 @@ Base branch: `main`
 ## Progress reporting
 
 The restored clients and schema extension are a bounded subsystem, not a completed application. Do not invent a whole-program percentage. Report completion per subsystem and state the evidence (commit/CI run) behind each claim.
+
+## OECD and UNdata worker dispatch — 30 December 2026
+
+- Added `oecd_sdmx_csv` and `undata_sdmx_csv` to the policy-gated endpoint allowlists in repository and scheduler.
+- Wired `OECDIngestionService` and `UNDataIngestionService` into the worker, sharing the existing HTTP client, object store, statistical repository, and ingestion fetch-run lifecycle.
+- Both providers remain endpoint-configured: no endpoint is enabled by this change, and each requires explicit dataflow/series selectors in its endpoint config. OECD/UNdata API calls have not been exercised against live services.
+- Commits: `a42d203bceebbd38b5c23454d5bf7b284d883f94`, `c968cb5e269cd11ba400b23f9a76be1357f60c35`, `81bb0b114dbf250accd746c6a4c2f5ee26a7dc2d`, `eeffaf1d89dba571d2f5a4d7aa11ecd5d3333174`.
+- This wiring slice has not yet received a fresh CI run or PostgreSQL synthetic integration coverage. Do not enable provider endpoints or merge PR #2 until CI and representative endpoint fixtures validate dispatch, persistence, and idempotence.
+- Next: add synthetic OECD/UNdata service integration checks (or a batched shared SDMX integration fixture), trigger and verify fresh PR CI, then continue FRED token configuration and IMF data ingestion.
