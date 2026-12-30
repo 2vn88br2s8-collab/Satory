@@ -121,3 +121,10 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 ## Naming compatibility
 
 Product-facing references use **Satori**. The API accepts canonical `SATORI_*` settings and retains `SATORY_*` aliases for existing deployments; use the canonical prefix for new configuration. The `satory` database, role, and raw-storage identifiers remain legacy infrastructure names and are not renamed by the Python package migration.
+
+
+## Satori Shade landing preview
+
+Open `/shade` in the frontend to view the separate, mobile-first Satori Shade concept: the night-side Earth, golden atmospheric halo, orbital mark, product tagline and onion-address field. The route does not boot the Cesium intelligence workspace.
+
+The address field validates a v3 `.onion` hostname for the visual prototype only. It does not open a remote browser or create a Tor session. The Shade browser runtime and enforced Tor-only egress are not implemented yet; the UI deliberately reports that browsing is unavailable rather than implying a connection exists.
