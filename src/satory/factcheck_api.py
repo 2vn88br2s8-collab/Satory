@@ -340,11 +340,11 @@ async def match_claim_reviews(
 
 
 _RATING_TRUE = {
-    "true", "correct", "accurate", "mostly true", "правда", "правдиво",
+    "true", "correct", "accurate", "правда", "правдиво",
     "правдиве", "правдивий",
 }
 _RATING_FALSE = {
-    "false", "incorrect", "fabricated", "mostly false", "pants on fire",
+    "false", "incorrect", "fabricated", "pants on fire",
     "ложь", "неправда", "неправдиво", "неправдиве",
 }
 
