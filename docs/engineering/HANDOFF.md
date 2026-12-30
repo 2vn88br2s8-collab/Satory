@@ -123,3 +123,12 @@
 - Для пустой страницы выводится отдельное сообщение; логика API и маркеры полноты анализа не менялись.
 - Добавлены Playwright assertions для диапазона и номера страницы. Проверка exact-head CI ожидается; до её завершения не считать изменение валидированным.
 - PR #2 остаётся Draft/open/unmerged.
+
+
+## API-owned previous-page navigation — 30 December 2026
+
+- Event coverage now returns `previous_offset` (`null` on the first page, otherwise the previous bounded page start) alongside `page_offset` and `next_offset`.
+- The News UI consumes the API-provided offset instead of reconstructing it from the page limit. This keeps navigation tied to the server pagination contract.
+- Fixed the exact-head Ruff E501 failure in `news_api.py` by formatting the analysis-scope expression across lines.
+- Added API assertions for first/later page offsets and a browser-renderer regression for empty later pages, previous-page navigation and absence of a next-page control.
+- Validation is pending a fresh exact-head CI run; previous CI #1002 failed at Ruff before pytest, while browser, frontend and database jobs passed.
