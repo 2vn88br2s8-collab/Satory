@@ -7,7 +7,7 @@ from time import monotonic
 
 from pydantic import SecretStr
 
-from satory.ai_credentials import AICredentialInput
+from satori.ai_credentials import AICredentialInput
 
 
 class GuestSessionCapacityError(RuntimeError):

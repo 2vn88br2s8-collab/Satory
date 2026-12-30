@@ -16,8 +16,8 @@ from urllib.parse import quote
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 ILOSTAT_HOST = "sdmx.ilo.org"
 ILOSTAT_BASE_URL = "https://sdmx.ilo.org/rest"

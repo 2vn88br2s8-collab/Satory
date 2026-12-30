@@ -5,14 +5,14 @@ from __future__ import annotations
 import hashlib
 from uuid import UUID
 
-from satory.catalog_repository import (
+from satori.catalog_repository import (
     CatalogPersistSummary,
     PostgresCatalogRepository,
 )
-from satory.ckan import CKANCatalogClient
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
+from satori.ckan import CKANCatalogClient
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
 
 
 class CKANCatalogIngestionService:
