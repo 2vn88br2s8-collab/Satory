@@ -170,3 +170,18 @@ VALUES (
     now()
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic World Bank endpoint for policy-gated statistics persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000124',
+    '00000000-0000-4000-8000-000000000120',
+    'https://api.worldbank.org/v2/country/all/indicator/SP.POP.TOTL',
+    'rest',
+    'worldbank_json',
+    true,
+    '{"indicators":"SP.POP.TOTL","country":"all","dataset_external_code":"WDI-CI","dataset_name":"World Development Indicators CI"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
