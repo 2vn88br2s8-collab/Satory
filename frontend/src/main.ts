@@ -14,6 +14,7 @@ import { mountCommunityPanel } from "./community";
 import { mountMenuUX } from "./menu-ux";
 import { mountAnalyticsPanel } from "./analytics";
 import { clearNewsMap, mountNewsPanel } from "./news";
+import { mountShadeLanding } from "./shade-home";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -25,6 +26,10 @@ const active: Record<LayerId, boolean> = {
 const sources = new Map<LayerId, GeoJsonDataSource>();
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root is missing");
+
+if (window.location.pathname.replace(/\\/+$/, "") === "/shade") {
+  mountShadeLanding(app);
+} else {
 
 app.innerHTML =
   '<main class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SATORY</strong><small>GLOBAL INTELLIGENCE</small></div></div><div class="top-status"><span class="live-dot"></span> DATA PLATFORM <span class="status-muted">/ GLOBE PREVIEW</span></div><button class="auth-button" id="sign-in" type="button">Войти</button><button class="icon-button" id="home-view" aria-label="Вернуться к глобусу">◎</button></header>' +
