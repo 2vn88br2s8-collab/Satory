@@ -20,6 +20,7 @@ class IMFObservation:
     series_attributes: dict[str, Any]
     observation_attributes: dict[str, Any]
     dimension_group_attributes: dict[str, Any]
+    dimension_group_annotations: tuple[dict[str, Any], ...]
     dimension_group_attributes_raw: dict[str, Any]
     structure_annotations: tuple[dict[str, Any], ...]
     component_annotations: dict[str, tuple[dict[str, Any], ...]]
@@ -220,10 +221,12 @@ def _dimension_group_values(
     components: list[dict[str, Any]],
     dimensions: list[dict[str, Any]],
     indexes: dict[str, int],
-) -> dict[str, Any]:
+    annotation_table: list[dict[str, Any]],
+) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:
     if not components:
-        return {}
+        return {}, ()
     resolved: dict[str, Any] = {}
+    annotations: list[dict[str, Any]] = []
     for group_key, raw_values in raw_groups.items():
         if not isinstance(group_key, str):
             raise SourceFetchError("SDMX dimension-group key must be a string")
@@ -242,12 +245,18 @@ def _dimension_group_values(
             continue
         if not isinstance(raw_values, list):
             raise SourceFetchError("SDMX dimension-group attributes must be an array")
-        values = _decode_attributes(components, raw_values[: len(components)])
+        attribute_values = raw_values[: len(components)]
+        annotation_indexes = raw_values[len(components) :]
+        values = _decode_attributes(components, attribute_values)
+        group_annotations = _decode_annotations(annotation_indexes, annotation_table)
         for identifier, value in values.items():
             if identifier in resolved and resolved[identifier] != value:
                 raise SourceFetchError("Conflicting SDMX dimension-group attribute values")
             resolved[identifier] = value
-    return resolved
+        for annotation in group_annotations:
+            if annotation not in annotations:
+                annotations.append(annotation)
+    return resolved, tuple(annotations)
 
 
 def _measure_components(structure: dict[str, Any]) -> list[dict[str, Any]]:
@@ -346,6 +355,21 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             base_dimension_indexes: dict[str, int],
             series_attrs: dict[str, Any],
             current_series_annotations: tuple[dict[str, Any], ...] = (),
+            observation_dims: list[dict[str, Any]] = observation_dims,
+            dataset_dims: dict[str, str] = dataset_dims,
+            dataset_indexes: dict[str, int] = dataset_indexes,
+            group_attrs_raw: dict[str, Any] = group_attrs_raw,
+            dimension_group_attr_defs: list[dict[str, Any]] = dimension_group_attr_defs,
+            all_dimensions: list[dict[str, Any]] = all_dimensions,
+            measure_defs: list[dict[str, Any]] = measure_defs,
+            observation_attr_defs: list[dict[str, Any]] = observation_attr_defs,
+            annotation_table: list[dict[str, Any]] = annotation_table,
+            dataset_attrs: dict[str, Any] = dataset_attrs,
+            structure_annotations: tuple[dict[str, Any], ...] = structure_annotations,
+            component_annotations: dict[str, tuple[dict[str, Any], ...]] = component_annotations,
+            component_value_annotations: dict[str, dict[str, tuple[dict[str, Any], ...]]] = component_value_annotations,
+            dataset_annotations: tuple[dict[str, Any], ...] = dataset_annotations,
+            dataset_index: int = dataset_index,
         ) -> None:
             if not isinstance(observation_map, dict):
                 raise SourceFetchError("SDMX observations must be an object")
@@ -362,11 +386,12 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                     **base_dimension_indexes,
                     **observation_indexes,
                 }
-                group_attrs = _dimension_group_values(
+                group_attrs, group_annotations = _dimension_group_values(
                     group_attrs_raw,
                     dimension_group_attr_defs,
                     sorted(all_dimensions, key=lambda item: item["keyPosition"]),
                     dimension_indexes,
+                    annotation_table,
                 )
                 if not isinstance(values, list):
                     raise SourceFetchError("SDMX observation values must be an array")
@@ -401,6 +426,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                             series_attributes=series_attrs,
                             observation_attributes=observation_attrs,
                             dimension_group_attributes=group_attrs,
+                            dimension_group_annotations=group_annotations,
                             dimension_group_attributes_raw=group_attrs_raw,
                             structure_annotations=structure_annotations,
                             component_annotations=component_annotations,
