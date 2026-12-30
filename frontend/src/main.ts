@@ -127,12 +127,12 @@ async function fetchSatoryOsm(
   bbox: string,
   signal: AbortSignal,
 ): Promise<{ payload: OverpassPayload; cacheHit: boolean } | null> {
+  const token = getAccessToken();
+  if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satory.");
+
   const cacheKey = layer + ":" + bbox;
   const cached = overpassResponseCache.get(cacheKey);
   if (cached) return { payload: cached, cacheHit: true };
-
-  const token = getAccessToken();
-  if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satory.");
   const request = createSatoryMapRequest(
     API_BASE_URL, window.location.origin, layer, bbox, token, signal,
   );
