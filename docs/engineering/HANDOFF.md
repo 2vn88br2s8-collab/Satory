@@ -31,6 +31,8 @@ Base branch: `main`
 - Latest main handoff-doc commit: `353b2877d5b1e80c68adf622e5e534a600e6e144`; main CI run #581 is queued for documentation-only changes.
 - PR #2 remains draft/open and must not be merged until the latest Python, frontend and database jobs pass.
 
+- Feature run #589 (run ID `52689581569`, head `1db0da2d0d9bac42d5247357b73591279c0c347b`): Python and frontend jobs passed; PostgreSQL job failed during the new CKAN integration because `PostgresIngestionRepository.finish_fetch_run` was missing. The historical snapshot had this method, but it was not ported to the current repository. Restored the shared bounded-counter finalizer and changed World Bank service to use it too. Commits: `61b1c622aedcfc71d666b0d17adb7a181189d04a`, `5d8b0feda1958b80ee704ba4836bc20632586978`. Fresh CI is required.
+
 ## Architecture findings
 
 - Current DDL defines `datasets`, `dataset_versions`, `indicators`, and `observations` in `database/ddl/001_initial_schema.sql` (around lines 776–836).
