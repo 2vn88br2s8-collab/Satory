@@ -295,3 +295,8 @@ The adapter preserves the flow, provider and series identifiers, period, frequen
 - ILOSTAT uses the reviewed `ilostat_sdmx_csv` endpoint format and is now accepted by the endpoint repository allowlist and worker dispatch. It remains a candidate: an endpoint must still be independently approved and enabled under the current source policy before any fetch or raw retention.
 - FAOSTAT's current developer portal documents a bearer-authenticated REST API with domain-scoped data queries and JSON/CSV output. Satory records the production API base `https://faostatservices.fao.org/api/v1` as a discovery candidate only. API credentials/tokens are not embedded in the repository; no automated login or data ingestion is enabled.
 - FAOSTAT also publishes bulk archives, but the full A–S and T–Z archives are very large. Prefer explicit bounded domain/dimension slices for a future adapter; confirm dataset-specific licensing, attribution, and redistribution conditions before retention or republication.
+
+
+### FAOSTAT transport readiness
+
+A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The client is not yet wired to canonical observation normalization or worker ingestion; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
