@@ -27,6 +27,12 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
                 "measures": {"observation": [{"id": "OBS_VALUE"}]},
                 "attributes": {
                     "dataSet": [{"id": "UNIT", "values": [{"id": "INDEX"}]}],
+                    "dimensionGroup": [
+                        {
+                            "id": "GEO_SCOPE",
+                            "relationship": {"dimensions": ["INDICATOR"]},
+                        }
+                    ],
                     "series": [
                         {"id": "FREQUENCY", "values": [{"id": "M"}]},
                         {
@@ -40,7 +46,7 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
             }],
             "dataSets": [{
                 "attributes": [0],
-                "dimensionGroupAttributes": {"0::": ["REGIONAL"]},
+                "dimensionGroupAttributes": {"0::": ["GLOBAL"]},
                 "series": {
                     "0": {
                         "attributes": [0],
@@ -60,11 +66,16 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
         "INDICATOR": "CPI", "COUNTRY": "USA", "TIME_PERIOD": "2024-M01"
     }
     assert observations[0].attributes == {
-        "UNIT": "INDEX", "FREQUENCY": "M", "SOURCE": "IMF", "STATUS": "P"
+        "UNIT": "INDEX",
+        "GEO_SCOPE": "GLOBAL",
+        "FREQUENCY": "M",
+        "SOURCE": "IMF",
+        "STATUS": "P",
     }
     assert observations[1].value is None
     assert observations[1].period == "2024-M02"
-    assert observations[0].dimension_group_attributes["raw"] == {"0::": ["REGIONAL"]}
+    assert observations[0].dimension_group_attributes == {"GEO_SCOPE": "GLOBAL"}
+    assert observations[0].dimension_group_attributes_raw == {"0::": ["GLOBAL"]}
 
 
 def test_normalizes_flat_observation_keys_and_multiple_measures():
