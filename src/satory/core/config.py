@@ -73,7 +73,7 @@ class Settings(BaseSettings):
         "postgresql+psycopg://satory_app:change-this-app-password@localhost:5432/satory"
     )
     migration_database_url: str | None = None
-    app_name: str = "Satory API"
+    app_name: str = "Satori API"
     environment: str = "development"
     raw_storage_root: Path = Path("/var/lib/satory/raw")
     oidc_issuer: str | None = None
