@@ -1,6 +1,6 @@
 # Satori Shade — privacy and threat model
 
-**Status:** accepted product requirement; session capability broker and cookie-only HTTP lifecycle implemented; browser/Tor runtime and deployment controls remain incomplete.  
+**Status:** accepted product requirement; session capability broker and cookie-only HTTP lifecycle implemented; an onion-only Tor SOCKS gateway development foundation is implemented; remote browser, per-session orchestration and production controls remain incomplete.  
 **Decision date:** 30 December 2026.
 
 ## Privacy promise
@@ -68,4 +68,4 @@ This is a data-minimization requirement, not a claim of absolute anonymity. The 
 
 ## Implementation state
 
-This document records requirements and intended architecture. Implemented: volatile cross-replica session capability storage, create/status/revoke HTTP lifecycle, strict cookie flags, exact-Origin checks, and focused unit/API tests. Not implemented: remote browser runtime, Tor routing, onion navigation, browser isolation, egress enforcement, log/telemetry deployment audit, edge retention controls, and production security review. No public browsing functionality is available yet.
+This document records requirements and intended architecture. Implemented: volatile cross-replica session capability storage, create/status/revoke HTTP lifecycle, strict cookie flags, exact-Origin checks, focused unit/API tests, and an optional development Tor gateway with an onion-only SOCKS5 guard and isolated Docker network fixture. The gateway is not connected to a browser session and does not provide public browsing. Not implemented: remote browser runtime, per-session container/network orchestration, browser isolation, production egress enforcement and bypass testing, log/telemetry deployment audit, edge retention controls, and production security review. No public browsing functionality is available yet.
