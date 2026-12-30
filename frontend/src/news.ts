@@ -4,7 +4,7 @@ import {
 import { getAccessToken, signOut } from "./oidc";
 
 type NewsItem = {
-  event_id: string;
+  event_id: string | null;
   title: string;
   description: string | null;
   event_type: string;
@@ -51,22 +51,34 @@ function setStatus(message: string, error = false): void {
     node.dataset.state = error ? "error" : "info";
   }
 }
-function makeQuery(): URLSearchParams {
+function makeQuery(viewer: Viewer): URLSearchParams {
   const root = panel;
   const params = new URLSearchParams({ limit: "60" });
   if (!root) return params;
   const q = root.querySelector<HTMLInputElement>('[name="q"]')?.value.trim();
   const eventType = root.querySelector<HTMLSelectElement>('[name="event_type"]')?.value;
   const country = root.querySelector<HTMLInputElement>('[name="country"]')?.value.trim();
+  const source = root.querySelector<HTMLInputElement>('[name="source"]')?.value.trim();
   const start = root.querySelector<HTMLInputElement>('[name="start_at"]')?.value;
   const end = root.querySelector<HTMLInputElement>('[name="end_at"]')?.value;
   const geo = root.querySelector<HTMLInputElement>('[name="geolocated_only"]')?.checked;
+  const currentView = root.querySelector<HTMLInputElement>('[name="current_view_only"]')?.checked;
   if (q) params.set("q", q);
+  if (source) params.set("source", source);
   if (eventType) params.set("event_type", eventType);
   if (/^[A-Za-z]{2}$/.test(country ?? "")) params.set("country_code", country!.toUpperCase());
   if (start) params.set("start_at", new Date(start + "T00:00:00Z").toISOString());
   if (end) params.set("end_at", new Date(end + "T23:59:59Z").toISOString());
   if (geo) params.set("geolocated_only", "true");
+  if (currentView) {
+    const rectangle = viewer.camera.computeViewRectangle(viewer.scene.globe.ellipsoid);
+    if (rectangle) {
+      params.set("west", String(rectangle.west * 180 / Math.PI));
+      params.set("south", String(rectangle.south * 180 / Math.PI));
+      params.set("east", String(rectangle.east * 180 / Math.PI));
+      params.set("north", String(rectangle.north * 180 / Math.PI));
+    }
+  }
   return params;
 }
 async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
@@ -81,7 +93,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     return;
   }
   setStatus("Собираем публикации из подключённых источников…");
-  const query = makeQuery();
+  const query = makeQuery(viewer);
   try {
     const response = await fetch(apiBaseUrl + "/api/v1/news/events?" + query.toString(), {
       method: "GET",
@@ -187,6 +199,7 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
       <button type="button" class="news-close" aria-label="Закрыть новости">×</button></header>
     <form class="news-filters" data-news-filters>
       <label>Поиск<input name="q" type="search" placeholder="Событие, место, организация…" maxlength="300"></label>
+      <label>Источник<input name="source" placeholder="Название СМИ или организации…" maxlength="120"></label>
       <div class="news-filter-grid">
         <label>Категория<select name="event_type"><option value="">Все категории</option>
           <option value="geospatial_event">Геособытия</option><option value="earthquake">Землетрясения</option>
@@ -197,6 +210,7 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
         <label>По дату<input name="end_at" type="date"></label>
       </div>
       <label class="news-check"><input name="geolocated_only" type="checkbox"> Только события с геопривязкой</label>
+      <label class="news-check"><input name="current_view_only" type="checkbox"> Только в текущей области глобуса</label>
       <button type="submit">Применить фильтры</button>
     </form>
     <div class="news-status" data-news-status role="status" aria-live="polite">Лента ещё не загружена.</div>
