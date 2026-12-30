@@ -6,12 +6,12 @@ from uuid import UUID
 
 import httpx
 
-from satory.core.config import get_settings
-from satory.db import get_ingestion_engine
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.rss import RSSAdapter
-from satory.ingestion.service import RSSIngestionService
-from satory.ingestion.storage import create_object_store
+from satori.core.config import get_settings
+from satori.db import get_ingestion_engine
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.rss import RSSAdapter
+from satori.ingestion.service import RSSIngestionService
+from satori.ingestion.storage import create_object_store
 
 
 async def _run(endpoint_id: UUID) -> None:

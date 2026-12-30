@@ -13,7 +13,7 @@ import httpx
 import trafilatura
 from httpcore._backends.anyio import AnyIOBackend
 
-from satory.ingestion.content_policy import is_approved_content_url, normalize_content_hosts
+from satori.ingestion.content_policy import is_approved_content_url, normalize_content_hosts
 
 
 @dataclass(frozen=True, slots=True)

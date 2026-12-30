@@ -8,15 +8,15 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-from satory.ingestion.article_fetcher import (
+from satori.ingestion.article_fetcher import (
     ContentFetchPolicy,
     PolicyAwareArticleFetcher,
 )
-from satory.ingestion.content_policy import is_approved_content_url, normalize_content_hosts
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
+from satori.ingestion.content_policy import is_approved_content_url, normalize_content_hosts
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
 
-logger = logging.getLogger("satory.article_processing")
+logger = logging.getLogger("satori.article_processing")
 
 
 class ArticleFetchService:
