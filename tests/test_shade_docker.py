@@ -66,6 +66,24 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
 
 
 @pytest.mark.asyncio
+async def test_gateway_receives_bridge_transport_without_publishing_socks(engine):
+    bridge = (
+        "Bridge obfs4 198.51.100.10:443 "
+        "0123456789ABCDEF0123456789ABCDEF01234567 "
+        "cert=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG iat-mode=0"
+    )
+    await engine.create_gateway(
+        "shade-tor-bridge", "satori-shade-tor:test", "shade-egress",
+        "172.30.1.0/28", {}, memory_bytes=536_870_912, pids_limit=128,
+        transport="obfs4", bridge_lines=(bridge,),
+    )
+    _, _, payload = engine._client.calls[-1]
+    assert "SHADE_TOR_TRANSPORT=obfs4" in payload["Env"]
+    assert "SHADE_BRIDGE_LINES=" + bridge in payload["Env"]
+    assert payload["HostConfig"]["PortBindings"] == {}
+
+
+@pytest.mark.asyncio
 async def test_browser_is_restricted_to_tor_proxy_and_has_no_host_mounts(engine):
     await engine.create_browser(
         "shade-browser", "satori-shade-browser:test", "shade-session", {},
