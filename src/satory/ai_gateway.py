@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from satory.core.config import AIProviderConfig
 
@@ -129,6 +129,13 @@ class AIChatRouter:
             raise AIProviderError("AI model is unavailable")
         if model.cost_tier == "paid" and (self._zero_cost or not allow_paid):
             raise AIProviderError("Paid AI model is not authorized for this request")
+        if credential_override is not None and (
+            provider.kind != "cloud"
+            or not provider.requires_api_key
+            or not isinstance(credential_override, SecretStr)
+            or not credential_override.get_secret_value()
+        ):
+            raise AIProviderError("Tenant credentials are not allowed for this provider")
         api_key = (
             credential_override.get_secret_value()
             if credential_override is not None
