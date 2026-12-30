@@ -1,5 +1,6 @@
-import re
 from xml.etree import ElementTree
+
+import re
 
 
 CAP_NAMESPACE = "urn:oasis:names:tc:emergency:cap:1.2"
@@ -63,6 +64,7 @@ def parse_cap_alert(payload: bytes) -> dict:
         "message_type": _text(root, "msgType"),
         "scope": _text(root, "scope"),
     }
+    result = {"cap_version": "1.2", "cap_alert": alert_fields}
     references_raw = _text(root, "references")
     if references_raw:
         result_references = []
@@ -76,10 +78,6 @@ def parse_cap_alert(payload: bytes) -> dict:
         result["references"] = result_references
 
     info = next((child for child in root if _local_name(child.tag) == "info"), None)
-    result = {
-        "cap_version": "1.2",
-        "cap_alert": alert_fields,
-    }
     if alert_fields["message_type"] is not None:
         result["alert_message_type"] = alert_fields["message_type"]
     if info is None:
