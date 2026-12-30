@@ -103,3 +103,13 @@
 - Коммиты: API `96fcab71b3c695332a38661392491f456e69175d`; API tests `de05f34cef953aa76567bec1e342c7275c5d069c`; UI `059af73ca809b91f761aa72206c70af82d0b3958`; browser test `7b2da5f8be7e50c42905c12e6b733845d80e9ac7`; README `86e57d3832fae492b0eef6262d2d2a121862c271`.
 - Проверка: CI #988 для предыдущего head `cc817226b3b1f416408e1dcf07f11941dcdc49d1` выполняется; Python и frontend уже прошли, browser и database ещё выполнялись. Новый exact-head CI для этих изменений должен пройти все четыре job; пока не считать изменения CI-проверенными.
 - PR #2 остаётся Draft/open/unmerged.
+
+
+## Пагинация event source coverage — 30 декабря 2026
+
+- Добавлена bounded offset pagination: limit=1..100, offset=0..10000; сортировка имеет стабильный tie-breaker по ID документа.
+- Пагинация выполняется в отдельном CTE после агрегации relation rows, поэтому несколько типов связи не расходуют slots. Внешний LEFT JOIN сохраняет валидный пустой ответ для существующего события при offset за концом списка.
+- Ответ содержит page_offset и next_offset. Любая страница с offset > 0 помечается как частичный срез, даже если это последняя страница; первая страница полна только когда нет следующей.
+- UI получил кнопки «Предыдущая страница» / «Следующая страница»; каждый переход сохраняет корректную маркировку полноты анализа. Добавлены API и Playwright проверки.
+- Коммиты: API 9ff3c383f2e9abf0834e35a0a6664205d84b56e2, UI renderer e56b2ddd22871dc1472d415e4aab2e41ce617bb6, UI wiring 9f81e96e28d2661f56a049514531e84d4bae1256, API tests dd55a7381c9e8ff3c51f1833cb724e8d5f9d40f9, browser tests 14d86939191644bff900fdd7a0e27bf4f5f7ab09, styles 519b91b78277079b58c4161d98c5108460f77abd, README 3e878ccda44def1e155663e99be508066b1a3143; follow-up CTE/signature/fake-test fixes 20b19b84e7212ab1d4343c65c7e2b3abf8c2016d, 803adc780fb903311ab472d7627fa29664aaf88b, 2b994692a45b41456030390174cd42acd8631f33.
+- Проверить exact-head CI на текущем SHA; пока не считать блок валидированным. PR #2 остаётся Draft/open/unmerged.
