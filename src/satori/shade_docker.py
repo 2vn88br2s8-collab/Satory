@@ -24,7 +24,7 @@ class ShadeDockerEngine:
             raise ValueError("unsupported Docker Engine API version")
         self._api_version = api_version
         self._client = httpx.AsyncClient(
-            base_url=f"http://docker/{api_version}",
+            base_url="http://docker/",
             transport=httpx.AsyncHTTPTransport(uds=socket_path),
             timeout=httpx.Timeout(timeout_seconds, connect=2.0),
             trust_env=False,
