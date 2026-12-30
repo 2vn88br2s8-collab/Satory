@@ -51,6 +51,20 @@ def test_provider_without_required_key_is_not_exposed():
     assert AIProviderRegistry([provider], zero_cost=False).list_available() == []
 
 
+
+def test_provider_without_key_is_advertised_only_when_byo_vault_is_enabled():
+    provider = _provider(api_key=None)
+    registry = AIProviderRegistry(
+        [provider],
+        zero_cost=True,
+        include_uncredentialed=True,
+    )
+    result = registry.list_available()
+
+    assert result[0]["id"] == "sample"
+    assert result[0]["credential_configured"] is False
+    assert result[0]["requires_api_key"] is True
+
 def test_disabled_provider_is_not_exposed():
     provider = _provider(enabled=False)
     assert AIProviderRegistry([provider], zero_cost=False).list_available() == []
