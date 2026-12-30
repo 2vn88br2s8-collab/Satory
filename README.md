@@ -299,7 +299,7 @@ The adapter preserves the flow, provider and series identifiers, period, frequen
 
 ### FAOSTAT transport readiness
 
-A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The client is not yet wired to canonical observation normalization or worker ingestion; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
+A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The canonical observation adapter and worker dispatch are implemented; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
 
 
 ### FAOSTAT normalization and ingestion
