@@ -34,3 +34,12 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 - Cesium World Terrain depends on Cesium ion access and quotas; the globe remains usable without it.
 - OpenStreetMap tile usage policy and attribution apply.
 - Never put provider secrets in frontend code. Paid archive orders and tasking require backend handling and explicit user confirmation.
+- Government institutions: viewport-bounded OpenStreetMap offices, government bodies, town halls, courts, police/fire stations and diplomatic missions.
+- Places and landmarks: viewport-bounded OpenStreetMap attractions, historic sites, museums, public amenities, parks, natural landmarks, airports, railway stations and civic venues.
+
+## Wikimapia-like place discovery
+
+- The first place-discovery implementation uses OSM feature tags and named POIs; OSM object IDs link to their source records and available names, descriptions, Wikidata IDs, websites and addresses are exposed in Cesium feature details.
+- Wikidata SPARQL is a complementary entity/authority enrichment source, not a complete POI map. It can add multilingual labels, official websites and linked identifiers when integrated through a cached backend.
+- Wikimapia has a documented API with bounding-box search, place geometry/polygons, categories and descriptions. Its API documentation states free access is for non-commercial use with attribution and requires an API key. Do not enable it for a commercial deployment until the applicable licence and terms are reviewed; keep its key server-side.
+- The public Overpass endpoints are best-effort community services, not production SLAs. Production use should proxy/cache queries via Satory ingestion and apply provider usage limits.
