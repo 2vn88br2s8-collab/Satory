@@ -21,9 +21,73 @@ class IMFObservation:
     observation_attributes: dict[str, Any]
     dimension_group_attributes: dict[str, Any]
     dimension_group_attributes_raw: dict[str, Any]
+    structure_annotations: tuple[dict[str, Any], ...]
+    component_annotations: dict[str, tuple[dict[str, Any], ...]]
+    component_value_annotations: dict[str, dict[str, tuple[dict[str, Any], ...]]]
+    dataset_annotations: tuple[dict[str, Any], ...]
+    series_annotations: tuple[dict[str, Any], ...]
+    observation_annotations: tuple[dict[str, Any], ...]
     dataset_index: int
     series_key: str | None
     observation_key: str
+
+
+def _decode_annotations(raw_indexes: Any, annotations: list[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
+    if raw_indexes is None:
+        return ()
+    if not isinstance(raw_indexes, list):
+        raise SourceFetchError("SDMX annotation references must be an array")
+    decoded = []
+    for raw_index in raw_indexes:
+        if (
+            not isinstance(raw_index, int)
+            or isinstance(raw_index, bool)
+            or raw_index < 0
+            or raw_index >= len(annotations)
+        ):
+            raise SourceFetchError("SDMX annotation index is out of range")
+        decoded.append(dict(annotations[raw_index]))
+    return tuple(decoded)
+
+
+def _annotation_metadata(
+    structure: dict[str, Any],
+    annotation_table: list[dict[str, Any]],
+) -> tuple[
+    tuple[dict[str, Any], ...],
+    dict[str, tuple[dict[str, Any], ...]],
+    dict[str, dict[str, tuple[dict[str, Any], ...]]],
+]:
+    structure_annotations = _decode_annotations(
+        structure.get("annotations"), annotation_table
+    )
+    component_annotations: dict[str, tuple[dict[str, Any], ...]] = {}
+    value_annotations: dict[str, dict[str, tuple[dict[str, Any], ...]]] = {}
+    for kind in ("dimensions", "attributes", "measures"):
+        group = structure.get(kind, {})
+        if not isinstance(group, dict):
+            raise SourceFetchError(f"Invalid SDMX {kind} structure")
+        for level in ("dataSet", "dimensionGroup", "series", "observation"):
+            for component in _component_list(group, level):
+                identifier = _component_id(component)
+                refs = _decode_annotations(component.get("annotations"), annotation_table)
+                if refs:
+                    component_annotations[identifier] = refs
+                values = component.get("values", [])
+                if values is None:
+                    continue
+                if not isinstance(values, list):
+                    raise SourceFetchError("SDMX component values must be an array")
+                indexed: dict[str, tuple[dict[str, Any], ...]] = {}
+                for index, value in enumerate(values):
+                    if not isinstance(value, dict):
+                        raise SourceFetchError("SDMX component value entry must be an object")
+                    refs = _decode_annotations(value.get("annotations"), annotation_table)
+                    if refs:
+                        indexed[str(index)] = refs
+                if indexed:
+                    value_annotations[identifier] = indexed
+    return structure_annotations, component_annotations, value_annotations
 
 
 def _component_list(parent: dict[str, Any], level: str) -> list[dict[str, Any]]:
@@ -218,6 +282,12 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
     if not isinstance(structures, list) or not isinstance(datasets, list):
         raise SourceFetchError("IMF SDMX message has no structures or data sets")
 
+    annotation_table = data.get("annotations", [])
+    if not isinstance(annotation_table, list) or any(
+        not isinstance(item, dict) for item in annotation_table
+    ):
+        raise SourceFetchError("IMF SDMX annotations must be an array of objects")
+
     normalized: list[IMFObservation] = []
     for dataset_index, dataset in enumerate(datasets):
         if not isinstance(dataset, dict):
@@ -234,6 +304,11 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         if not isinstance(structure, dict):
             raise SourceFetchError("IMF SDMX structure must be an object")
 
+        (
+            structure_annotations,
+            component_annotations,
+            component_value_annotations,
+        ) = _annotation_metadata(structure, annotation_table)
         dataset_dims, dataset_indexes = _dataset_dimensions(structure)
         dataset_dim_defs = _components(structure, "dimensions", "dataSet")
         series_dims = _ordered_dimensions(structure, "series")
@@ -251,6 +326,9 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         dimension_group_attr_defs = _components(structure, "attributes", "dimensionGroup")
         measure_defs = _measure_components(structure)
         dataset_attrs = _decode_attributes(dataset_attr_defs, dataset.get("attributes"))
+        dataset_annotations = _decode_annotations(
+            dataset.get("annotations"), annotation_table
+        )
         group_attrs_raw = dataset.get("dimensionGroupAttributes", {})
         if group_attrs_raw is None:
             group_attrs_raw = {}
@@ -292,9 +370,19 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                     raise SourceFetchError("SDMX observation omits a required measure slot")
                 measure_values = values[: len(measure_defs)]
                 attribute_slots = values[len(measure_defs) :]
+                if (
+                    len(attribute_slots) > len(observation_attr_defs)
+                    and len(attribute_slots) < 2 * len(observation_attr_defs)
+                ):
+                    raise SourceFetchError(
+                        "SDMX annotated observation omits required attribute slots"
+                    )
                 observation_attrs = _decode_attributes(
                     observation_attr_defs,
                     attribute_slots[: len(observation_attr_defs)],
+                )
+                observation_annotations = _decode_annotations(
+                    attribute_slots[len(observation_attr_defs) :], annotation_table
                 )
                 for measure, raw_value in zip(measure_defs, measure_values, strict=True):
                     measure_code = _component_id(measure)
@@ -317,6 +405,12 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                             observation_attributes=observation_attrs,
                             dimension_group_attributes=group_attrs,
                             dimension_group_attributes_raw=group_attrs_raw,
+                            structure_annotations=structure_annotations,
+                            component_annotations=component_annotations,
+                            component_value_annotations=component_value_annotations,
+                            dataset_annotations=dataset_annotations,
+                            series_annotations=current_series_annotations,
+                            observation_annotations=observation_annotations,
                             dataset_index=dataset_index,
                             series_key=series_key,
                             observation_key=observation_key,
@@ -335,12 +429,16 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                     series_dims, series_indexes
                 )
                 series_attrs = _decode_attributes(series_attr_defs, series.get("attributes"))
+                series_annotations = _decode_annotations(
+                    series.get("annotations"), annotation_table
+                )
                 append_observations(
                     series.get("observations", {}),
                     series_key=series_key,
                     base_dimensions=series_values,
                     base_dimension_indexes=series_indexes_map,
                     series_attrs=series_attrs,
+                    current_series_annotations=series_annotations,
                 )
         elif "observations" in dataset:
             append_observations(
@@ -349,6 +447,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                 base_dimensions={},
                 base_dimension_indexes={},
                 series_attrs={},
+                current_series_annotations=(),
             )
         else:
             raise SourceFetchError("IMF SDMX data set contains no observations")
