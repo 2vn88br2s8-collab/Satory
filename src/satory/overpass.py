@@ -109,7 +109,7 @@ def _bbox_text(west: float, south: float, east: float, north: float) -> str:
         raise ValueError("Bounding box coordinates must be finite")
     if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
         raise ValueError("Invalid bounding box")
-    return ",".join(f"{value:.2f}" for value in (south, west, north, east))
+    return ",".join(f"{value:.4f}" for value in (south, west, north, east))
 
 
 def _build_query(layer: str, bbox: str) -> str:
