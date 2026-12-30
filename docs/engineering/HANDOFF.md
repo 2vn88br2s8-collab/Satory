@@ -620,3 +620,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Exact-head CI run 52736249865 passed frontend build, browser smoke and PostgreSQL integration, but Python failed at Ruff I001 in the Redis limiter's standard-library import block before shell checks and pytest.
 - Replaced the three from-imports with alphabetically ordered module imports and qualified references in `src/satory/redis_rate_limit.py`. Commit: `8af2d483b85b710b6803da8856ecd9a6998a275e`.
 - A fresh exact-head CI run has not yet appeared for this commit. Do not claim Python validation or full CI green until Ruff, pytest and all other jobs pass.
+
+
+## Full CI recovery and Compose validation gate — 30 December 2026
+
+- CI run #742 (`52739208268`) passed all four jobs on exact code head `c58dab940295d5a97f49f69180812b9c199088f6`: Python (Ruff, shell syntax and pytest), frontend production build, Chromium browser smoke tests, and PostgreSQL 16/PostGIS/pgvector schema plus persistent RSS-ingestion checks.
+- Added an explicit `docker compose config --quiet` validation step to the database CI job so Compose interpolation and service configuration are checked before the database image build.
+- Workflow commit: `395f164c77fb60aaea155fda66de7e7279775ade`. This workflow change requires a new exact-head CI run; the previous #742 result validates its parent code head, not the new workflow revision.
+- Live OIDC provider login and authenticated map access remain unverified pending real issuer/client/redirect/audience/JWKS settings and a provisioned test subject. Live official IMF SDMX 3.0 observation normalization and PostgreSQL persistence also remain open.
+- Shared Redis rate limiting and readiness are now included in the successful #742 Python and database CI run. Production still requires deployment configuration and operational verification.
