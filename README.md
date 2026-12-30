@@ -185,3 +185,37 @@ python scripts/verify_imf_live.py
 ```
 
 The default request uses `IMF.STA/CPI` and the `USA.CPI._T.IX.M` series key. Optional `--start-period` and `--end-period` arguments bound the requested periods. The report includes the normalized observation count, a small sample, and a SHA-256 digest of the raw response. A successful run performs zero database writes. A provider/network/authentication error is reported as `BLOCKED`, not as a successful integration test.
+
+
+### AI Gateway (initial provider registry)
+
+The authenticated `GET /api/v1/ai/providers` endpoint lists only configured, enabled models and never returns provider credentials. Configure providers with the `SATORY_AI_PROVIDERS` JSON environment variable and set `SATORY_AI_ZERO_COST=true` (the default) to hide every model marked `paid`. Models marked `free` or `local` remain eligible in zero-cost mode. Cloud provider base URLs must use HTTPS; local inference services may use internal HTTP URLs such as Ollama on the Compose network.
+
+Example provider configuration (replace placeholders; keep real keys in the uncommitted `.env` file):
+
+```json
+[
+  {
+    "id": "ollama",
+    "name": "Local Ollama",
+    "kind": "local",
+    "base_url": "http://ollama:11434/v1",
+    "requires_api_key": false,
+    "models": [
+      {"id": "qwen2.5-coder:3b", "name": "Qwen Coder 3B", "cost_tier": "local", "supports_tools": false, "context_window": 8192}
+    ]
+  },
+  {
+    "id": "nvidia-nim",
+    "name": "NVIDIA NIM",
+    "kind": "cloud",
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "api_key": "REPLACE_WITH_SECRET",
+    "models": [
+      {"id": "nvidia-model-id", "name": "Configured NVIDIA model", "cost_tier": "free", "supports_tools": false}
+    ]
+  }
+]
+```
+
+This is the first registry/configuration slice, not yet a chat-completion integration or a user-facing BYO-key manager. Per-user paid credentials must be added later through encrypted, user/workspace-scoped secret storage and explicit spending controls; do not put user keys in shared environment configuration.
