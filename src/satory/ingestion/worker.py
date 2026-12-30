@@ -192,7 +192,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                             "fred_v2_release_json": fred_service,
                             "oecd_sdmx_csv": oecd_service,
                             "undata_sdmx_csv": undata_service,
-            "imf_sdmx3_json": imf_service,
+                            "imf_sdmx3_json": imf_service,
                             "worldbank_json": world_bank_service,
                             "ckan_catalog_json": ckan_service,
                         },
