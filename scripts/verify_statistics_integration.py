@@ -155,12 +155,17 @@ class StaticCKANCatalogClient:
 
 class StaticSDMXClient:
     def __init__(self, provider: str, dataflow_id: str) -> None:
-        payload = f"provider,dataflow,period,value\\n{provider},{dataflow_id},2024,123.4\\n".encode()
+        payload = (
+            f"provider,dataflow,period,value\\n{provider},{dataflow_id},2024,123.4\\n"
+        ).encode()
         self.result = UNDataResult(
             dataflow_id=dataflow_id,
             series_key="A.DE",
             filters={},
-            provider_metadata={"provider": provider, "headers": ["FREQ", "REF_AREA", "TIME_PERIOD"]},
+            provider_metadata={
+                "provider": provider,
+                "headers": ["FREQ", "REF_AREA", "TIME_PERIOD"],
+            },
             observations=(
                 UNDataObservation(
                     dataflow_id=dataflow_id,
@@ -298,7 +303,10 @@ async def run_check() -> None:
         raise AssertionError(f"World Bank fetch runs did not finish successfully: {fetch_statuses}")
 
     eurostat_endpoint = ingestion_repository.get_enabled_endpoint(EUROSTAT_ENDPOINT_ID)
-    if eurostat_endpoint.format != "eurostat_jsonstat" or eurostat_endpoint.policy_version_id is None:
+    if (
+        eurostat_endpoint.format != "eurostat_jsonstat"
+        or eurostat_endpoint.policy_version_id is None
+    ):
         raise AssertionError("Approved Eurostat endpoint was not resolved")
     SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
     with engine.connect() as connection:
@@ -501,8 +509,8 @@ async def run_check() -> None:
 
     engine.dispose()
     print(
-        "Statistics/catalog integration passed: World Bank + Eurostat observations with 3 dimensions, "
-        "CKAN, OECD and UNdata; duplicate snapshots skipped."
+        "Statistics/catalog integration passed: World Bank + Eurostat observations "
+        "with 3 dimensions, CKAN, OECD and UNdata; duplicate snapshots skipped."
     )
 
 
