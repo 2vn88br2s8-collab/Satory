@@ -1,0 +1,107 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from satory.imf_data import IMFDataClient, parse_imf_data_message
+from satory.ingestion.models import SourceFetchError
+
+
+MESSAGE = {
+    "meta": {"prepared": "2026-12-30T00:00:00Z"},
+    "data": {
+        "dataSets": [{"series": {"0:0": {"observations": {"0": [3.7]}}}}],
+        "structures": [{"dimensions": {"observation": [{"id": "TIME_PERIOD"}]}}],
+    },
+}
+
+
+def test_parse_imf_sdmx_data_message_preserves_payload_and_metadata() -> None:
+    raw = json.dumps(MESSAGE).encode()
+    result = parse_imf_data_message(
+        raw,
+        agency="IMF.STA",
+        dataflow_id="IFS",
+        series_key="A.USA.UNRATE",
+    )
+    assert result.dataflow_id == "IFS"
+    assert result.series_key == "A.USA.UNRATE"
+    assert result.provider_metadata["prepared"] == "2026-12-30T00:00:00Z"
+    assert result.data_message["data"]["dataSets"][0]["series"]
+    assert result.raw_payload == raw
+
+
+@pytest.mark.parametrize("payload", [b"{", b"[]", b'{"data":{}}', b'{"data":{"dataSets":[],"structures":[]}}'])
+def test_parse_imf_sdmx_data_message_rejects_incomplete_payload(payload: bytes) -> None:
+    with pytest.raises(SourceFetchError):
+        parse_imf_data_message(
+            payload,
+            agency="IMF.STA",
+            dataflow_id="IFS",
+            series_key="A.USA.UNRATE",
+        )
+
+
+def test_imf_data_client_builds_sdmx_30_data_request() -> None:
+    observed: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed["url"] = str(request.url)
+        observed["accept"] = request.headers.get("accept", "")
+        return httpx.Response(200, json=MESSAGE, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await IMFDataClient(client=client, pin_dns=False).fetch_data(
+                "IMF.STA",
+                "IFS",
+                series_key="A.USA.UNRATE",
+                start_period="2010-A1",
+                end_period="2020-A1",
+            )
+
+    result = asyncio.run(run())
+    assert "/data/dataflow/IMF.STA/IFS/+/" in observed["url"]
+    assert "c%5BTIME_PERIOD%5D=ge%3A2010-A1%2Ble%3A2020-A1" in observed["url"]
+    assert observed["accept"] == "application/json"
+    assert result.agency == "IMF.STA"
+
+
+def test_imf_data_client_rejects_unsafe_selectors_before_request() -> None:
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200))) as client:
+            return await IMFDataClient(client=client, pin_dns=False).fetch_data(
+                "IMF.STA/../../internal",
+                "IFS",
+                series_key="*",
+            )
+
+    with pytest.raises(ValueError, match="agency"):
+        asyncio.run(run())
+
+
+def test_imf_data_client_caps_response_and_rejects_redirects() -> None:
+    def oversized(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b" " * 30, request=request)
+
+    async def run_oversized():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(oversized)) as client:
+            return await IMFDataClient(
+                client=client, pin_dns=False, max_response_bytes=10
+            ).fetch_data("IMF.STA", "IFS", series_key="*")
+
+    with pytest.raises(SourceFetchError, match="byte limit"):
+        asyncio.run(run_oversized())
+
+    def redirect(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://example.com"}, request=request)
+
+    async def run_redirect():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(redirect)) as client:
+            return await IMFDataClient(client=client, pin_dns=False).fetch_data(
+                "IMF.STA", "IFS", series_key="*"
+            )
+
+    with pytest.raises(SourceFetchError, match="redirects are disabled"):
+        asyncio.run(run_redirect())
