@@ -472,6 +472,8 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert payload["item_limit"] == 2
     assert payload["items_truncated"] is True
     assert payload["coverage_truncated"] is True
+    assert payload["analysis_scope"] == "returned_subset"
+    assert payload["analysis_is_complete"] is False
     assert len(payload["items"]) == 2
     assert any(
         parameters.get("fetch_limit") == 3 for parameters in connection.parameter_history
@@ -515,5 +517,7 @@ def test_event_source_coverage_marks_complete_result_when_within_limit():
     assert payload["publication_count"] == 1
     assert payload["items_truncated"] is False
     assert payload["coverage_truncated"] is False
+    assert payload["analysis_scope"] == "complete_event"
+    assert payload["analysis_is_complete"] is True
     assert set(payload["items"][0]["relation_types"]) == {"reports", "updates"}
 
