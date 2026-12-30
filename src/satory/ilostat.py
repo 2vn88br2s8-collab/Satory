@@ -98,7 +98,7 @@ class ILOSTATDataClient:
             (series_key, "series key"),
             (provider_ref, "provider reference"),
         ):
-            if not _IDENTIFIER.full.fullmatch(value):
+            if not _IDENTIFIER.fullmatch(value):
                 raise ValueError(f"Invalid ILOSTAT {label}")
         if start_period is not None and not _PERIOD.fullmatch(start_period):
             raise ValueError("Invalid ILOSTAT start period")
