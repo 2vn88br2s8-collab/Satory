@@ -122,3 +122,73 @@ def test_news_feed_applies_source_and_viewport_filters():
     assert connection.parameters["north"] == 55
     assert "ST_Intersects" in connection.statement
     assert "s.name ILIKE" in connection.statement
+
+
+def test_event_source_coverage_counts_distinct_publishers_and_keeps_provenance():
+    event_id = uuid4()
+    source_a = uuid4()
+    source_b = uuid4()
+    publisher_a = uuid4()
+    publisher_b = uuid4()
+    rows = [
+        {
+            "event_id": event_id,
+            "event_title": "Port infrastructure incident",
+            "document_version_id": uuid4(),
+            "article_title": "Initial report",
+            "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+            "captured_at": datetime(2026, 12, 30, 1, tzinfo=UTC),
+            "source_url": "https://a.example/report",
+            "source_id": source_a,
+            "source_name": "A feed",
+            "publisher_id": publisher_a,
+            "publisher_name": "Publisher A",
+            "country_code": "UA",
+            "reliability_grade": "B",
+            "relation_type": "reports",
+            "relevance": 0.9,
+        },
+        {
+            "event_id": event_id,
+            "event_title": "Port infrastructure incident",
+            "document_version_id": uuid4(),
+            "article_title": "Follow-up report",
+            "published_at": datetime(2026, 12, 30, 2, tzinfo=UTC),
+            "captured_at": datetime(2026, 12, 30, 3, tzinfo=UTC),
+            "source_url": "https://b.example/update",
+            "source_id": source_b,
+            "source_name": "B feed",
+            "publisher_id": publisher_b,
+            "publisher_name": "Publisher B",
+            "country_code": "GB",
+            "reliability_grade": "A",
+            "relation_type": "updates",
+            "relevance": 0.8,
+        },
+    ]
+    client, connection = _client(rows)
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["publication_count"] == 2
+    assert payload["source_count"] == 2
+    assert payload["publisher_count"] == 2
+    assert payload["items"][0]["source"]["publisher_name"] == "Publisher A"
+    assert payload["items"][0]["relation_type"] == "reports"
+    assert "event_documents" in connection.statement
+    assert "current_version_id" in connection.statement
+    assert "не подтверждает истинность" in payload["interpretation"]
+
+
+def test_event_source_coverage_returns_404_for_unknown_event():
+    event_id = uuid4()
+    client, _ = _client()
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 404
