@@ -101,7 +101,7 @@ function overpassCollection(elements: unknown[]): object {
         government: tags.government ?? "", office: tags.office ?? "", amenity: tags.amenity ?? "",
         diplomatic: tags.diplomatic ?? "", tourism: tags.tourism ?? "", historic: tags.historic ?? "",
         leisure: tags.leisure ?? "", natural: tags.natural ?? "", aeroway: tags.aeroway ?? "",
-        railway: tags.railway ?? "", man_made: tags.man_made ?? "",
+        railway: tags.railway ?? "",
         description: tags.description ?? tags["description:en"] ?? "", website: tags.website ?? "",
         wikidata: tags.wikidata ?? "", wikipedia: tags.wikipedia ?? "",
         opening_hours: tags.opening_hours ?? "",
