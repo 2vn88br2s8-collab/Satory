@@ -29,23 +29,38 @@ def _probable_headline_candidates(items: list[dict[str, Any]]) -> list[dict[str,
         if len(left_title) < 48 or len(left_title.split()) < 6:
             continue
         for right in items[index + 1:]:
-            if (left["source"]["publisher_id"] or left["source"]["id"]) == (right["source"]["publisher_id"] or right["source"]["id"]):
+            left_publisher = left["source"]["publisher_id"] or left["source"]["id"]
+            right_publisher = right["source"]["publisher_id"] or right["source"]["id"]
+            if left_publisher == right_publisher:
                 continue
             right_title = _normalized_headline(right.get("title"))
             if len(right_title) < 48 or len(right_title.split()) < 6:
                 continue
             left_time, right_time = left.get("published_at"), right.get("published_at")
-            if left_time is not None and right_time is not None and abs((left_time-right_time).total_seconds()) > 259200:
+            if (
+                left_time is not None
+                and right_time is not None
+                and abs((left_time - right_time).total_seconds()) > 259200
+            ):
                 continue
             score = SequenceMatcher(None, left_title, right_title).ratio()
             if score >= 0.92:
                 candidates.append({
                     "method": "normalized_headline_similarity_v1",
                     "similarity": round(score, 4),
-                    "document_version_ids": [left["document_version_id"], right["document_version_id"]],
-                    "publisher_names": [left["source"]["publisher_name"], right["source"]["publisher_name"]],
+                    "document_version_ids": [
+                        left["document_version_id"],
+                        right["document_version_id"],
+                    ],
+                    "publisher_names": [
+                        left["source"]["publisher_name"],
+                        right["source"]["publisher_name"],
+                    ],
                     "origin_status": "unknown",
-                    "interpretation": "Похожий заголовок требует ручной проверки и не доказывает общий первоисточник.",
+                    "interpretation": (
+                        "Похожий заголовок требует ручной проверки и не доказывает "
+                        "общий первоисточник."
+                    ),
                 })
     return candidates
 
