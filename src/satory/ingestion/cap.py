@@ -1,5 +1,6 @@
-import re
 from xml.etree import ElementTree
+
+import re
 
 
 CAP_NAMESPACE = "urn:oasis:names:tc:emergency:cap:1.2"
