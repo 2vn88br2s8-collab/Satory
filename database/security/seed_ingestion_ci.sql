@@ -238,7 +238,7 @@ INSERT INTO osint.source_endpoints (
 VALUES (
     '00000000-0000-4000-8000-000000000130',
     '00000000-0000-4000-8000-000000000120',
-    'https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.STA/IFS/+/A.USA.PCPI',
+    'https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.STA/IFS/~/A.USA.PCPI',
     'rest',
     'imf_sdmx3_json',
     true,
