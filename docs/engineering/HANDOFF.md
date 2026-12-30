@@ -232,3 +232,6 @@
 - Extended the shared provider-dispatch regression matrix to include `faostat_csv`, checking that FAOSTAT routes to its dedicated service rather than the generic fallback.
 - Commit: `2498051dbbdd491aef7a5a46167cebe742bff1f2`.
 - This is a focused test-only change; FAOSTAT remains candidate-only and disabled pending source-policy and dataset-reuse review. Exact-head CI remains pending.
+
+
+- Follow-up test review found the new `faostat_csv` case also needed to be present in the service fixture map (not only the parameter list). Added it in commit `23b8428bb3e3b832e19531706bd5c11942e721d2`; exact-head CI is still pending.
