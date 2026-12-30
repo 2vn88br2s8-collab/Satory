@@ -1,9 +1,4 @@
-"""Minimal asynchronous Docker Engine API adapter for Shade runtimes.
-
-This adapter talks only to a local Unix socket. All container settings are
-constructed here; callers cannot pass mounts, host ports, capabilities, commands,
-environment variables, or arbitrary Docker options.
-"""
+"""Minimal asynchronous Docker Engine adapter for isolated Shade sessions."""
 from __future__ import annotations
 
 from typing import Any
@@ -19,15 +14,10 @@ class DockerEngineError(ShadeRuntimeError):
 
 
 class ShadeDockerEngine:
-    """Restricted Docker Engine client for per-session Shade containers."""
+    """Local Unix-socket Docker client with fixed container security settings."""
 
-    def __init__(
-        self,
-        socket_path: str = "/var/run/docker.sock",
-        *,
-        api_version: str = "v1.45",
-        timeout_seconds: float = 10.0,
-    ) -> None:
+    def __init__(self, socket_path: str = "/var/run/docker.sock", *,
+                 api_version: str = "v1.45", timeout_seconds: float = 10.0) -> None:
         if not socket_path.startswith("/"):
             raise ValueError("Docker socket path must be absolute")
         if not api_version.startswith("v1."):
@@ -42,89 +32,87 @@ class ShadeDockerEngine:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _request(
-        self,
-        method: str,
-        path: str,
-        *,
-        expected: set[int],
-        json: dict[str, Any] | None = None,
-    ) -> httpx.Response:
+    async def _request(self, method: str, path: str, *, expected: set[int],
+                       json: dict[str, Any] | None = None) -> httpx.Response:
         try:
             response = await self._client.request(method, path, json=json)
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine is unavailable") from exc
         if response.status_code not in expected:
-            # Docker errors can include image, filesystem, and runtime details.
-            # Do not propagate response bodies into API errors or logs.
             raise DockerEngineError(
                 f"Docker Engine operation failed with HTTP {response.status_code}"
             )
         return response
 
-    async def create_network(
-        self, name: str, subnet: str, labels: dict[str, str]
-    ) -> None:
+    async def create_network(self, name: str, subnet: str | None,
+                             labels: dict[str, str], *, internal: bool) -> None:
+        ipam = {"Driver": "default", "Config": [{"Subnet": subnet}]} if subnet else {}
         await self._request(
-            "POST",
-            "/networks/create",
-            expected={201},
+            "POST", "/networks/create", expected={201},
             json={
-                "Name": name,
-                "CheckDuplicate": True,
-                "Driver": "bridge",
-                "Internal": True,
-                "Attachable": False,
-                "EnableIPv6": False,
-                "Labels": labels,
-                "IPAM": {
-                    "Driver": "default",
-                    "Config": [{"Subnet": subnet}],
+                "Name": name, "CheckDuplicate": True, "Driver": "bridge",
+                "Internal": internal, "Attachable": False, "EnableIPv6": False,
+                "Labels": labels, "IPAM": ipam,
+            },
+        )
+
+    async def create_gateway(self, name: str, image: str, egress_network: str,
+                             subnet: str, labels: dict[str, str], *,
+                             memory_bytes: int, pids_limit: int) -> None:
+        await self._request(
+            "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
+            json={
+                "Image": image, "Env": [f"SHADE_SESSION_CIDR={subnet}"],
+                "Labels": labels, "ExposedPorts": {"9050/tcp": {}},
+                "HostConfig": {
+                    "NetworkMode": egress_network, "ReadonlyRootfs": True,
+                    "Privileged": False, "CapDrop": ["ALL"],
+                    "SecurityOpt": ["no-new-privileges:true"],
+                    "Memory": memory_bytes, "PidsLimit": pids_limit, "Init": True,
+                    "RestartPolicy": {"Name": "no"},
+                    "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m,mode=1777"},
+                    "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
-                "Options": {
-                    "com.docker.network.bridge.enable_ip_masquerade": "false",
-                    "com.docker.network.bridge.enable_icc": "false",
+                "NetworkingConfig": {
+                    "EndpointsConfig": {egress_network: {"Aliases": ["shade-tor-egress"]}}
                 },
             },
         )
 
-    async def create_browser(
-        self,
-        name: str,
-        image: str,
-        network: str,
-        labels: dict[str, str],
-        *,
-        memory_bytes: int,
-        nano_cpus: int,
-        pids_limit: int,
-    ) -> None:
+    async def connect_gateway(self, name: str, session_network: str) -> None:
         await self._request(
-            "POST",
-            f"/containers/create?name={quote(name, safe='')}",
-            expected={201},
+            "POST", f"/networks/{quote(session_network, safe='')}/connect",
+            expected={200},
+            json={"Container": name, "EndpointConfig": {"Aliases": ["shade-tor"]}},
+        )
+
+    async def create_browser(self, name: str, image: str, network: str,
+                             labels: dict[str, str], *, memory_bytes: int,
+                             nano_cpus: int, pids_limit: int) -> None:
+        proxy = "socks5h://shade-tor:9050"
+        await self._request(
+            "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
                 "Image": image,
+                "Env": [
+                    f"HTTP_PROXY={proxy}", f"HTTPS_PROXY={proxy}", f"ALL_PROXY={proxy}",
+                    f"http_proxy={proxy}", f"https_proxy={proxy}", f"all_proxy={proxy}",
+                    "NO_PROXY=localhost,127.0.0.1,::1,shade-tor",
+                ],
                 "Labels": labels,
                 "HostConfig": {
-                    "NetworkMode": network,
-                    "ReadonlyRootfs": True,
-                    "Privileged": False,
-                    "CapDrop": ["ALL"],
+                    "NetworkMode": network, "ReadonlyRootfs": True,
+                    "Privileged": False, "CapDrop": ["ALL"],
                     "SecurityOpt": ["no-new-privileges:true"],
-                    "Memory": memory_bytes,
-                    "NanoCpus": nano_cpus,
-                    "PidsLimit": pids_limit,
-                    "Init": True,
+                    "Memory": memory_bytes, "NanoCpus": nano_cpus,
+                    "PidsLimit": pids_limit, "Init": True,
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=128m,mode=1777",
                         "/run": "rw,noexec,nosuid,size=32m,mode=0755",
                         "/home/shade": "rw,noexec,nosuid,size=128m,mode=0700",
                     },
-                    "Binds": [],
-                    "PortBindings": {},
-                    "PublishAllPorts": False,
+                    "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                     "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys"],
                     "MaskedPaths": ["/proc/kcore", "/proc/keys", "/proc/timer_list"],
                 },
@@ -134,33 +122,31 @@ class ShadeDockerEngine:
             },
         )
 
-    async def start_browser(self, name: str) -> None:
+    async def start_gateway(self, name: str) -> None:
         await self._request(
-            "POST",
-            f"/containers/{quote(name, safe='')}/start",
-            expected={204, 304},
+            "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
         )
 
-    async def remove_browser(self, name: str) -> None:
+    async def start_browser(self, name: str) -> None:
         await self._request(
-            "DELETE",
-            f"/containers/{quote(name, safe='')}?force=true&v=false",
+            "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
+        )
+
+    async def remove_container(self, name: str) -> None:
+        await self._request(
+            "DELETE", f"/containers/{quote(name, safe='')}?force=true&v=false",
             expected={204, 404},
         )
 
     async def remove_network(self, name: str) -> None:
         await self._request(
-            "DELETE",
-            f"/networks/{quote(name, safe='')}",
-            expected={204, 404},
+            "DELETE", f"/networks/{quote(name, safe='')}", expected={204, 404}
         )
 
     async def list_managed(self) -> list[ManagedRuntime]:
+        filters = quote('{"label":["io.satori.shade.managed=true"]}', safe="")
         response = await self._request(
-            "GET",
-            "/containers/json?all=1&filters="
-            + quote('{"label":["io.satori.shade.managed=true"]}', safe=""),
-            expected={200},
+            "GET", f"/containers/json?all=1&filters={filters}", expected={200}
         )
         try:
             rows = response.json()
@@ -168,13 +154,11 @@ class ShadeDockerEngine:
             raise DockerEngineError("Docker Engine returned invalid inventory") from exc
         if not isinstance(rows, list):
             raise DockerEngineError("Docker Engine returned invalid inventory")
-
-        managed: list[ManagedRuntime] = []
+        managed = []
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            labels = row.get("Labels")
-            names = row.get("Names")
+            labels, names = row.get("Labels"), row.get("Names")
             if not isinstance(labels, dict) or not isinstance(names, list):
                 continue
             if labels.get("io.satori.shade.managed") != "true":
@@ -188,17 +172,15 @@ class ShadeDockerEngine:
             except (TypeError, ValueError):
                 continue
             name = str(names[0]).lstrip("/") if names else ""
-            if not name.startswith("satori-shade-browser-"):
+            prefix = "satori-shade-browser-"
+            if not name.startswith(prefix):
                 continue
-            suffix = name.removeprefix("satori-shade-browser-")
+            suffix = name.removeprefix(prefix)
             if suffix != digest[:24]:
                 continue
-            managed.append(
-                ManagedRuntime(
-                    session_digest=digest,
-                    network_name=f"satori-shade-net-{suffix}",
-                    browser_name=name,
-                    expires_at=expires_at,
-                )
-            )
+            managed.append(ManagedRuntime(
+                digest, f"satori-shade-net-{suffix}",
+                f"satori-shade-egress-{suffix}", f"satori-shade-tor-{suffix}",
+                name, expires_at,
+            ))
         return managed
