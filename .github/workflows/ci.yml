@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
       - name: Start database
