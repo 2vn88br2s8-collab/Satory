@@ -76,7 +76,7 @@ def _decode_level_values(
     result: dict[str, str] = {}
     index_map: dict[str, int] = {}
     for component, raw_index in zip(components, indexes, strict=True):
-        if not raw_index.isdigit():
+        if not raw_index.isascii() or not raw_index.isdecimal():
             raise SourceFetchError("SDMX dimension index is not a non-negative integer")
         index = int(raw_index)
         value = _decode_value(component, index)
@@ -116,8 +116,13 @@ def _decode_attributes(
 def _ordered_dimensions(structure: dict[str, Any], level: str) -> list[dict[str, Any]]:
     components = _components(structure, "dimensions", level)
     positions = [item.get("keyPosition") for item in components]
-    if any(not isinstance(position, int) or isinstance(position, bool) for position in positions):
-        raise SourceFetchError(f"SDMX {level} dimensions require integer keyPosition values")
+    if any(
+        not isinstance(position, int)
+        or isinstance(position, bool)
+        or position < 0
+        for position in positions
+    ):
+        raise SourceFetchError(f"SDMX {level} dimensions require non-negative keyPosition values")
     if len(set(positions)) != len(positions):
         raise SourceFetchError(f"SDMX {level} dimension positions are duplicated")
     return sorted(components, key=lambda item: item["keyPosition"])
@@ -131,8 +136,10 @@ def _dataset_dimensions(
     index_map: dict[str, int] = {}
     for component in components:
         position = component.get("keyPosition")
-        if not isinstance(position, int) or isinstance(position, bool):
-            raise SourceFetchError("SDMX dataset dimensions require integer keyPosition values")
+        if not isinstance(position, int) or isinstance(position, bool) or position < 0:
+            raise SourceFetchError(
+                "SDMX dataset dimensions require non-negative keyPosition values"
+            )
         values = component.get("values")
         if not isinstance(values, list) or len(values) != 1:
             raise SourceFetchError("Dataset-level SDMX dimensions must have one value")
@@ -156,7 +163,8 @@ def _dimension_group_values(
             raise SourceFetchError("SDMX dimension-group key must be a string")
         key_parts = group_key.split(":")
         if len(key_parts) != len(dimensions) or any(
-            part and not part.isdigit() for part in key_parts
+            part and (not part.isascii() or not part.isdecimal())
+            for part in key_parts
         ):
             raise SourceFetchError("SDMX dimension-group key has an invalid shape")
         matches = all(
@@ -177,8 +185,10 @@ def _dimension_group_values(
 
 
 def _measure_components(structure: dict[str, Any]) -> list[dict[str, Any]]:
-    components = _components(structure, "measures", "observation")
-    if components:
+    if "measures" in structure:
+        components = _components(structure, "measures", "observation")
+        if not components:
+            raise SourceFetchError("IMF SDMX structure contains no observation measures")
         return components
     return [{"id": "OBS_VALUE"}]
 
