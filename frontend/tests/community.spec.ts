@@ -86,3 +86,29 @@ test("moderation tab fails closed for a non-admin identity", async ({ page }) =>
   await expect(page.locator("[data-moderation]")).toContainText("Доступ к очереди модерации закрыт");
   await expect(page.locator("[data-community-status]")).toContainText("platform administrator required");
 });
+
+
+test("layer menu groups collapse and search reveals matching layers", async ({ page }) => {
+  await page.goto("/");
+  const nature = page.getByRole("button", { name: "ПРИРОДНЫЕ ЯВЛЕНИЯ" });
+  await nature.click();
+  await expect(nature).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('[data-layer="earthquakes"]')).toBeHidden();
+
+  await page.getByRole("searchbox", { name: "Быстрый поиск" }).fill("землетрясения");
+  await expect(nature).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-layer="earthquakes"]')).toBeVisible();
+  await expect(page.locator('[data-layer="weather-alerts"]')).toBeHidden();
+});
+
+test("mobile layer drawer opens and closes with Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Слои" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".sidebar")).toHaveClass(/is-open/);
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".sidebar")).not.toHaveClass(/is-open/);
+});
