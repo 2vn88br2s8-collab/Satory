@@ -7,6 +7,7 @@ Feature branch: `feature/reintegrate-global-statistics`
 Base branch: `main`
 
 ## Current state
+- Fixed Eurostat endpoint format mismatch across repository allowlist, scheduler, worker dispatch and service contract: canonical format is `eurostat_jsonstat`.
 
 - PR #2 restores seven public-data clients: World Bank, Eurostat, FRED, IMF SDMX, OECD, UNdata, and CKAN.
 - Six focused test modules were restored; `defusedxml>=0.7.1,<1.0` was added for safe IMF SDMX XML parsing.
