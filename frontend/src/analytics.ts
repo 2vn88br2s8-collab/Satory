@@ -146,7 +146,7 @@ export function mountAnalyticsPanel(): void {
       value=shares.length&&shares.every(v=>Number.isFinite(v)&&v>=0)&&Math.abs(shares.reduce((a,b)=>a+b,0)-100)<0.01?shares.reduce((a,b)=>a+b*b,0):null;
     }else value=formula.calculate(values,params);
     const valid=value!==null&&Number.isFinite(value);
-    result.querySelector("strong")!.textContent=valid?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:4}).format(value!)+(formula.id==="growth"||formula.id==="cagr"||formula.id==="inflation"||formula.id==="energy"||formula.id==="unemployment"||formula.id==="cv"?"%":""):"Недостаточно данных";
+    result.querySelector("strong")!.textContent=valid?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:4}).format(value!)+(formula.id==="growth"||formula.id==="cagr"||formula.id==="inflation"||formula.id==="energy"||formula.id==="unemployment"||formula.id==="cv"||formula.id==="debt-gdp"||formula.id==="fiscal"?"%":formula.id==="mortality"?" / 1 000 чел.":""):"Недостаточно данных";
     result.querySelector("small")!.textContent=formula.family==="standard"?"Наблюдений после фильтрации: "+rows.length+(rows.length?" · "+rows[0].period+" — "+rows[rows.length-1].period:""):"Формула применена к введённым параметрам.";
   };
   family.addEventListener("change",()=>{
