@@ -396,3 +396,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 
 
 - Follow-up: aligned the synthetic PostgreSQL CI seed's stored IMF endpoint URL with the same `~/` latest-version selector (`4823f5231dfc3c7c3e39e14c65072f70e77830cb`). This keeps fixture metadata consistent with the corrected client path. Exact-head CI is required again.
+
+
+## IMF endpoint selector and current dataflow correction — 30 December 2026
+
+- A current IMF SDMX 3.0 client constructs the data endpoint as `/data/dataflow/{agency}/{dataflow}/{version}/{key}` with default `version="+"`. Reverted the earlier `~` selector to `+`; the previous change was incorrect.
+- Replaced the synthetic legacy `IFS` fixture with the documented current `IMF.STA/CPI` flow and example key `USA.CPI._T.IX.M`. The CI config explicitly maps `COUNTRY` and `INDEX_TYPE` to Satory's country/indicator fields.
+- Updated the request test and synthetic PostgreSQL seed. This corrects request metadata; it is not evidence of a successful live IMF request. A bounded live fetch and normalization remain release gates.
+- References: [IMF API](https://data.imf.org/en/Resource-Pages/IMF-API); [CPI dataflow/key example](https://github.com/pedrobtz/imf.data/blob/main/vignettes/getting-started.Rmd); [version and URL construction](https://github.com/pedrobtz/imf.data/blob/main/R/sdmx_api.R).
+- CI #627 passed Python, frontend and PostgreSQL on the preceding head `ae1f6e405962c0a6b5dd72cf493de278a3d5df15`. New CI is required for this correction. PR #2 remains Draft; globe browser/CORS validation remains outstanding.
