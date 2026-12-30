@@ -194,6 +194,8 @@ def test_service_routes_explicit_slice_into_shared_snapshot_repository():
     )
     assert statistics.preflight_calls == 1
     assert statistics.saved[2].provider_metadata["provider"] == "ILOSTAT"
+    assert statistics.saved[2].filters["start_period"] == "2019"
+    assert statistics.saved[2].filters["end_period"] == "2024"
     assert statistics.saved[2].observations[0].value == Decimal("4.25")
     assert store.payload[1] == _result().raw_payload
     assert ingestion.finished == (FETCH_RUN_ID, 1, 1)
