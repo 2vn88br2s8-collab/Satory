@@ -191,3 +191,5 @@
 - Added `tests/test_faostat_service.py` for dimension-preserving normalization, annual periods, numeric validation, policy denial before fetch/storage, missing-token failure, and successful shared-repository handoff.
 - FAOSTAT remains candidate-only. No source row is activated, no schedule is enabled, and dataset-specific licensing/reuse review remains mandatory.
 - Tests have not been run in this environment; verify Ruff/pytest and exact-head CI before considering this increment validated. No live API request was performed.
+
+- Compose follow-up: passed `SATORY_FAOSTAT_API_TOKEN` only into the worker service (not the API container); added a settings regression proving the token is optional and represented as a masked `SecretStr`. Compose rendering and tests await exact-head CI.
