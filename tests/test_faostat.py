@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
-import satory.faostat as faostat
-import satory.ingestion.models as ingestion_models
+from satory.faostat import FAOSTATDataClient, parse_faostat_csv
+from satory.ingestion.models import SourceFetchError
 
 
 CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\n"
@@ -12,17 +12,17 @@ CSV += b"USA,United States,15,Wheat,5510,Production,2024,tonnes,123.5,A\n"
 
 
 def test_parse_faostat_csv_preserves_domain_dimensions():
-    columns, rows = faostat.parse_faostat_csv(CSV)
+    columns, rows = parse_faostat_csv(CSV)
     assert "Area Code" in columns
     assert rows[0]["Area"] == "United States"
     assert rows[0]["Value"] == "123.5"
 
 
 def test_parse_faostat_csv_rejects_duplicate_headers_and_row_overflow():
-    with pytest.raises(ingestion_models.SourceFetchError, match="duplicate"):
-        faostat.parse_faostat_csv(b"Area,Area\nUS,United States\n")
-    with pytest.raises(ingestion_models.SourceFetchError, match="row limit"):
-        faostat.parse_faostat_csv(CSV, max_rows=0)
+    with pytest.raises(SourceFetchError, match="duplicate"):
+        parse_faostat_csv(b"Area,Area\nUS,United States\n")
+    with pytest.raises(SourceFetchError, match="row limit"):
+        parse_faostat_csv(CSV, max_rows=0)
 
 
 def test_faostat_request_is_authenticated_and_dimension_bounded():
@@ -34,7 +34,7 @@ def test_faostat_request_is_authenticated_and_dimension_bounded():
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
+            return await FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
                 "QCL",
                 bearer_token="opaque-test-token",
                 area=("USA",),
@@ -64,10 +64,10 @@ def test_faostat_request_is_authenticated_and_dimension_bounded():
 )
 def test_faostat_rejects_invalid_domain_token_and_filters(kwargs):
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda request: httpx.Response(200, content=CSV)
-        )) as client:
-            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(**kwargs)
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, content=CSV))
+        ) as client:
+            return await FAOSTATDataClient(client=client, pin_dns=False).fetch_data(**kwargs)
 
     with pytest.raises(ValueError):
         asyncio.run(run())
@@ -75,10 +75,10 @@ def test_faostat_rejects_invalid_domain_token_and_filters(kwargs):
 
 def test_faostat_response_byte_cap_is_enforced():
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda request: httpx.Response(200, content=CSV)
-        )) as client:
-            return await faostat.FAOSTATDataClient(
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, content=CSV))
+        ) as client:
+            return await FAOSTATDataClient(
                 client=client, pin_dns=False, max_response_bytes=8
             ).fetch_data("QCL", bearer_token="token")
 
