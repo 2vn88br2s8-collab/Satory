@@ -3,12 +3,11 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from satory.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
 from satory.ai_gateway import AIProviderRegistry
@@ -51,8 +50,8 @@ if settings.cors_allowed_origins:
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET"],
-        allow_headers=["Accept", "Authorization"],
+        allow_methods=["GET", "PUT", "DELETE"],
+        allow_headers=["Accept", "Authorization", "Content-Type"],
         max_age=600,
     )
 
@@ -105,7 +104,6 @@ def workspace_context(
         "user_id": str(request.user_id),
         "role": request.workspace_role,
     }
-
 
 
 @app.get("/api/v1/ai/providers", tags=["ai"])
