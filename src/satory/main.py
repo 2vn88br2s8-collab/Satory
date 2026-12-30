@@ -3,6 +3,9 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
@@ -54,6 +57,21 @@ if settings.cors_allowed_origins:
         allow_headers=["Accept", "Authorization", "Content-Type", "X-Workspace-ID"],
         max_age=600,
     )
+
+@app.exception_handler(RequestValidationError)
+async def redact_ai_credential_validation_errors(
+    request, exc: RequestValidationError
+) -> JSONResponse:
+    errors = exc.errors()
+    if request.url.path.startswith("/api/v1/ai/credentials"):
+        for error in errors:
+            if error.get("loc", ())[-1:] == ("api_key",):
+                error["input"] = "[REDACTED]"
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": jsonable_encoder(errors)},
+    )
+
 
 
 @app.get("/health/live", tags=["health"])
