@@ -41,6 +41,13 @@ Every successful action and state transition is recorded in `osint.community_mod
 - `SATORY_REDIS_URL`: shared Redis service.
 - `SATORY_PLATFORM_ADMIN_USER_IDS`: JSON array of verified, provisioned Satory user UUIDs. Keep `[]` until the owner's and Irisha's identities have been confirmed.
 
+## Frontend
+
+- The existing Cesium globe shell now includes a community panel with approved-thread feed, anonymous thread/comment submission, thread reports, and separate bug/idea/general feedback.
+- The moderation tab uses the authenticated platform-admin API for post, report and feedback queues/actions. It does not infer admin rights from workspace roles.
+- Guest tokens are held only in page memory; user-generated text is escaped before DOM rendering.
+- File uploads remain disabled. Playwright coverage was added for XSS-safe rendering, anonymous session headers, feedback references and non-admin denial.
+
 ## Remaining before public launch
 - Map and verify the two platform-admin UUIDs in deployment; no IDs are assumed or populated here.
 - Frontend imageboard, moderation and feedback screens.
