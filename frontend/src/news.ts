@@ -209,7 +209,7 @@ async function loadFactChecks(apiBaseUrl: string): Promise<void> {
     status.textContent = error instanceof Error ? error.message : "Ошибка поиска фактчеков.";
   }
 }
-async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<void> {
+async function loadEventCoverage(eventId: string, apiBaseUrl: string, offset = 0): Promise<void> {
   const output = panel?.querySelector<HTMLElement>("[data-event-coverage]");
   if (!output) return;
   coverageController?.abort();
@@ -220,7 +220,7 @@ async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<v
   output.textContent = "Собираем публикации, дубликаты и связи происхождения…";
   try {
     const response = await fetch(apiBaseUrl + "/api/v1/news/events/" +
-      encodeURIComponent(eventId) + "/coverage?limit=50", {
+      encodeURIComponent(eventId) + "/coverage?limit=50&offset=" + offset, {
       headers: { Accept: "application/json", Authorization: "Bearer " + token },
       credentials: "omit", signal: controller.signal,
     });
@@ -233,6 +233,14 @@ async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<v
     const payload = await response.json() as CoveragePayload;
     if (controller.signal.aborted) return;
     output.innerHTML = renderEventCoverage(payload);
+    output.querySelectorAll<HTMLButtonElement>("[data-coverage-offset]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const nextOffset = Number(button.dataset.coverageOffset);
+        if (Number.isSafeInteger(nextOffset) && nextOffset >= 0) {
+          void loadEventCoverage(eventId, apiBaseUrl, nextOffset);
+        }
+      });
+    });
   } catch (error) {
     if (!controller.signal.aborted) {
       output.textContent = error instanceof Error
