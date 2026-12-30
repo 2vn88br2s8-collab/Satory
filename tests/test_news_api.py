@@ -479,6 +479,9 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert "WITH linked_documents AS" in connection.statement
     assert "GROUP BY ed.document_version_id" in connection.statement
     assert "array_agg(DISTINCT ed.relation_type)" in connection.statement
+    assert "linked_d.current_version_id = linked_dv.id" in connection.statement
+    assert "linked_d.status = 'active'" in connection.statement
+    assert "linked_s.status = 'active'" in connection.statement
 
 
 def test_event_source_coverage_marks_complete_result_when_within_limit():
