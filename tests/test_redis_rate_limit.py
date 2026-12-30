@@ -17,7 +17,10 @@ def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
         "redis.Redis.from_url", lambda *args, **kwargs: fake
     )
     limiter = RedisSlidingWindowRateLimiter(
-        "redis://localhost:6379/0", limit=5, window_seconds=30
+        "redis://localhost:6379/0",
+        limit=5,
+        window_seconds=30,
+        namespace="osm",
     )
 
     assert limiter.check("user-secret-id") is None
