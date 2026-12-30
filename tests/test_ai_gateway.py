@@ -144,3 +144,125 @@ def test_provider_config_rejects_duplicate_model_ids_and_paid_local_models():
             requires_api_key=False,
             models=[config.AIModelConfig(id="paid", name="Paid", cost_tier="paid")],
         )
+
+
+import httpx
+import pytest
+
+from satory.ai_gateway import AIChatMessage, AIChatRouter, AIProviderError
+
+
+@pytest.mark.asyncio
+async def test_chat_router_sends_openai_compatible_request_and_returns_usage():
+    captured = {}
+
+    def respond(request):
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers.get("Authorization")
+        captured["payload"] = request.read().decode()
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "Hello from Satory"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 12,
+                    "completion_tokens": 4,
+                    "total_tokens": 16,
+                },
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        router = AIChatRouter([_provider()], client)
+        result = await router.complete(
+            provider_id="sample",
+            model_id="free-model",
+            messages=[AIChatMessage(role="user", content="Hello")],
+            max_tokens=64,
+            temperature=0.2,
+        )
+
+    assert captured["url"] == "https://api.example.test/v1/chat/completions"
+    assert captured["authorization"] == "Bearer never-return-this"
+    assert '"model":"free-model"' in captured["payload"]
+    assert result.content == "Hello from Satory"
+    assert result.total_tokens == 16
+    assert result.finish_reason == "stop"
+
+
+@pytest.mark.asyncio
+async def test_chat_router_blocks_paid_model_in_zero_cost_mode():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("no request"))) as client:
+        router = AIChatRouter([_provider()], client, zero_cost=True)
+        with pytest.raises(AIProviderError, match="Paid AI model"):
+            await router.complete(
+                provider_id="sample",
+                model_id="paid-model",
+                messages=[AIChatMessage(role="user", content="Do not spend")],
+                allow_paid=True,
+            )
+
+
+@pytest.mark.asyncio
+async def test_paid_model_requires_explicit_authorization_even_outside_zero_cost():
+    def respond(_):
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "authorized"}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        router = AIChatRouter([_provider()], client, zero_cost=False)
+        with pytest.raises(AIProviderError, match="not authorized"):
+            await router.complete(
+                provider_id="sample",
+                model_id="paid-model",
+                messages=[AIChatMessage(role="user", content="No consent")],
+            )
+        result = await router.complete(
+            provider_id="sample",
+            model_id="paid-model",
+            messages=[AIChatMessage(role="user", content="Explicit consent")],
+            allow_paid=True,
+        )
+
+    assert result.content == "authorized"
+
+
+@pytest.mark.asyncio
+async def test_chat_router_sanitizes_provider_errors_and_never_falls_back():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(429, text="sensitive provider response")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        router = AIChatRouter([_provider()], client, zero_cost=True)
+        with pytest.raises(AIProviderError, match="HTTP 429") as error:
+            await router.complete(
+                provider_id="sample",
+                model_id="free-model",
+                messages=[AIChatMessage(role="user", content="Hello")],
+            )
+
+    assert len(requests) == 1
+    assert "sensitive provider response" not in str(error.value)
+    assert "never-return-this" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_chat_router_rejects_unknown_or_disabled_provider_without_network_call():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("no request"))) as client:
+        router = AIChatRouter([_provider(enabled=False)], client)
+        with pytest.raises(AIProviderError, match="unavailable"):
+            await router.complete(
+                provider_id="sample",
+                model_id="free-model",
+                messages=[AIChatMessage(role="user", content="Hello")],
+            )
