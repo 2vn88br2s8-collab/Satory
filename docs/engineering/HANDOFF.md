@@ -210,3 +210,10 @@
 - Corrected the test import ordering and split the long fake-dependency assignment into separate statements. No production behavior or source activation changed.
 - A fresh exact-head CI run is required to validate Ruff and pytest. The workflow has `pull_request` and `workflow_dispatch` triggers; the connected GitHub integration does not expose manual workflow dispatch.
 - PR #2 remains open, Draft, and unmerged; FAOSTAT remains candidate-only and disabled pending source-policy and dataset-reuse review.
+
+
+## FAOSTAT Ruff import-order retry — 30 December 2026
+
+- CI #1058 (`52829325104`) failed only in Python Ruff: `I001` remained in `tests/test_faostat.py`; the earlier correction had reversed the two project imports. Browser, frontend and database jobs passed. Python pytest was skipped after lint failure.
+- Corrected the import order to Ruff's exact requested order (`satory.faostat` before `satory.ingestion.models`). A fresh exact-head CI run is required; no Python test pass is claimed yet.
+- PR #2 remains open, Draft and unmerged. FAOSTAT remains candidate-only.
