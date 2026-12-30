@@ -1,1 +1,1 @@
-"""Satory application package."""
+"""Legacy import namespace for the Satori application."""
