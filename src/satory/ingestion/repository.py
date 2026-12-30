@@ -82,7 +82,7 @@ class PostgresIngestionRepository:
                   'rss', 'atom', 'xml', 'geojson',
                   'worldbank_json', 'eurostat_jsonstat', 'ckan_catalog_json',
                   'oecd_sdmx_csv', 'undata_sdmx_csv', 'fred_v2_release_json',
-                  'imf_sdmx3_json'
+                  'imf_sdmx3_json', 'ilostat_sdmx_csv'
               )
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
