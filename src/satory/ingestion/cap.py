@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import re
 from xml.etree import ElementTree
 
@@ -62,7 +60,7 @@ def parse_cap_alert(payload: bytes) -> dict:
         "sender": _text(root, "sender"),
         "sent": _text(root, "sent"),
         "status": _text(root, "status"),
-        "msgType": _text(root, "msgType"),
+        "message_type": _text(root, "msgType"),
         "scope": _text(root, "scope"),
     }
     info = next((child for child in root if _local_name(child.tag) == "info"), None)
