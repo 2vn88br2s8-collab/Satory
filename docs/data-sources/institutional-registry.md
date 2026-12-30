@@ -222,3 +222,24 @@ A reusable, read-only CKAN Action API adapter now supports a curated host allowl
 - CKAN's Action API supports paginated package search; each deployment may customize its schema/extensions. [CKAN API guide](https://docs.ckan.org/en/2.11/api/index.html).
 - All five candidates remain disabled pending endpoint reachability, policy and per-dataset licence checks. The adapter never treats a portal-wide licence as applying to every dataset.
 - The Australia endpoint path is included in the allowlist based on the current portal's CKAN API convention; live API reachability remains to be verified from deployment CI.
+
+
+## Direct national statistical-office APIs — next adapters
+
+| Country | Institution | API / protocol | Important caveats |
+|---|---|---|---|
+| United Kingdom | Office for National Statistics (ONS) | [ONS API](https://developer.ons.gov.uk/) — JSON over HTTPS, `https://api.beta.ons.gov.uk/v1` | No key currently required; explicitly beta, so pin API contract and monitor breaking changes. |
+| Canada | Statistics Canada | [Web Data Service](https://www.statcan.gc.ca/en/developers/wds) — JSON methods plus SDMX REST; daily change lists and Delta File | WDS is for discrete updates; use Delta File for large daily changes. Service publishes on business days; rate/availability windows apply. |
+| Australia | Australian Bureau of Statistics (ABS) | [Data API](https://www.abs.gov.au/statistics/application-programming-interfaces-apis/data-api-user-guide) — SDMX 2.1 REST, XML/JSON/CSV | Current API is freely accessible without an API key; the old `api.data.abs.gov.au` path was replaced by `data.api.abs.gov.au/rest/`. |
+| New Zealand | Stats NZ | [Aotearoa Data Explorer API](https://www.stats.govt.nz/tools/aotearoa-data-explorer/ade-api-user-guide/) — SDMX REST | The legacy Stats NZ Open Data API closed in August 2024. Current API portal requires registration/subscription for API products; confirm product access before activation. |
+| United States | US Census Bureau | [Census Data API](https://www.census.gov/data/developers/guidance/api-user-guide.html) — JSON query API | Many datasets are public; some endpoints/limits require a registered API key. Preserve geography/FIPS, variable metadata and survey vintage. |
+
+Official docs confirm these interfaces and their differing contracts: [ONS](https://developer.ons.gov.uk/), [Statistics Canada WDS](https://www.statcan.gc.ca/en/developers/wds), [ABS Data API](https://www.abs.gov.au/statistics/application-programming-interfaces-apis/data-api-user-guide), [Stats NZ API guide](https://www.stats.govt.nz/tools/aotearoa-data-explorer/ade-api-user-guide/), [US Census API guide](https://www.census.gov/data/developers/guidance/api-user-guide.html).
+
+**Adapter plan:** reuse the SDMX metadata/data model for ABS and Stats NZ; implement dedicated bounded JSON adapters for ONS, Statistics Canada WDS and Census. Keep each source disabled until synthetic parser/database tests pass and live endpoint access, authentication and redistribution terms are reviewed. Do not assume a retired API remains operational.
+
+## Private provider registry
+
+Initial commercial publisher records are seeded for Bloomberg, LSEG, S&P Global Market Intelligence, Moody’s, Fitch, FactSet, ICE Data Services, Morningstar, Oxford Economics, Economist Intelligence Unit, CEIC, Haver Analytics, PitchBook, CB Insights, Euromonitor, Rystad Energy, Wood Mackenzie, Gallup, Ipsos and YouGov.
+
+These are **vendor discovery records only**, not connected APIs, free feeds or subscriptions. Each product must be assessed separately for API access, data coverage, historical depth, redistribution/derived-data rights, storage, user seats, rate limits, SLA, geography and total cost. No vendor account, paid trial, subscription or purchase is initiated without explicit user approval.
