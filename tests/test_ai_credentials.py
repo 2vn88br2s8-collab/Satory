@@ -118,3 +118,113 @@ def test_api_credential_validation_never_echoes_submitted_key(monkeypatch):
     assert response.status_code == 422
     assert "secret-provider-key" not in response.text
     assert "[REDACTED]" in response.text
+
+
+def test_credential_resolver_prefers_personal_key_over_workspace_key():
+    from satory.ai_credentials import resolve_ai_credential
+
+    user_id = uuid4()
+    workspace_id = uuid4()
+    vault = _vault()
+    encrypted_user = vault.encrypt(
+        "personal-provider-key",
+        provider_id="nvidia",
+        user_id=user_id,
+        workspace_id=None,
+    )
+    encrypted_workspace = vault.encrypt(
+        "shared-provider-key",
+        provider_id="nvidia",
+        user_id=None,
+        workspace_id=workspace_id,
+    )
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def mappings(self):
+            return self
+
+        def first(self):
+            return self.row
+
+    class Connection:
+        def execute(self, _statement, params):
+            if params["user_id"] == user_id:
+                return Result(
+                    {
+                        "ciphertext": encrypted_user.ciphertext,
+                        "nonce": encrypted_user.nonce,
+                        "key_version": encrypted_user.key_version,
+                    }
+                )
+            if params["workspace_id"] == workspace_id:
+                return Result(
+                    {
+                        "ciphertext": encrypted_workspace.ciphertext,
+                        "nonce": encrypted_workspace.nonce,
+                        "key_version": encrypted_workspace.key_version,
+                    }
+                )
+            return Result(None)
+
+    resolved = resolve_ai_credential(
+        Connection(),
+        vault,
+        provider_id="nvidia",
+        user_id=user_id,
+        workspace_id=workspace_id,
+    )
+
+    assert resolved is not None
+    assert resolved.scope == "user"
+    assert resolved.secret.get_secret_value() == "personal-provider-key"
+
+
+def test_credential_resolver_uses_workspace_key_when_personal_key_is_absent():
+    from satory.ai_credentials import resolve_ai_credential
+
+    user_id = uuid4()
+    workspace_id = uuid4()
+    vault = _vault()
+    encrypted = vault.encrypt(
+        "shared-provider-key",
+        provider_id="nvidia",
+        user_id=None,
+        workspace_id=workspace_id,
+    )
+
+    class Result:
+        def __init__(self, row):
+            self.row = row
+
+        def mappings(self):
+            return self
+
+        def first(self):
+            return self.row
+
+    class Connection:
+        def execute(self, _statement, params):
+            if params["workspace_id"] == workspace_id:
+                return Result(
+                    {
+                        "ciphertext": encrypted.ciphertext,
+                        "nonce": encrypted.nonce,
+                        "key_version": encrypted.key_version,
+                    }
+                )
+            return Result(None)
+
+    resolved = resolve_ai_credential(
+        Connection(),
+        vault,
+        provider_id="nvidia",
+        user_id=user_id,
+        workspace_id=workspace_id,
+    )
+
+    assert resolved is not None
+    assert resolved.scope == "workspace"
+    assert resolved.secret.get_secret_value() == "shared-provider-key"
