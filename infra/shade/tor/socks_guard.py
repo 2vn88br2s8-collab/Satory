@@ -76,9 +76,10 @@ async def _tunnel(
         asyncio.create_task(_pipe(tor_reader, client_writer)),
     }
     try:
-        _done, pending = await asyncio.wait(
+        done, pending = await asyncio.wait(
             tasks, return_when=asyncio.FIRST_COMPLETED
         )
+        await asyncio.gather(*done, return_exceptions=True)
         for task in pending:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
@@ -149,8 +150,8 @@ async def handle_client(
             await writer.drain()
             if reply[1] != 0:
                 return
-            await _tunnel(reader, writer, tor_reader, tor_writer)
-            tor_writer = None
+        await _tunnel(reader, writer, tor_reader, tor_writer)
+        tor_writer = None
     except (
         asyncio.IncompleteReadError,
         asyncio.TimeoutError,
