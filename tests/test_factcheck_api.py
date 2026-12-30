@@ -229,3 +229,113 @@ def test_fact_check_match_endpoint_returns_candidates_not_a_verdict(monkeypatch)
     assert payload["count"] == 1
     assert payload["items"][0]["rating_text"] == "Unsubstantiated"
     assert payload["items"][0]["match"]["score"] == 1.0
+
+
+def test_publisher_disagreements_require_same_claim_and_explicit_opposite_labels():
+    reviews = [
+        {
+            "claim_text": "The port was closed",
+            "publisher_name": "Publisher A",
+            "publisher_site": "a.example",
+            "rating_text": "True",
+        },
+        {
+            "claim_text": "The port was closed",
+            "publisher_name": "Publisher B",
+            "publisher_site": "b.example",
+            "rating_text": "False",
+        },
+        {
+            "claim_text": "The port was closed after an incident",
+            "publisher_name": "Publisher C",
+            "publisher_site": "c.example",
+            "rating_text": "False",
+        },
+        {
+            "claim_text": "The port was closed",
+            "publisher_name": "Publisher D",
+            "publisher_site": "d.example",
+            "rating_text": "Misleading",
+        },
+    ]
+
+    disagreements = factcheck_api._publisher_disagreements(reviews)
+
+    assert len(disagreements) == 1
+    assert disagreements[0]["meaning"] == (
+        "opposing_explicit_publisher_labels_not_a_satory_verdict"
+    )
+    assert {item["publisher_name"] for item in disagreements[0]["items"]} == {
+        "Publisher A",
+        "Publisher B",
+    }
+
+
+def test_fact_check_event_endpoint_uses_existing_event_and_preserves_source_ratings(monkeypatch):
+    event_id = uuid4()
+
+    class FakeResult:
+        def mappings(self):
+            return self
+
+        def first(self):
+            return {
+                "id": event_id,
+                "title": "Port of Odesa was closed",
+                "description": "The port was closed after an incident.",
+            }
+
+    class FakeConnection:
+        def execute(self, statement, params):
+            assert "osint.events" in str(statement)
+            assert params["event_id"] == event_id
+            return FakeResult()
+
+    async def fake_search(**kwargs):
+        assert "Port of Odesa" in kwargs["query"]
+        return {
+            "claims": [
+                {
+                    "text": "Port of Odesa was closed",
+                    "claimReview": [
+                        {
+                            "title": "Publisher A review",
+                            "url": "https://a.example/review",
+                            "reviewDate": "2026-12-20",
+                            "publisher": {"name": "Publisher A", "site": "a.example"},
+                            "textualRating": "True",
+                        },
+                        {
+                            "title": "Publisher B review",
+                            "url": "https://b.example/review",
+                            "reviewDate": "2026-12-21",
+                            "publisher": {"name": "Publisher B", "site": "b.example"},
+                            "textualRating": "False",
+                        },
+                    ],
+                }
+            ]
+        }
+
+    app.dependency_overrides[get_request_context] = lambda: SimpleNamespace(
+        user_id=uuid4(),
+        connection=FakeConnection(),
+    )
+    monkeypatch.setattr(
+        factcheck_api,
+        "get_settings",
+        lambda: SimpleNamespace(google_fact_check_api_key=SecretStr("test-key")),
+    )
+    monkeypatch.setattr(factcheck_api, "_search_google_claims", fake_search)
+    client = TestClient(app)
+    try:
+        response = client.get(f"/api/v1/fact-check/events/{event_id}")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["verdict"] is None
+    assert payload["count"] == 2
+    assert len(payload["disagreements"]) == 1
+    assert payload["items"][0]["rating_text"] in {"True", "False"}
