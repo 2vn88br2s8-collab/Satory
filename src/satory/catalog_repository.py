@@ -7,7 +7,6 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -80,7 +79,9 @@ class PostgresCatalogRepository:
                 },
             ).mappings().first()
             if policy is None:
-                raise PermissionError("CKAN catalog source policy is no longer current and approved")
+                raise PermissionError(
+                    "CKAN catalog source policy is no longer current and approved"
+                )
 
             raw_object_ids: dict[int, UUID] = {}
             for index, page in enumerate(result.pages):
