@@ -52,7 +52,7 @@ def news_events(
         text(
             """
             SELECT
-                e.id AS event_id,
+                ev.id AS event_id,
                 ev.title AS event_title,
                 ev.description AS event_description,
                 ev.event_type,
