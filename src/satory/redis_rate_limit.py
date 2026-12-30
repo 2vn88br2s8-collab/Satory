@@ -40,7 +40,9 @@ class RedisSlidingWindowRateLimiter:
             raise ValueError("Redis URL and positive rate-limit settings are required")
         self.limit = limit
         self.window_seconds = window_seconds
-        if not namespace or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in namespace):
+        if not namespace or any(
+            char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in namespace
+        ):
             raise ValueError("rate-limit namespace is invalid")
         self.namespace = namespace
         self._window_ms = max(1, int(window_seconds * 1000))
