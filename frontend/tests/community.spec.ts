@@ -112,3 +112,32 @@ test("mobile layer drawer opens and closes with Escape", async ({ page }) => {
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator(".sidebar")).not.toHaveClass(/is-open/);
 });
+
+
+test("analytics filters observations before calculating standard indicators", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Аналитика" }).click();
+  const panel = page.locator("#analytics-panel");
+  await expect(panel).toBeVisible();
+  await panel.locator('[data-filter="from"]').fill("2025");
+  await panel.locator(".analytics-calculate").click();
+  await expect(panel.locator(".analytics-result strong")).toHaveText("111");
+  await expect(panel.locator(".analytics-result small")).toContainText("Наблюдений после фильтрации: 2");
+});
+
+test("domain formulas calculate density and market concentration", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Аналитика" }).click();
+  const panel = page.locator("#analytics-panel");
+  await panel.locator(".analytics-family").selectOption("specific");
+  await panel.locator(".analytics-formula").selectOption("density");
+  await panel.locator('[data-formula-input="population"]').fill("100000");
+  await panel.locator('[data-formula-input="area"]').fill("100");
+  await panel.locator(".analytics-calculate").click();
+  await expect(panel.locator(".analytics-result strong")).toHaveText("1 000");
+
+  await panel.locator(".analytics-formula").selectOption("hhi");
+  await panel.locator('[data-formula-input="shares"]').fill("40;35;25");
+  await panel.locator(".analytics-calculate").click();
+  await expect(panel.locator(".analytics-result strong")).toHaveText("3 450%");
+});
