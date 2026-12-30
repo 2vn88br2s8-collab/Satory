@@ -188,7 +188,7 @@ def test_osm_map_endpoint_returns_authenticated_cached_layer(monkeypatch):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["type"] == "FeatureCollection"
+    assert body["type"] == "OSMElementCollection"
     assert body["source"] == "OpenStreetMap"
     assert body["cache_hit"] is True
     assert body["candidate_count"] == 1
@@ -214,3 +214,17 @@ def test_osm_map_endpoint_rejects_invalid_bounds(monkeypatch):
         main.app.dependency_overrides.pop(main.get_request_context, None)
 
     assert response.status_code == 422
+
+
+def test_osm_map_endpoint_requires_authentication():
+    response = TestClient(main.app).get(
+        "/api/v1/map/osm",
+        params={
+            "layer": "government-institutions",
+            "west": 20,
+            "south": 40,
+            "east": 21,
+            "north": 41,
+        },
+    )
+    assert response.status_code == 401
