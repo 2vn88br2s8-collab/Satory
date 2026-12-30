@@ -1,11 +1,4 @@
-from __future__ import annotations
-
-from typing import Literal
-from urllib.parse import urlsplit
-
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
-
-from satory.core.config import AIModelConfig, AIProviderConfig
+from satory.core.config import AIProviderConfig
 
 
 class AIProviderRegistry:
