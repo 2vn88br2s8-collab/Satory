@@ -337,3 +337,138 @@ async def match_claim_reviews(
             "событие и не означает, что оценка издателя относится к этой новости."
         ),
     }
+
+
+_RATING_TRUE = {
+    "true", "correct", "accurate", "mostly true", "правда", "правдиво",
+    "правдиве", "правдивий",
+}
+_RATING_FALSE = {
+    "false", "incorrect", "fabricated", "mostly false", "pants on fire",
+    "ложь", "неправда", "неправдиво", "неправдиве",
+}
+
+
+def _rating_direction(rating: str | None) -> str | None:
+    """Classify only exact, unambiguous labels; leave nuanced ratings unknown."""
+    if not rating:
+        return None
+    normalized = " ".join(_WORD_PATTERN.findall(rating.casefold()))
+    if normalized in _RATING_TRUE:
+        return "supports"
+    if normalized in _RATING_FALSE:
+        return "refutes"
+    return None
+
+
+def _claim_key(claim: str) -> str:
+    return " ".join(_WORD_PATTERN.findall(claim.casefold()))
+
+
+def _publisher_disagreements(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Surface opposing explicit labels on the exact same normalized claim only."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for review in reviews:
+        claim = review.get("claim_text")
+        direction = _rating_direction(review.get("rating_text"))
+        if not isinstance(claim, str) or not direction:
+            continue
+        key = _claim_key(claim)
+        if key:
+            grouped.setdefault(key, []).append({**review, "rating_direction": direction})
+
+    disagreements = []
+    for entries in grouped.values():
+        directions = {entry["rating_direction"] for entry in entries}
+        publishers = {
+            (entry.get("publisher_site") or entry.get("publisher_name") or "").casefold()
+            for entry in entries
+        }
+        if directions == {"supports", "refutes"} and len(publishers) >= 2:
+            disagreements.append(
+                {
+                    "claim_text": entries[0]["claim_text"],
+                    "items": entries,
+                    "meaning": "opposing_explicit_publisher_labels_not_a_satory_verdict",
+                }
+            )
+    return disagreements
+
+
+@router.get("/events/{event_id}")
+async def fact_checks_for_event(
+    event_id: UUID,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    language_code: Annotated[str | None, Query(min_length=2, max_length=35)] = None,
+    max_age_days: Annotated[int, Query(ge=1, le=3650)] = 365,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 30,
+) -> dict[str, Any]:
+    """Find external reviews for an existing event; do not persist or infer a verdict."""
+    event = request.connection.execute(
+        text(
+            """
+            SELECT e.id, ev.title, ev.description
+            FROM osint.events AS e
+            JOIN osint.event_versions AS ev
+              ON ev.event_id = e.id AND ev.recorded_to IS NULL
+            WHERE e.id = :event_id
+            ORDER BY ev.recorded_from DESC
+            LIMIT 1
+            """
+        ),
+        {"event_id": event_id},
+    ).mappings().first()
+    if event is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+
+    query = " ".join(
+        part.strip() for part in (event["title"], event["description"]) if part and part.strip()
+    )[:300]
+    if len(query) < 8:
+        return {
+            "event_id": str(event_id),
+            "query": query,
+            "count": 0,
+            "items": [],
+            "disagreements": [],
+            "verdict": None,
+            "notice": "Недостаточно текста события для безопасного поиска.",
+        }
+
+    language = language_code.strip() if language_code else None
+    if language and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="language_code must be a BCP-47 language tag",
+        )
+    api_key = get_settings().google_fact_check_api_key
+    if api_key is None or not api_key.get_secret_value():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Fact Check Tools API is not configured",
+        )
+    payload = await _search_google_claims(
+        api_key=api_key.get_secret_value(),
+        query=query,
+        publisher_site=None,
+        language_code=language,
+        max_age_days=max_age_days,
+        page_size=page_size,
+        page_token=None,
+    )
+    candidates = _match_claim_reviews(query, _normalize_claims(payload), minimum_score=0.35)
+    disagreements = _publisher_disagreements(candidates)
+    return {
+        "event_id": str(event_id),
+        "query": query,
+        "count": len(candidates),
+        "items": candidates,
+        "disagreements": disagreements,
+        "next_page_token": payload.get("nextPageToken"),
+        "verdict": None,
+        "notice": (
+            "Проверки найдены по текстовому сходству с событием. Расхождение показывается "
+            "только для одинакового нормализованного текста утверждения и явно "
+            "противоположных оценок разных издателей. Это не вердикт Satory."
+        ),
+    }
