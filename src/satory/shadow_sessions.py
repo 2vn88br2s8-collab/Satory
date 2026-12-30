@@ -55,7 +55,11 @@ class ShadowSessionBroker:
     def _digest(token: str) -> bytes:
         if not isinstance(token, str) or not token or len(token) > 256:
             raise ShadowSessionError("Invalid Shadow session capability")
-        return hashlib.sha256(token.encode("ascii", errors="strict")).digest()
+        try:
+            encoded = token.encode("ascii", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ShadowSessionError("Invalid Shadow session capability") from exc
+        return hashlib.sha256(encoded).digest()
 
     def _purge_expired(self, now: float) -> None:
         expired = [key for key, expiry in self._sessions.items() if expiry <= now]
