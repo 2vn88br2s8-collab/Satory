@@ -393,3 +393,6 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - The published sample confirms the expected envelope and indexed observations, but is not a live IMF response. A bounded official fetch and normalization remain outstanding.
 - Sources: https://apis.io/examples/imf/get-data-response/ ; https://bd-econ.com/imfapi2.html ; https://pedrobtz.github.io/imf.data/articles/getting-started.html .
 - Commit pending CI. PR #2 remains Draft; browser/CORS checks for the globe layers remain outstanding.
+
+
+- Follow-up: aligned the synthetic PostgreSQL CI seed's stored IMF endpoint URL with the same `~/` latest-version selector (`4823f5231dfc3c7c3e39e14c65072f70e77830cb`). This keeps fixture metadata consistent with the corrected client path. Exact-head CI is required again.
