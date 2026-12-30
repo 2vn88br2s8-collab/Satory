@@ -15,40 +15,12 @@ depends_on = None
 def upgrade() -> None:
     op.get_bind().exec_driver_sql(
         """
-        WITH publishers(name, source_type, country_code, language, feed_url, endpoint_status) AS (
+        WITH publishers(name, country_code, language, feed_url, catalog_status) AS (
             VALUES
-                (
-                    'FactCheck.org',
-                    'fact_check',
-                    'US',
-                    'en',
-                    'https://www.factcheck.org/feed/',
-                    'candidate'
-                ),
-                (
-                    'Snopes',
-                    'fact_check',
-                    'US',
-                    'en',
-                    'https://www.snopes.com/fact-check/feed/',
-                    'candidate'
-                ),
-                (
-                    'Full Fact',
-                    'fact_check',
-                    'GB',
-                    'en',
-                    'https://fullfact.org/feed/',
-                    'candidate'
-                ),
-                (
-                    'PolitiFact',
-                    'fact_check',
-                    'US',
-                    'en',
-                    'https://www.politifact.com/rss/all/',
-                    'degraded'
-                )
+                ('FactCheck.org', 'US', 'en', 'https://www.factcheck.org/feed/', 'candidate'),
+                ('Snopes', 'US', 'en', 'https://www.snopes.com/fact-check/feed/', 'candidate'),
+                ('Full Fact', 'GB', 'en', 'https://fullfact.org/feed/', 'candidate'),
+                ('PolitiFact', 'US', 'en', 'https://www.politifact.com/rss/all/', 'degraded')
         ),
         inserted_sources AS (
             INSERT INTO osint.sources (
@@ -56,26 +28,32 @@ def upgrade() -> None:
                 coverage_topics, expected_interval
             )
             SELECT
-                name,
-                source_type,
-                CASE WHEN endpoint_status = 'degraded' THEN 'degraded' ELSE 'candidate' END,
-                country_code,
-                language,
+                p.name,
+                'fact_check',
+                CASE WHEN p.catalog_status = 'degraded' THEN 'degraded' ELSE 'candidate' END,
+                p.country_code,
+                p.language,
                 ARRAY['fact_checking', 'misinformation', 'public_claims'],
                 interval '6 hours'
-            FROM publishers
-            ON CONFLICT DO NOTHING
+            FROM publishers AS p
+            WHERE NOT EXISTS (
+                SELECT 1 FROM osint.sources AS existing
+                WHERE existing.source_type = 'fact_check'
+                  AND lower(existing.name) = lower(p.name)
+            )
             RETURNING id, name
         ),
         all_sources AS (
             SELECT id, name FROM inserted_sources
             UNION ALL
-            SELECT s.id, s.name
-            FROM osint.sources AS s
-            JOIN publishers AS p ON p.name = s.name
-            WHERE NOT EXISTS (
-                SELECT 1 FROM inserted_sources AS i WHERE i.name = s.name
-            )
+            SELECT existing.id, existing.name
+            FROM osint.sources AS existing
+            JOIN publishers AS p ON lower(existing.name) = lower(p.name)
+            WHERE existing.source_type = 'fact_check'
+              AND NOT EXISTS (
+                  SELECT 1 FROM inserted_sources AS inserted
+                  WHERE inserted.id = existing.id
+              )
         )
         INSERT INTO osint.source_endpoints (
             source_id, endpoint_url, access_method, format,
@@ -90,12 +68,12 @@ def upgrade() -> None:
             false,
             jsonb_build_object(
                 'publisher', p.name,
-                'catalog_status', p.endpoint_status,
+                'catalog_status', p.catalog_status,
                 'ingestion_profile', 'fact_check_rss',
                 'metadata_only_until_policy_review', true
             )
         FROM publishers AS p
-        JOIN all_sources AS s ON s.name = p.name
+        JOIN all_sources AS s ON lower(s.name) = lower(p.name)
         ON CONFLICT (source_id, endpoint_url) DO NOTHING;
 
         INSERT INTO osint.source_policy_versions (
@@ -109,12 +87,7 @@ def upgrade() -> None:
         )
         SELECT
             s.id,
-            CASE p.name
-                WHEN 'FactCheck.org' THEN 'https://www.factcheck.org/terms-of-use/'
-                WHEN 'Snopes' THEN 'https://www.snopes.com/terms-of-use/'
-                WHEN 'Full Fact' THEN 'https://fullfact.org/about/terms-and-conditions/'
-                ELSE 'https://www.politifact.com/'
-            END,
+            NULL,
             jsonb_build_object(
                 'allow_raw_feed_storage', false,
                 'allow_full_text_storage', false,
@@ -128,16 +101,15 @@ def upgrade() -> None:
             'not_applicable',
             NULL,
             now()
-        FROM (
-            VALUES ('FactCheck.org'), ('Snopes'), ('Full Fact'), ('PolitiFact')
-        ) AS p(name)
-        JOIN osint.sources AS s ON s.name = p.name
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM osint.source_policy_versions AS existing
-            WHERE existing.source_id = s.id
-              AND existing.recorded_to IS NULL
-        );
+        FROM osint.sources AS s
+        WHERE s.source_type = 'fact_check'
+          AND lower(s.name) IN ('factcheck.org', 'snopes', 'full fact', 'politifact')
+          AND NOT EXISTS (
+              SELECT 1
+              FROM osint.source_policy_versions AS existing
+              WHERE existing.source_id = s.id
+                AND existing.recorded_to IS NULL
+          );
         """
     )
 
