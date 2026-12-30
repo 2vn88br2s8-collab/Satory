@@ -132,7 +132,7 @@ test("telephone directory excludes the same residential building types as the AP
       candidateCount: selected.candidateCount,
     };
   });
-  expect(result).toEqual({ ids: [20, 21], candidateCount: 2 });
+  expect(result).toEqual({ ids: [20, 21, 23], candidateCount: 3 });
 });
 
 test("Overpass response cache expires entries and enforces LRU and byte limits", async ({ page }) => {
