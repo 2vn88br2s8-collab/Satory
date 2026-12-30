@@ -285,3 +285,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Latest feature head: `45321a6c4f2b67731151c27486eabd553acfe2dd`. No `pull_request`, `push` or `workflow_dispatch` Actions run is associated with this exact head. PR #2 remains Draft and mergeable.
 - Reference: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ (structure annotations at lines 418–455; observation attribute and annotation slots at lines 869–871 and nearby observation details).
 - Next: run focused IMF tests and the batched full CI suite on this exact head; add an official IMF SDMX 3.0 response fixture before enabling production ingestion. Keep PR #2 Draft.
+
+## IMF dimension-group annotation support and CI lint recovery — 30 December 2026
+
+- Inspected the latest CI run #597 for feature head `7e602871bff5ac9251b6379246c99fe7bf2226f2`. PostgreSQL integration and frontend 3D-globe build passed; Python stopped at Ruff before pytest. Ruff reported 27 `B023` findings because the nested observation decoder closed over variables from the dataset loop.
+- Bound the per-dataset values explicitly in the nested helper signature to remove late-binding/loop-closure ambiguity. The helper remains invoked once per dataset and receives the current series annotations explicitly.
+- Rechecked the official SDMX-JSON field guide: `dimensionGroupAttributes` arrays contain attribute values first and trailing annotation indexes last; when annotations exist, all attribute slots must be included. The indexes resolve against the current structure's annotation table. Source: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ (sections “dataSet” and “dimensionGroupAttributes”, lines 867–871 and 951–971).
+- Added resolution of dimension-group annotation indexes, exposed them on `IMFObservation`, and included them in the persisted `IMF_ANNOTATIONS_JSON` payload. Added a regression test for one dimension-group attribute plus one trailing annotation index.
+- The decoder also handles annotation-only dimension-group entries when the structure has no dimension-group attribute definitions.
+- Changes committed to `feature/reintegrate-global-statistics`: `b9a3313` (normalizer/lint), `326b669` (test), `2d0616f` (persistence), `4a161e3` (annotation-only handling). Current branch head after this handoff update must be rechecked before reporting.
+- Static source check: re-fetched the normalizer, service and test files; no lines exceed 100 characters. No local Ruff, pytest or PostgreSQL execution is claimed. CI #597 remains a failed run until a fresh run validates the fixes.
+- PR #2 remains Draft. Next: verify fresh CI on the exact new head, inspect any remaining lint/test failures, then validate a representative official IMF SDMX 3.0 observation response before enabling production ingestion.
