@@ -7,8 +7,8 @@ import pytest
 
 from satory.ilostat import ILOSTATResult
 from satory.ilostat_service import ILOSTATIngestionService, _period_bounds, normalize_ilostat_result
-from satory.ingestion.repository import SourceEndpoint
 from satory.ingestion.models import SourceFetchError
+from satory.ingestion.repository import SourceEndpoint
 from satory.statistics_repository import StatisticsPersistSummary
 
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000230")
