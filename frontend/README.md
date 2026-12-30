@@ -29,7 +29,7 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 
 ## Limitations
 
-- This is a frontend prototype, not a deployed service; the authenticated Satory backend is not yet connected.
+- The browser client is integrated with the authenticated Satory OSM API. A real provider login still requires deployment-specific OIDC configuration, redirect registration, a provisioned Satory user, and a live end-to-end check.
 - NWS is US-only and reports weather warnings, not air-raid alerts.
 - Cesium World Terrain depends on Cesium ion access and quotas; the globe remains usable without it.
 - OpenStreetMap tile usage policy and attribution apply.
