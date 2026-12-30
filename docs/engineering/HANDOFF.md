@@ -308,3 +308,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Latest code head before this handoff update: `b785c3846bc41f2e6943987344f6da9c39bacdfc`. CI #602 was queued/running on that head; no result was available at the time of this note. The handoff-only commit will cause CI to run again on the new exact head.
 - Static source check: modified normalizer, service and test files contain no lines longer than 100 characters. No local Ruff, pytest or PostgreSQL execution is claimed.
 - PR #2 remains open, Draft and mergeable. Do not merge or enable production IMF endpoints until fresh full CI passes and a representative official IMF SDMX 3.0 response is validated.
+
+## Final worker import lint correction — 30 December 2026
+
+- CI #603 on head `87c726787625c4cc49f6a2ca0cfc47acff8ea941`: database and frontend passed; Python failed before pytest on one Ruff I001 import-order issue in `src/satory/ingestion/worker.py`.
+- Ruff specified that `satory.imf_service` must be ordered between the FRED service and `satory.ingestion.article_fetcher`, not after `satory.ingestion.service`. Corrected the import order without changing runtime behavior.
+- Fix committed as `1510c47a49e2407cd4ab3d078b590ad0d809c891`. Fresh CI on the new exact head is required; no Python test pass is claimed yet.
+- PR #2 remains Draft. Continue only after the new Python lint/test and PostgreSQL/frontend jobs complete.
