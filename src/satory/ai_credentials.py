@@ -4,6 +4,8 @@ import secrets
 from dataclasses import dataclass
 from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 
@@ -105,9 +107,6 @@ class AICredentialVault:
             raise CredentialVaultError(
                 "Stored AI credential could not be authenticated"
             ) from exc
-
-
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class AICredentialInput(BaseModel):
