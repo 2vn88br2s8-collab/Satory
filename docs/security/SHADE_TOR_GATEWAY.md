@@ -37,8 +37,9 @@ The optional Compose profile `shade-infra` defines:
 
 A browser container must attach only to `shade_session`; it must never join
 `shade_egress`, the default Compose network, or any control-plane network.
-The Tor gateway is the only component with an external route. Its SOCKS guard
-rejects clients outside the configured session subnet.
+Within the Shade session path, the Tor gateway is the only component with an
+external route; Compose gives its egress network the default-gateway priority.
+Its SOCKS guard rejects clients outside the configured session subnet.
 
 The checked-in Compose network is a **single-session development fixture**,
 not a multi-user deployment. Before any multi-session runtime is enabled, the
