@@ -232,3 +232,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - No local pytest/Ruff run is available, and GitHub Actions returned no `pull_request` or `workflow_dispatch` run for the fix commit. Do not describe the fix as runtime-tested.
 - IMF API research reconfirmed the official IMF page advertises SDMX 2.1/3.0 but requires a beta-portal account for Swagger exploration. No representative official data response has yet been validated. Sources: https://data.imf.org/en/Resource-Pages/IMF-API and https://portal.api.imf.org/apis.
 - PR #2 remains draft. Next: obtain a fresh CI run on the latest feature head, then validate a real official IMF SDMX 3.0 response before enabling IMF endpoints.
+
+
+## IMF SDMX period compatibility — 30 December 2026
+
+- Review against IMF SDMX examples identified a period-label mismatch. IMF/SDMX sources use annual `YYYY`, quarterly `YYYY-Qn`, and monthly `YYYY-Mn`; the client previously accepted only `YYYY-A...`, `YYYY-Qn`, and zero-padded `YYYY-M01` style labels. This caused valid annual/monthly query filters to be rejected and period bounds to remain null.
+- `src/satory/imf_data.py` now validates standard annual, quarterly, monthly (`M1` and `M01`), ISO month and daily labels. Range comparisons use chronological tuples rather than lexical string comparison (which misorders `M2` and `M12`).
+- `src/satory/imf_service.py` now converts annual, quarterly, monthly and daily labels into inclusive date bounds.
+- Added regression tests for standard labels, leap day, and chronological monthly range ordering.
+- Evidence: IMF documentation examples specify annual `2016`, quarterly `2016-Q1`, monthly `2016-M1`, daily `2016-01-01`; an IMF SDMX 3.0 example uses `startPeriod=2020`. Sources: https://www-ics.imf.org/Public/PDF/Global%20SDMX%20Submissions%20-%20How%20to.pdf and https://bd-econ.com/imfapi3.html.
+- Latest test-code commit: `b55f47d7fdd925260ce1fe4725c0a829b43dd704`. Tests were authored but not executed. No current-head CI run has been observed.
+- PR #2 remains draft. Continue to hold merge and production enablement pending fresh CI and official IMF response validation.
