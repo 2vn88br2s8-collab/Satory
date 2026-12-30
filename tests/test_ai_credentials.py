@@ -1,0 +1,99 @@
+import base64
+from uuid import uuid4
+
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from satory.ai_credentials import (
+    AICredentialInput,
+    AICredentialVault,
+    CredentialVaultError,
+)
+
+
+def _vault() -> AICredentialVault:
+    encoded = base64.urlsafe_b64encode(b"k" * 32).decode().rstrip("=")
+    return AICredentialVault(SecretStr(encoded))
+
+
+def test_credential_vault_encrypts_and_decrypts_user_key():
+    user_id = uuid4()
+    vault = _vault()
+    encrypted = vault.encrypt(
+        "provider-secret-value",
+        provider_id="nvidia",
+        user_id=user_id,
+        workspace_id=None,
+    )
+
+    assert encrypted.ciphertext != b"provider-secret-value"
+    assert len(encrypted.nonce) == 12
+    assert (
+        vault.decrypt(
+            encrypted.ciphertext,
+            encrypted.nonce,
+            provider_id="nvidia",
+            user_id=user_id,
+            workspace_id=None,
+        )
+        == "provider-secret-value"
+    )
+
+
+def test_credential_vault_binds_ciphertext_to_provider_and_tenant():
+    user_id = uuid4()
+    other_user_id = uuid4()
+    vault = _vault()
+    encrypted = vault.encrypt(
+        "provider-secret-value",
+        provider_id="nvidia",
+        user_id=user_id,
+        workspace_id=None,
+    )
+
+    for kwargs in (
+        {"provider_id": "openai", "user_id": user_id, "workspace_id": None},
+        {"provider_id": "nvidia", "user_id": other_user_id, "workspace_id": None},
+        {"provider_id": "nvidia", "user_id": None, "workspace_id": uuid4()},
+    ):
+        with pytest.raises(CredentialVaultError, match="authenticated"):
+            vault.decrypt(encrypted.ciphertext, encrypted.nonce, **kwargs)
+
+
+def test_credential_vault_rejects_invalid_master_keys_and_scope():
+    for key in ("not-base64!", base64.urlsafe_b64encode(b"short").decode()):
+        with pytest.raises(CredentialVaultError):
+            AICredentialVault(key)
+
+    with pytest.raises(CredentialVaultError, match="Exactly one"):
+        _vault().encrypt(
+            "provider-secret-value",
+            provider_id="nvidia",
+            user_id=None,
+            workspace_id=None,
+        )
+
+
+def test_credential_vault_rejects_unknown_key_versions_and_invalid_nonces():
+    vault = _vault()
+    with pytest.raises(CredentialVaultError, match="unsupported"):
+        vault.decrypt(
+            b"ciphertext",
+            b"short",
+            provider_id="nvidia",
+            user_id=uuid4(),
+            workspace_id=None,
+            key_version=2,
+        )
+
+
+def test_credential_input_redacts_key_and_rejects_whitespace():
+    payload = AICredentialInput(
+        provider_id="nvidia",
+        api_key="secret-provider-key",
+    )
+    assert "secret-provider-key" not in repr(payload)
+    with pytest.raises(ValidationError):
+        AICredentialInput(provider_id="nvidia", api_key=" secret-provider-key ")
+    with pytest.raises(ValidationError):
+        AICredentialInput(provider_id="unknown/provider", api_key="secret-provider-key")
