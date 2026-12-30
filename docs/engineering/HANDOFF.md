@@ -557,3 +557,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI run `52730147053` is in progress; poll all four jobs before reporting final status.
 - CI run `52730147053` exposed one Ruff import-order issue in the new limiter module; fixed by importing `Callable` from `collections.abc`. That run's browser/database jobs were cancelled after the Python lint failure, so it is not a passing full CI run. Recheck the new exact-head workflow before calling this complete.
 - Follow-up CI run `52730147053` failed at Ruff before pytest; the reported `Callable` import was corrected in `9eda610a2b9b5654ae22d2e35e9fe81cc3a93b3b`. The subsequent run `52730454474` was reported cancelled and its job endpoint was unavailable; exact-head full CI remains unverified.
+
+## CI failure diagnosis and targeted fix — 30 December 2026
+
+- CI run #719 (52730584293) ran on exact code head `765fcb92e41cbd0e9c2437f38a778ca7ab010034`.
+- Ruff passed; pytest collected 219 tests and reported 218 passed, 1 failed. Failure: `tests/test_map.py::test_osm_map_endpoint_returns_authenticated_cached_layer`.
+- Root cause: the OSM endpoint now rate-limits by authenticated `request.user_id`, but that test's mocked request context supplied only `connection`. The production endpoint was not shown to fail; the test fixture no longer represented the authenticated request contract.
+- Fixed the fixture to include `user_id=uuid4()`. Commit: `ffbe80b399b9114c88e59b2e5aaed09013413fc7`.
+- Re-fetched `tests/test_map.py` from the feature branch and verified the updated fixture is present.
+- The fix commit currently has no check-runs returned yet. The failed run belongs to the parent SHA; do not report the new head as CI-green until a fresh exact-head run passes all four jobs.
+- Next: obtain fresh CI for `ffbe80b399b9114c88e59b2e5aaed09013413fc7`; if Actions does not trigger, investigate a supported workflow-dispatch or rerun path that checks out the new head. Keep PR #2 Draft.
