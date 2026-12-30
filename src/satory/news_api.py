@@ -420,8 +420,19 @@ def event_source_coverage(
               ON child_d.id = child_dv.document_id AND child_d.status = 'active'
             JOIN osint.sources AS child_s
               ON child_s.id = child_d.source_id AND child_s.status = 'active'
-            LEFT JOIN osint.document_versions AS parent_dv
-              ON parent_dv.raw_object_id = sl.parent_raw_object_id
+            LEFT JOIN LATERAL (
+                SELECT
+                    candidate_dv.id,
+                    candidate_dv.title,
+                    candidate_dv.document_id
+                FROM osint.document_versions AS candidate_dv
+                JOIN osint.documents AS candidate_d
+                  ON candidate_d.id = candidate_dv.document_id
+                 AND candidate_d.status = 'active'
+                WHERE candidate_dv.raw_object_id = sl.parent_raw_object_id
+                ORDER BY candidate_dv.captured_at DESC, candidate_dv.id
+                LIMIT 1
+            ) AS parent_dv ON TRUE
             LEFT JOIN osint.documents AS parent_d
               ON parent_d.id = parent_dv.document_id AND parent_d.status = 'active'
             LEFT JOIN osint.sources AS parent_s
