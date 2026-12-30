@@ -99,7 +99,7 @@ _PROVIDERS = (
         "https://ilostat.ilo.org/data/",
         "none_or_provider_policy",
         "candidate",
-        "Bounded CSV data client added; source approval and persistence integration remain pending.",
+        "Bounded CSV client added; source approval and persistence integration remain pending.",
     ),
     StatisticalProvider(
         "faostat", "FAOSTAT", "Food and Agriculture Organization of the UN",
@@ -117,7 +117,7 @@ _PROVIDERS = (
         "https://www.who.int/data/gho/info/gho-odata-api",
         "none",
         "review_required",
-        "Legacy GHO OData endpoint is deprecated; identify and review the replacement xMart API before use.",
+        "Legacy GHO OData is deprecated; review the replacement xMart API before use.",
     ),
     StatisticalProvider(
         "unesco_uis", "UIS Data Browser", "UNESCO Institute for Statistics",
