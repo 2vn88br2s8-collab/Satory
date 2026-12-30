@@ -192,7 +192,6 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
         "data": {
             "structures": [{
                 "annotations": annotations,
-                "annotations": [0],
                 "dimensions": {
                     "dataSet": [],
                     "series": [_component("COUNTRY", ["USA"], position=0)],
@@ -218,7 +217,7 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
 
     observation = normalize_imf_data_message(message)[0]
 
-    assert observation.structure_annotations == (annotations[0],)
+    assert observation.structure_annotations == tuple(annotations)
     assert observation.component_annotations == {
         "TIME_PERIOD": (annotations[1],),
         "OBS_VALUE": (annotations[3],),
