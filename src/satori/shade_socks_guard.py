@@ -161,7 +161,7 @@ async def handle_client(
         tor_writer = None
     except (
         asyncio.IncompleteReadError,
-        asyncio.TimeoutError,
+        TimeoutError,
         UnicodeError,
         OSError,
         ValueError,
@@ -188,8 +188,8 @@ async def main() -> None:
         network = ipaddress.ip_network(cidr, strict=True)
     except ValueError as exc:
         raise SystemExit("SHADE_SESSION_CIDR must be a strict IPv4/IPv6 network") from exc
-    if network.version != 4 or network.is_global:
-        raise SystemExit("SHADE_SESSION_CIDR must be a private IPv4 session network")
+    if network.version != 4 or not network.is_private or network.prefixlen != 28:
+        raise SystemExit("SHADE_SESSION_CIDR must be a private IPv4 /28 session network")
 
     tor = await asyncio.create_subprocess_exec(
         "tor", "-f", "/etc/tor/torrc",
@@ -256,7 +256,7 @@ async def main() -> None:
             tor.terminate()
             try:
                 await asyncio.wait_for(tor.wait(), timeout=10)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 tor.kill()
                 await tor.wait()
 
