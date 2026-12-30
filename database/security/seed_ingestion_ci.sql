@@ -185,3 +185,18 @@ VALUES (
     '{"indicators":"SP.POP.TOTL","country":"all","dataset_external_code":"WDI-CI","dataset_name":"World Development Indicators CI"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic CKAN endpoint for catalog persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000125',
+    '00000000-0000-4000-8000-000000000120',
+    'https://data.gov.uk/api/3/action/package_search',
+    'rest',
+    'ckan_catalog_json',
+    true,
+    '{"query":"*:*","rows":1,"max_pages":1}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
