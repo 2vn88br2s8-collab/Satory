@@ -138,13 +138,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 
 - Added `src/satory/imf_normalizer.py` and `tests/test_imf_normalizer.py`.
 - The normalizer resolves indexed dimension values using the response structure, validates global dimension key positions and structure references, and supports dataset-, series- and observation-level dimensions. It emits one canonical row per observation measure, preserving null observations and measure identifiers.
-- Dataset-, series- and observation-level attributes are decoded separately and combined without losing their original level. Raw dimension-group attributes are retained on normalized rows for a later relationship-aware resolver.
+- Dataset-, series- and observation-level attributes are decoded separately and combined without losing their original level. Dimension-group attributes are matched to observations through partial dimension-index keys; the raw group mapping is retained for audit.
 - Focused tests cover hierarchical time-series data, flat multidimensional observations, multiple measures, null values, attribute levels, out-of-range indexes and invalid structure references.
-- Known limits: dimension-group attributes are retained as raw mappings but not yet resolved onto matching observations; annotation indexes are not expanded; no IMF normalized observation is persisted yet; worker dispatch is not wired. The raw SDMX message remains preserved by the transport result.
+- Known limits: annotation indexes are not expanded; no IMF normalized observation is persisted yet; worker dispatch is not wired. The raw SDMX message remains preserved by the transport result.
 - This implementation follows the SDMX JSON data-message field guide and IMF Data Portal usage examples: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ and https://cloud.r-project.org/web/packages/imf.data/vignettes/getting-started.html. The IMF-specific response still needs a live official fixture before production enablement.
 - Commits: `44f833a3b1ee7938a52f3f7c1cf2239f6a701665`, `edebab0b66b2337e8899d7e494eecbd7f8dd61b9`, `43a8c4f19930131ae9ef57f53f842e5ddd63182e`, `2ac05a4a9e98351008a5f5d4060e1d95f410073d`.
 - Static source inspection: both new files have no lines over 100 characters. Tests have been authored but not executed; no CI run is associated with the current feature head. Keep PR #2 draft and do not merge.
-- Next: add relationship-aware dimension-group attribute resolution and canonical statistics persistence with a batched PostgreSQL fixture, then worker dispatch and full CI.
+- Next: validate annotation handling against an official IMF response, add canonical statistics persistence with a batched PostgreSQL fixture, then worker dispatch and full CI.
 
 
 ## IMF normalizer follow-up — 30 December 2026
