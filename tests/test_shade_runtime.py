@@ -31,8 +31,10 @@ class FakeEngine:
         assert egress_network in self.networks
         assert self.networks[egress_network]["internal"] is False
         assert memory_bytes == 536_870_912 and pids_limit == 128
-        assert transport == "direct" and bridge_lines == ()
-        self.gateways[name] = {"egress": egress_network, "subnet": subnet, "labels": labels}
+        self.gateways[name] = {
+            "egress": egress_network, "subnet": subnet, "labels": labels,
+            "transport": transport, "bridge_lines": bridge_lines,
+        }
 
     async def connect_gateway(self, name, session_network):
         assert session_network in self.networks
@@ -91,10 +93,11 @@ class FakeEngine:
         return result
 
 
-def make_orchestrator(engine, clock):
+def make_orchestrator(engine, clock, *, tor_transport="direct", tor_bridges=()):
     return ShadeSessionOrchestrator(
         engine, browser_image="satori-shade-browser:test",
         gateway_image="satori-shade-tor:test", clock=clock,
+        tor_transport=tor_transport, tor_bridges=tor_bridges,
     )
 
 
@@ -114,6 +117,46 @@ async def test_runtime_creates_private_network_gateway_and_browser():
         ("gateway-ready", runtime.gateway_name),
         ("browser", runtime.browser_name)
     ]
+
+
+@pytest.mark.asyncio
+async def test_replace_identity_destroys_old_runtime_and_creates_fresh_tor_gateway():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    old = await orchestrator.start("old-capability", 1900.0)
+    fresh = await orchestrator.replace_identity("old-capability", "new-capability", 1900.0)
+    assert old.session_digest != fresh.session_digest
+    assert old.browser_name not in engine.browsers
+    assert old.gateway_name not in engine.gateways
+    assert fresh.browser_name in engine.browsers
+    assert fresh.gateway_name in engine.gateways
+    assert engine.removed[:2] == [("browser", old.browser_name), ("gateway", old.gateway_name)]
+
+
+@pytest.mark.asyncio
+async def test_obfs4_transport_is_applied_to_the_dedicated_gateway():
+    bridge = (
+        "Bridge obfs4 198.51.100.10:443 "
+        "0123456789ABCDEF0123456789ABCDEF01234567 "
+        "cert=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG iat-mode=0"
+    )
+    engine = FakeEngine()
+    runtime = await make_orchestrator(
+        engine, lambda: 1000.0, tor_transport="obfs4", tor_bridges=(bridge,)
+    ).start("bridge-capability", 1900.0)
+    gateway = engine.gateways[runtime.gateway_name]
+    assert gateway["transport"] == "obfs4"
+    assert gateway["bridge_lines"] == (bridge,)
+
+
+@pytest.mark.asyncio
+async def test_invalid_bridge_configuration_fails_before_any_resource_creation():
+    engine = FakeEngine()
+    with pytest.raises(ValueError):
+        make_orchestrator(
+            engine, lambda: 1000.0, tor_transport="obfs4", tor_bridges=("ControlPort 9051",)
+        )
+    assert engine.networks == {} and engine.gateways == {} and engine.browsers == {}
 
 
 @pytest.mark.asyncio
