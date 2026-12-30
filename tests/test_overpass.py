@@ -180,3 +180,66 @@ def test_redis_overpass_cache_discards_oversized_and_malformed_values():
     )
     assert malformed.get("malformed") is None
     assert malformed_client.deleted == [malformed._key("malformed")]
+
+@pytest.mark.parametrize(
+    "building",
+    [
+        "apartments",
+        "bungalow",
+        "detached",
+        "dormitory",
+        "house",
+        "houseboat",
+        "residential",
+        "semidetached_house",
+        "static_caravan",
+        "terrace",
+    ],
+)
+def test_phone_directory_excludes_residential_building_types(building):
+    from satory.overpass import _is_public_phone_poi
+
+    element = {
+        "id": 99,
+        "tags": {
+            "name": "Residential contact",
+            "amenity": "cafe",
+            "phone": "+100",
+            "building": building,
+        },
+    }
+    assert _is_public_phone_poi(element) is False
+
+
+def test_overpass_enforces_response_cap_while_streaming_without_content_length(monkeypatch):
+    calls = []
+
+    class OversizedStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"x" * 11
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            200,
+            stream=OversizedStream(),
+            headers={"content-type": "application/json"},
+            request=request,
+        )
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr("satory.overpass._PinnedHTTPTransport", lambda addresses: transport)
+
+    async def resolver(host, port):
+        return ("203.0.113.10",)
+
+    service = OverpassService(resolver=resolver, max_response_bytes=10)
+    with pytest.raises(SourceFetchError, match="All approved Overpass endpoints failed"):
+        asyncio.run(
+            service.fetch(
+                "government-institutions", west=10, south=20, east=11, north=21
+            )
+        )
+
+    assert len(calls) == 2
+
