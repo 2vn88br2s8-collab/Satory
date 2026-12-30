@@ -11,6 +11,8 @@ from satory.catalog_repository import PostgresCatalogRepository
 from satory.ckan import CKANPage, CKANCatalogResult
 from satory.ckan_service import CKANCatalogIngestionService
 from satory.db import get_ingestion_engine
+from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
+from satory.eurostat_service import EurostatIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.storage import FileObjectStore
@@ -21,6 +23,7 @@ from satory.statistics_service import WorldBankIngestionService
 APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 STATISTICS_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000124")
 CKAN_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000125")
+EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000126")
 
 
 class StaticWorldBankClient:
@@ -63,6 +66,47 @@ class StaticWorldBankClient:
         if country != "all" or indicators != "SP.POP.TOTL":
             raise AssertionError("Unexpected World Bank integration-test request")
         return self.result
+
+
+class StaticEurostatClient:
+    async def fetch_dataset(self, dataset_code, *, filters=None, language="EN"):
+        if dataset_code != "ci_nama_gdp" or filters != {} or language != "EN":
+            raise AssertionError("Unexpected Eurostat integration-test request")
+        payload = (
+            b'{"version":"2.0","class":"dataset","label":"CI GDP",'
+            b'"id":["geo","time","unit"],"size":[1,1,1],'
+            b'"dimension":{"geo":{"category":{"index":{"DE":0},"label":{"DE":"Germany"}}},'
+            b'"time":{"category":{"index":{"2024":0}}},'
+            b'"unit":{"category":{"index":{"MIO_EUR":0},"label":{"MIO_EUR":"Million euro"}}}},'
+            b'"value":[4200.5]}'
+        )
+        return EurostatResult(
+            dataset_code=dataset_code,
+            filters=filters or {},
+            provider_metadata={"label": "CI GDP", "dimension_ids": ["geo", "time", "unit"]},
+            observations=(
+                EurostatObservation(
+                    dataset_code=dataset_code,
+                    indicator_code=f"EUROSTAT:{dataset_code}",
+                    indicator_name="CI GDP",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("4200.5"),
+                    status=None,
+                    dimensions=(
+                        EurostatDimension(code="geo", value="DE", label="Germany"),
+                        EurostatDimension(code="time", value="2024", label=None),
+                        EurostatDimension(code="unit", value="MIO_EUR", label="Million euro"),
+                    ),
+                ),
+            ),
+            raw_payload=payload,
+            fetched_at=datetime.now(UTC),
+        )
 
 
 class StaticCKANCatalogClient:
@@ -203,6 +247,63 @@ async def run_check() -> None:
     if fetch_statuses != ["succeeded", "succeeded"]:
         raise AssertionError(f"World Bank fetch runs did not finish successfully: {fetch_statuses}")
 
+    eurostat_endpoint = ingestion_repository.get_enabled_endpoint(EUROSTAT_ENDPOINT_ID)
+    if eurostat_endpoint.format != "eurostat_jsonstat" or eurostat_endpoint.policy_version_id is None:
+        raise AssertionError("Approved Eurostat endpoint was not resolved")
+    SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
+    with engine.connect() as connection:
+        eurostat_scheduled = connection.execute(
+            text(
+                """
+                SELECT count(*) FROM osint.processing_jobs
+                WHERE job_type = 'fetch_source' AND object_id = :endpoint_id
+                """
+            ),
+            {"endpoint_id": EUROSTAT_ENDPOINT_ID},
+        ).scalar_one()
+    if eurostat_scheduled != 1:
+        raise AssertionError("Eurostat endpoint was not scheduled exactly once")
+
+    with TemporaryDirectory(prefix="satory-eurostat-ci-") as temp_root:
+        eurostat_service = EurostatIngestionService(
+            ingestion_repository,
+            PostgresStatisticsRepository(engine),
+            FileObjectStore(Path(temp_root)),
+            StaticEurostatClient(),
+        )
+        eurostat_first = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+        eurostat_second = await eurostat_service.fetch_endpoint(EUROSTAT_ENDPOINT_ID)
+    if eurostat_first.observations_saved != 1 or eurostat_first.duplicate_snapshot:
+        raise AssertionError(f"Unexpected first Eurostat persist result: {eurostat_first}")
+    if eurostat_second.observations_saved != 0 or not eurostat_second.duplicate_snapshot:
+        raise AssertionError(f"Repeated Eurostat snapshot was not idempotent: {eurostat_second}")
+
+    with engine.connect() as connection:
+        eurostat_counts = connection.execute(
+            text(
+                """
+                SELECT
+                    (SELECT count(*) FROM osint.datasets
+                     WHERE source_id = :source_id AND external_code = 'ci_nama_gdp'),
+                    (SELECT count(*) FROM osint.dataset_versions dv
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'ci_nama_gdp'),
+                    (SELECT count(*) FROM osint.observations o
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'ci_nama_gdp'),
+                    (SELECT count(*) FROM osint.observation_dimensions od
+                     JOIN osint.observations o ON o.id = od.observation_id
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'ci_nama_gdp')
+                """
+            ),
+            {"source_id": APPROVED_SOURCE_ID},
+        ).one()
+    if tuple(eurostat_counts) != (1, 1, 1, 3):
+        raise AssertionError(f"Unexpected Eurostat persistence counts: {tuple(eurostat_counts)}")
+
     ckan_endpoint = ingestion_repository.get_enabled_endpoint(CKAN_ENDPOINT_ID)
     if ckan_endpoint.format != "ckan_catalog_json" or ckan_endpoint.policy_version_id is None:
         raise AssertionError("Approved CKAN endpoint was not resolved")
@@ -263,8 +364,8 @@ async def run_check() -> None:
 
     engine.dispose()
     print(
-        "Statistics/catalog integration passed: World Bank observation + 3 dimensions, "
-        "CKAN package + immutable version; duplicate snapshots skipped."
+        "Statistics/catalog integration passed: World Bank + Eurostat observations with 3 dimensions, "
+        "CKAN package; duplicate snapshots skipped."
     )
 
 
