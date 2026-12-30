@@ -279,3 +279,12 @@ The inventory distinguishes `implemented`, `candidate` and `review_required`; ca
 A bounded read-only ILOSTAT SDMX CSV client is available in `src/satory/ilostat.py`. It fetches an explicitly selected dataflow/key/provider slice, supports start/end periods, caps response bytes and observations, pins the production host by DNS, rejects redirects and validates path selectors. The result retains the original response bytes and decoded CSV rows for a caller-controlled persistence workflow. The adapter does not approve or activate an ingestion endpoint, and no raw payload is persisted automatically. ILOSTAT remains a candidate until its terms/retention policy and canonical statistics persistence mapping are approved.
 
 WHO's legacy GHO OData endpoint is no longer treated as an active candidate: WHO states that it is deprecated and points to the newer World Health Data Hub/xMart API. The replacement is dataset-specific and requires endpoint and public-access review before integration.
+
+
+### ILOSTAT canonical statistics ingestion
+
+ILOSTAT now has a policy-gated ingestion adapter. Configure an explicitly selected endpoint with format `ilostat_sdmx_csv` and endpoint config fields `flow_ref`, `series_key`, optional `provider_ref` (default `all`), and optional `start_period` / `end_period`. The worker dispatches this format to the ILOSTAT service, which maps SDMX CSV observations into the shared dimensional statistics model used by UNdata, OECD and IMF.
+
+The adapter preserves the flow, provider and series identifiers, period, frequency and other returned dimensions, unit, observation status, and original area code. Numeric values are parsed as finite decimals; missing values remain missing and malformed values fail the fetch. Dataset snapshots remain immutable and content-hash deduplicated through the existing repository. Raw CSV storage is performed only through the existing reviewed source-policy gate, which requires a current active source policy explicitly permitting raw storage.
+
+**ILOSTAT remains a candidate and is not enabled or scheduled by default.** This integration does not approve source terms, create an endpoint, or authorize retention. A source must independently pass the source-policy review and be explicitly enabled before the worker can fetch it.
