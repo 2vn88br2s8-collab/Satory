@@ -7,7 +7,6 @@ import pytest
 from satory.imf_data import IMFDataClient, parse_imf_data_message
 from satory.ingestion.models import SourceFetchError
 
-
 MESSAGE = {
     "meta": {"prepared": "2026-12-30T00:00:00Z"},
     "data": {
