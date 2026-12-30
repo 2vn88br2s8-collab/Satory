@@ -20,6 +20,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -e ".[dev]"
+      - run: python -m compileall -q scripts/verify_imf_live.py
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
       - run: pytest
