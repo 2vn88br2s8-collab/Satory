@@ -35,6 +35,32 @@ def _validate_selector(value: str, pattern: str, label: str) -> None:
         raise ValueError(f"Invalid IMF SDMX {label}")
 
 
+def _period_order(value: str) -> tuple[int, int, int]:
+    """Return a chronological key for standard SDMX annual/monthly/quarterly/daily periods."""
+    from datetime import date
+
+    if re.fullmatch(r"\\d{4}", value):
+        return int(value), 1, 1
+    annual = re.fullmatch(r"(\\d{4})-A[1-9]\\d*", value)
+    if annual:
+        return int(annual.group(1)), 1, 1
+    quarter = re.fullmatch(r"(\\d{4})-Q([1-4])", value)
+    if quarter:
+        return int(quarter.group(1)), (int(quarter.group(2)) - 1) * 3 + 1, 1
+    monthly = re.fullmatch(r"(\\d{4})-M0?(1[0-2]|[1-9])", value)
+    if monthly:
+        return int(monthly.group(1)), int(monthly.group(2)), 1
+    iso_month = re.fullmatch(r"(\\d{4})-(0[1-9]|1[0-2])", value)
+    if iso_month:
+        return int(iso_month.group(1)), int(iso_month.group(2)), 1
+    daily = re.fullmatch(r"(\\d{4})-(\\d{2})-(\\d{2})", value)
+    if daily:
+        parsed = date(int(daily.group(1)), int(daily.group(2)), int(daily.group(3)))
+        return parsed.year, parsed.month, parsed.day
+    raise ValueError("Invalid IMF SDMX period")
+
+
+
 def parse_imf_data_message(
     payload: bytes,
     *,
@@ -113,12 +139,13 @@ class IMFDataClient:
             "dimension-at-observation selector",
         )
         for period in (start_period, end_period):
-            if period is not None and not re.fullmatch(
-                r"\d{4}-(?:A[1-9]\d*|Q[1-4]|M(?:0[1-9]|1[0-2]))",
-                period,
-            ):
-                raise ValueError("Invalid IMF SDMX period")
-        if start_period and end_period and start_period > end_period:
+            if period is not None:
+                _period_order(period)
+        if (
+            start_period
+            and end_period
+            and _period_order(start_period) > _period_order(end_period)
+        ):
             raise ValueError("IMF start period must not exceed end period")
 
         url = (
