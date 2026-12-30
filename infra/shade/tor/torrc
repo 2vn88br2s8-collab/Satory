@@ -1,0 +1,15 @@
+# Tor is reachable only from the local SOCKS guard.
+SocksPort 127.0.0.1:9051
+SocksPolicy accept 127.0.0.1
+SocksPolicy reject *
+
+ClientOnly 1
+DataDirectory /tmp/tor
+AvoidDiskWrites 1
+SafeSocks 1
+TestSocks 1
+AutomapHostsOnResolve 0
+DNSPort 0
+TransPort 0
+ControlPort 0
+Log warn stdout
