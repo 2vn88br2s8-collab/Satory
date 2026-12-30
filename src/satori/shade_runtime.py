@@ -236,10 +236,12 @@ class ShadeSessionOrchestrator:
         if old_digest == new_digest:
             raise ShadeRuntimeError("new Shade identity must use a fresh capability")
         async with self._start_lock:
-            matches = [
-                item for item in await self._engine.list_managed()
-                if item.session_digest == old_digest
-            ]
+            if expires_at <= self._clock():
+                raise ShadeRuntimeError("new Shade capability has already expired")
+            active = await self._engine.list_managed()
+            if any(item.session_digest == new_digest for item in active):
+                raise ShadeRuntimeError("new Shade capability already has a runtime")
+            matches = [item for item in active if item.session_digest == old_digest]
             if len(matches) != 1:
                 raise ShadeRuntimeError("old Shade runtime is missing or ambiguous")
             await self._remove(matches[0])
