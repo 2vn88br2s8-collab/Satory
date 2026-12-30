@@ -12,23 +12,23 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from satory.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
-from satory.ai_gateway import AIProviderRegistry
-from satory.auth import AuthenticatedRequest, get_request_context
-from satory.community_api import router as community_router
-from satory.core.config import get_settings
-from satory.db import check_database
-from satory.factcheck_api import router as factcheck_router
-from satory.ingestion.embeddings import HttpEmbeddingProvider
-from satory.ingestion.models import SourceFetchError
-from satory.map import PostgresMapService
-from satory.news_api import router as news_router
-from satory.overpass import OverpassService, RedisOverpassResponseCache
-from satory.rate_limit import SlidingWindowRateLimiter
-from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
-from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
-from satory.shadow_api import create_shade_router
-from satory.shadow_redis import RedisShadowSessionBroker
+from satori.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
+from satori.ai_gateway import AIProviderRegistry
+from satori.auth import AuthenticatedRequest, get_request_context
+from satori.community_api import router as community_router
+from satori.core.config import get_settings
+from satori.db import check_database
+from satori.factcheck_api import router as factcheck_router
+from satori.ingestion.embeddings import HttpEmbeddingProvider
+from satori.ingestion.models import SourceFetchError
+from satori.map import PostgresMapService
+from satori.news_api import router as news_router
+from satori.overpass import OverpassService, RedisOverpassResponseCache
+from satori.rate_limit import SlidingWindowRateLimiter
+from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
+from satori.search import BGE_M3_MODEL_KEY, PostgresSearchService
+from satori.shadow_api import create_shade_router
+from satori.shadow_redis import RedisShadowSessionBroker
 
 settings = get_settings()
 search_service = PostgresSearchService()

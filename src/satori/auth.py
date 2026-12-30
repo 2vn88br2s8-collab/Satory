@@ -11,8 +11,8 @@ from jwt.exceptions import InvalidTokenError, PyJWKClientError
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from satory.core.config import Settings, get_settings
-from satory.db import get_engine, set_rls_context
+from satori.core.config import Settings, get_settings
+from satori.db import get_engine, set_rls_context
 
 _bearer = HTTPBearer(auto_error=False)
 _bearer_dependency = Depends(_bearer)

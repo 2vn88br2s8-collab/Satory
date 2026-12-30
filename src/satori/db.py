@@ -3,7 +3,7 @@ from functools import lru_cache
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Connection, Engine
 
-from satory.core.config import get_settings
+from satori.core.config import get_settings
 
 
 @lru_cache
