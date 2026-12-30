@@ -28,6 +28,11 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 - Global critical-mineral deposits, mines and districts from the USGS ArcGIS feature service.
 - World Bank special economic zone point layer (586 records in the published 2021 dataset).
 
+
+- The News workspace reads the active source registry's ingested article versions through the authenticated `/api/v1/news/events` endpoint. It supports text, event category, country, date-range and geolocation filters, and displays publisher, source link, reliability grade, publication/collection time and available location precision.
+- News articles remain visible even before event extraction or geocoding; map navigation is enabled only when a linked event has a validated PostGIS geometry. The feed does not invent coordinates from article text.
+- The news API is read-only and returns only articles from active sources. It does not bypass source licensing, access controls or ingestion policy. Coverage depends on which RSS/Atom/API endpoints have been approved and activated in Satory's source registry.
+
 ## Data quality and coverage
 
 - OpenStreetMap industrial tagging is uneven by country. The industrial layer loads only at regional zoom (viewport no wider/taller than 18 degrees); ways/relations are represented by their centre point.
