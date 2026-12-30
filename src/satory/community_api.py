@@ -15,8 +15,9 @@ from satory.community import (
     CommentCreate,
     CommunityReportCreate,
     FeedbackCreate,
+    FeedbackQueueAction,
     PostModerationAction,
-    QueueItemAction,
+    ReportQueueAction,
     ThreadCreate,
 )
 from satory.core.config import get_settings
@@ -396,7 +397,7 @@ def moderation_reports(
 @router.post("/api/v1/community/moderation/reports/{report_id}", tags=["community-moderation"])
 def moderate_report(
     report_id: UUID,
-    payload: QueueItemAction,
+    payload: ReportQueueAction,
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
 ) -> dict[str, str]:
     admin = _admin(request)
@@ -404,7 +405,6 @@ def moderate_report(
         "mark_reviewing": "reviewing",
         "resolve": "resolved",
         "dismiss": "dismissed",
-        "close": "dismissed",
     }[payload.action]
     with get_engine().begin() as conn:
         current = conn.execute(
@@ -451,7 +451,7 @@ def moderation_feedback(
 @router.post("/api/v1/community/moderation/feedback/{feedback_id}", tags=["community-moderation"])
 def moderate_feedback(
     feedback_id: UUID,
-    payload: QueueItemAction,
+    payload: FeedbackQueueAction,
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
 ) -> dict[str, str]:
     admin = _admin(request)
