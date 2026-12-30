@@ -45,3 +45,58 @@
 .community-queue-item b{font-size:11px}
 .community-queue-item button{margin:3px 3px 0 0}
 @media(max-width:520px){.community-panel{top:62px;right:7px;bottom:7px;width:calc(100vw - 14px);padding:12px}.community-trigger{padding:7px 8px;font-size:9px}.community-tabs{flex-wrap:wrap}.community-tabs button{flex:1}}
+
+
+/* Minimal graphite interface */
+:root{color-scheme:dark;--graphite-0:#111214;--graphite-1:#17191c;--graphite-2:#1d2024;--graphite-3:#292d32;--graphite-line:#34383e;--graphite-text:#e4e5e7;--graphite-muted:#92969c;--graphite-soft:#b9bdc2;--graphite-focus:#d7d9dc}
+:root{color:var(--graphite-text);background:var(--graphite-0)}
+.shell{background:var(--graphite-0)}
+.topbar{background:#17191bf2;border-color:#2c2f33}
+.brand-mark{border-color:#62676e;color:#e0e2e5;box-shadow:none;border-radius:6px}
+.brand strong{letter-spacing:.16em}
+.brand small,.top-status,.eyebrow,.section-title,.sidebar-foot b{color:#92969c}
+.live-dot{background:#aeb3b9;box-shadow:none}
+.status-muted{color:#777c83}
+.sidebar{background:#17191c;border-color:#2d3034}
+.sidebar h1{font-weight:550}
+.intro,.sidebar-foot p{color:#92969c}
+.section-title{color:#a1a5aa}
+.layer-row,.catalog-row{border-color:#292c30}
+.layer-row b,.catalog-row span:nth-child(2){color:#d9dbde;font-weight:500}
+.layer-row small,.catalog-row small{color:#858a91}
+.layer-row input{accent-color:#bfc3c8}
+.layer-icon,.layer-icon.industry,.layer-icon.minerals,.layer-icon.zones,.layer-icon.government,.layer-icon.places,.layer-icon.phones{background:#292d32;color:#c8cbd0;border:1px solid #3a3e44;border-radius:5px}
+.catalog-dot{background:#858a91}
+.catalog-row em{border-color:#3b3f45;color:#a0a4aa}
+.sidebar-foot{background:#1d2024;border-color:#34383e;border-radius:6px}
+.globe-panel{background:#101214}
+.globe-label,.coordinates{background:#1a1d20e8;border-color:#3b4046;color:#c6c9cd;border-radius:5px;backdrop-filter:blur(8px)}
+.coordinates{color:#a2a6ac}
+.timeline{background:#1b1e22ed;border-color:#3a3e44;color:#aeb2b8;border-radius:6px}
+.timeline input{accent-color:#bfc3c8}
+.icon-button,.auth-button,.community-trigger{background:#24272b;border:1px solid #41464d;color:#e0e2e5;border-radius:5px;box-shadow:none}
+.auth-button:disabled{opacity:.4}
+.auth-button:not(:disabled):hover,.community-trigger:hover,.icon-button:hover{background:#30343a}
+.layer-status{background:#202327;border-color:#383d43;color:#b5b9bf;border-radius:5px}
+.layer-status[data-state="error"]{background:#2b2526;border-color:#655354;color:#e0c7c8}
+.community-panel{background:#191b1e;border:1px solid #3a3e44;border-radius:8px;box-shadow:0 18px 55px #0009;color:#e2e4e7}
+.community-kicker{color:#aeb2b8}
+.community-close{background:#25282c;border-color:#41464d;color:#e2e4e7;border-radius:5px}
+.community-tabs{border-color:#34383e}
+.community-tabs button,.community-post-actions button,.community-queue-item button,.community-section-head button{background:#24272b;border-color:#41464d;color:#c7cacf;border-radius:5px}
+.community-tabs button[aria-selected="true"]{background:#373b41;border-color:#666c74;color:#f1f2f3}
+.community-status{background:#222529;border-color:#3a3f45;color:#bfc3c8;border-radius:5px}
+.community-status[data-state="error"]{background:#2b2526;border-color:#655354;color:#e0c7c8}
+.community-form{background:#202327;border-color:#383d43;border-radius:6px}
+.community-form label{color:#b2b6bc}
+.community-form input,.community-form textarea,.community-form select,.community-comment textarea{background:#151719;border-color:#41464d;color:#e5e6e8;border-radius:5px}
+.community-form button,.community-comment button{background:#393e44;border:1px solid #555b63;color:#f0f1f2;border-radius:5px}
+.community-muted{color:#999ea5}
+.community-post,.community-queue-item{background:#202327;border-color:#373c42;border-radius:6px}
+.community-post-meta,.community-comment span{color:#999ea5}
+.community-post h3{color:#e4e5e7}
+.community-post p,.community-queue-item p,.community-comment{color:#c2c5ca}
+.community-comment{background:#24272b;border-left-color:#737981}
+.community-queue-item small{color:#aeb2b8}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #bfc3c8;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .15s ease,border-color .15s ease}}
