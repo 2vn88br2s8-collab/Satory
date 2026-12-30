@@ -2,8 +2,8 @@ import argparse
 import json
 from uuid import UUID
 
-from satory.db import get_admin_engine
-from satory.ingestion.registry import SourceRegistryRepository
+from satori.db import get_admin_engine
+from satori.ingestion.registry import SourceRegistryRepository
 
 
 def main() -> None:

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine, text
 
-from satory.ingestion.content_policy import normalize_content_hosts
+from satori.ingestion.content_policy import normalize_content_hosts
 
 
 @dataclass(frozen=True, slots=True)

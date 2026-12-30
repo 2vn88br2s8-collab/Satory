@@ -5,9 +5,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
-from satory.ingestion.rss import RSSAdapter
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import FeedItem, FetchResult, SourceFetchError
+from satori.ingestion.rss import RSSAdapter
 
 
 def _as_datetime(value: Any) -> datetime | None:
