@@ -237,3 +237,17 @@ Important limitation: stored BYO keys are not yet connected to chat execution. T
 The authenticated read-only `GET /api/v1/fact-check/search` endpoint searches publisher-authored ClaimReview records through Google Fact Check Tools. It preserves each publisher's own rating and never converts the result into a Satory truth verdict.
 
 The source registry migration also catalogs RSS endpoints for FactCheck.org (`https://www.factcheck.org/feed/`), Snopes (`https://www.snopes.com/fact-check/feed/`), and Full Fact (`https://fullfact.org/feed/`). PolitiFact's `https://www.politifact.com/rss/all/` endpoint is cataloged as degraded pending a successful live check. These entries are deliberately created as candidates with disabled endpoints and unreviewed retention policies: ingestion is not activated until the source's current terms, robots policy, retention, and reuse rights are reviewed. Once approved, the existing RSS/Atom worker, bounded XML parser, DNS-pinned transport, raw-object storage, and deduplication pipeline can process them without a new fetcher.
+
+
+### Fact-checking integrations
+
+The authenticated `GET /api/v1/fact-check/search` endpoint searches publisher-authored ClaimReview records through Google Fact Check Tools. It preserves each publisher's own rating, review date and link; Satory does not produce a unified truth verdict.
+
+The fact-check source catalog is deliberately conservative:
+
+- **FactCheck.org:** feed catalogued but disabled. Its copyright policy allows online republication subject to attribution, a prominent link and notification; obtain and record the required approval/notification before enabling the current raw-feed storage pipeline.
+- **Snopes:** source blocked for automated ingestion. Its terms prohibit automated copying/storage and it states that no public API is available; use direct links only unless a written data license is obtained.
+- **Full Fact:** candidate only; the publisher reserves copyright and asks users to request a license.
+- **PolitiFact:** source blocked for database ingestion. Its terms prohibit storing/archiving significant portions or creating a database from site content. Its official RSS feed is catalogued but disabled.
+
+All source endpoints remain disabled; no article text or feed payload is stored from these publishers. The source registry records the official terms URL, policy note and robots review state. Re-evaluate terms before changing any source to enabled. This is an engineering policy gate, not a legal opinion.
