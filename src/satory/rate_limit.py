@@ -1,8 +1,8 @@
 from collections import OrderedDict, deque
+from collections.abc import Callable
 from math import ceil
 from threading import Lock
 from time import monotonic
-from typing import Callable
 
 
 class SlidingWindowRateLimiter:
