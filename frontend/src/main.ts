@@ -7,6 +7,7 @@ import "./style.css";
 import { selectPublicPhoneDirectoryElements } from "./phone-directory";
 import { OverpassResponseCache } from "./overpass-cache";
 import { beginSignIn, completeSignIn, getAccessToken, isOidcConfigured, signOut } from "./oidc";
+import { createSatoryMapRequest, type SatoryOsmLayer } from "./satory-map";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -121,14 +122,8 @@ const overpassResponseCache = new OverpassResponseCache<OverpassPayload>({
   maxBytes: 16 * 1024 * 1024,
 });
 
-type OSMApiLayer =
-  | "industrial-sites"
-  | "government-institutions"
-  | "places-and-landmarks"
-  | "telephone-directory";
-
 async function fetchSatoryOsm(
-  layer: OSMApiLayer,
+  layer: SatoryOsmLayer,
   bbox: string,
   signal: AbortSignal,
 ): Promise<{ payload: OverpassPayload; cacheHit: boolean } | null> {
@@ -138,16 +133,10 @@ async function fetchSatoryOsm(
 
   const token = getAccessToken();
   if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satory.");
-  const [south, west, north, east] = bbox.split(",").map(Number);
-  const endpoint = new URL(API_BASE_URL + "/api/v1/map/osm", window.location.origin);
-  endpoint.search = new URLSearchParams({
-    layer, west: String(west), south: String(south), east: String(east), north: String(north),
-  }).toString();
-  const response = await fetch(endpoint, {
-    headers: { Accept: "application/json", Authorization: "Bearer " + token },
-    credentials: "omit",
-    signal,
-  });
+  const request = createSatoryMapRequest(
+    API_BASE_URL, window.location.origin, layer, bbox, token, signal,
+  );
+  const response = await fetch(request.url, request.init);
   if (response.status === 401) {
     signOut();
     const button = document.querySelector<HTMLButtonElement>("#sign-in");
@@ -311,7 +300,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   const requestId = (thematicIds.get(id) ?? 0) + 1;
   thematicIds.set(id, requestId);
   status("Загружаем: " + config.title + "…");
-  const fetched = await fetchSatoryOsm(id as OSMApiLayer, bbox, controller.signal);
+  const fetched = await fetchSatoryOsm(id as SatoryOsmLayer, bbox, controller.signal);
   if (!fetched) return;
   const { payload, cacheHit } = fetched;
   if (thematicIds.get(id) !== requestId || !active[id]) return;
