@@ -210,4 +210,5 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .coverage-links a{color:#d1d1d1;font-size:9px;text-decoration:underline;text-underline-offset:2px}
 .coverage-duplicate{color:#d5bd8b!important}
 .coverage-muted{margin:9px 0}
+.coverage-pagination{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.coverage-pagination button{padding:7px 10px;border:1px solid #505050;border-radius:5px;background:#242424;color:#e4e4e4;font:inherit;font-size:10px;cursor:pointer}.coverage-pagination button:hover{background:#303030}
 .news-coverage :focus-visible{outline:2px solid #d7d9dc;outline-offset:2px}
