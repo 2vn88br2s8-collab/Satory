@@ -1,6 +1,8 @@
 import base64
 import binascii
 import secrets
+
+from cryptography.exceptions import InvalidTag
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -103,7 +105,7 @@ class AICredentialVault:
         )
         try:
             return self._cipher.decrypt(nonce, ciphertext, aad).decode()
-        except (ValueError, UnicodeDecodeError) as exc:
+        except (InvalidTag, ValueError, UnicodeDecodeError) as exc:
             raise CredentialVaultError(
                 "Stored AI credential could not be authenticated"
             ) from exc
