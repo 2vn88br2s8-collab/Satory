@@ -171,3 +171,7 @@ The authenticated `GET /api/v1/map/events` endpoint returns a GeoJSON `FeatureCo
 ```
 
 The first materialized layer supports point-based GeoJSON source events. Each event is versioned and linked to its source document; map features include the source URL, source name, event time, event type, location precision and method. Bounding-box filtering uses PostGIS and supports antimeridian-crossing extents. This is a data/API layer, not yet a complete interactive map UI or full set of planned layers.
+
+### Shared API rate limiting
+
+The authenticated OSM map endpoint uses an atomic Redis-backed sliding window when `SATORY_REDIS_URL` is configured. Docker Compose starts an ephemeral Redis 7 service for local deployments; production replicas should point the setting at a managed or separately operated Redis service with appropriate network controls. Redis stores only short-lived hashed subject keys and request timestamps, not user identifiers or canonical Satory data. If the shared limiter is unavailable, the API returns 503 rather than silently falling back to per-process limits. Leaving `SATORY_REDIS_URL` unset enables the bounded process-local limiter for single-process development only.
