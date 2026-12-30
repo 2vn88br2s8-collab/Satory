@@ -1,5 +1,6 @@
 import re
 import xml.etree.ElementTree as ElementTree
+from datetime import UTC, datetime
 
 CAP_NAMESPACE = "urn:oasis:names:tc:emergency:cap:1.2"
 
@@ -15,6 +16,16 @@ def _text(element: ElementTree.Element, name: str) -> str | None:
             if value:
                 return value
     return None
+
+
+def _normalize_cap_datetime(value: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return value
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat()
 
 
 def _polygon(value: str) -> dict:
@@ -57,7 +68,11 @@ def parse_cap_alert(payload: bytes) -> dict:
     alert_fields = {
         "identifier": _text(root, "identifier"),
         "sender": _text(root, "sender"),
-        "sent": _text(root, "sent"),
+        "sent": (
+            _normalize_cap_datetime(sent)
+            if (sent := _text(root, "sent")) is not None
+            else None
+        ),
         "status": _text(root, "status"),
         "message_type": _text(root, "msgType"),
         "scope": _text(root, "scope"),
@@ -99,6 +114,8 @@ def parse_cap_alert(payload: bytes) -> dict:
     for output_key, source_key in fields.items():
         value = _text(info, source_key)
         if value is not None:
+            if output_key in {"effective", "onset", "expires"}:
+                value = _normalize_cap_datetime(value)
             result["alert_" + output_key] = value
 
     areas = [child for child in info if _local_name(child.tag) == "area"]
