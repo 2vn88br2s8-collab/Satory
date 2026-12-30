@@ -205,32 +205,50 @@ class ShadeSessionOrchestrator:
         ) from last_error
 
     async def _remove(self, runtime: ManagedRuntime) -> None:
+        failures = 0
+        # Continue after individual failures: a failed browser stop must not prevent
+        # attempting gateway teardown and network cleanup. A later janitor pass retries.
         for name in (runtime.browser_name, runtime.gateway_name):
             if name:
-                await self._engine.remove_container(name)
+                try:
+                    await self._engine.remove_container(name)
+                except Exception:
+                    failures += 1
         for name in (runtime.network_name, runtime.egress_network_name):
             if name:
-                await self._engine.remove_network(name)
+                try:
+                    await self._engine.remove_network(name)
+                except Exception:
+                    failures += 1
+        if failures:
+            raise ShadeRuntimeError("Shade runtime cleanup is incomplete")
 
     async def stop(self, capability: str) -> bool:
-        digest = self._digest(capability)
-        matches = [
-            item for item in await self._engine.list_managed()
-            if item.session_digest == digest
-        ]
-        if not matches:
-            return False
-        if len(matches) != 1:
-            raise ShadeRuntimeError("ambiguous managed Shade runtime state")
-        await self._remove(matches[0])
-        return True
+        async with self._start_lock:
+            digest = self._digest(capability)
+            matches = [
+                item for item in await self._engine.list_managed()
+                if item.session_digest == digest
+            ]
+            if not matches:
+                return False
+            if len(matches) != 1:
+                raise ShadeRuntimeError("ambiguous managed Shade runtime state")
+            await self._remove(matches[0])
+            return True
 
     async def cleanup_expired(self) -> int:
-        now = self._clock()
-        expired = [
-            item for item in await self._engine.list_managed()
-            if item.expires_at <= now
-        ]
-        for runtime in expired:
-            await self._remove(runtime)
-        return len(expired)
+        async with self._start_lock:
+            now = self._clock()
+            expired = [
+                item for item in await self._engine.list_managed()
+                if item.expires_at <= now
+            ]
+            removed = 0
+            for runtime in expired:
+                try:
+                    await self._remove(runtime)
+                except ShadeRuntimeError:
+                    continue
+                removed += 1
+            return removed
