@@ -11,6 +11,7 @@ test("news workspace opens and protects the feed behind Satory sign-in", async (
   await expect(panel.locator("[name=q]")).toBeVisible();
   await expect(panel.locator("[name=geolocated_only]")).toBeVisible();
   await expect(panel.locator("[name=source]")).toBeVisible();
+  await expect(panel.locator("[data-event-coverage]")).toBeAttached();
   await expect(panel.locator("[name=current_view_only]")).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Проверка утверждений" })).toBeVisible();
   await expect(panel.locator("[name=factcheck_q]")).toBeVisible();
