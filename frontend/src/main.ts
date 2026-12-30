@@ -5,11 +5,12 @@ import {
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 
-type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks";
+type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
   earthquakes: false, "weather-alerts": false, "industrial-sites": false,
   "mineral-resources": false, "economic-zones": false,
   "government-institutions": false, "places-and-landmarks": false,
+  "telephone-directory": false,
 };
 const sources = new Map<LayerId, GeoJsonDataSource>();
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -24,7 +25,7 @@ app.innerHTML =
   '<div class="section-title">ПРОМЫШЛЕННОСТЬ</div><label class="layer-row"><span class="layer-icon industry">▦</span><span><b>Заводы и предприятия</b><small>OpenStreetMap · по области обзора</small></span><input type="checkbox" data-layer="industrial-sites"></label>' +
   '<div class="section-title">ПРИРОДНЫЕ РЕСУРСЫ</div><label class="layer-row"><span class="layer-icon minerals">◆</span><span><b>Месторождения и минералы</b><small>USGS · 22 группы минералов</small></span><input type="checkbox" data-layer="mineral-resources"></label>' +
   '<div class="section-title">ЭКОНОМИЧЕСКАЯ ГЕОГРАФИЯ</div><label class="layer-row"><span class="layer-icon zones">◇</span><span><b>Свободные экономические зоны</b><small>World Bank · 586 точек · 2021</small></span><input type="checkbox" data-layer="economic-zones"></label>' +
-  '<div class="section-title">ГОСУДАРСТВО</div><label class="layer-row"><span class="layer-icon government">▣</span><span><b>Государственные учреждения</b><small>OSM · органы власти и публичные службы</small></span><input type="checkbox" data-layer="government-institutions"></label><div class="section-title">КАРТА МЕСТ И ОБЪЕКТОВ</div><label class="layer-row"><span class="layer-icon places">⌖</span><span><b>Места и достопримечательности</b><small>OSM · исторические, культурные и городские POI</small></span><input type="checkbox" data-layer="places-and-landmarks"></label><div class="layer-status" id="layer-status" role="status" aria-live="polite">Слои загружаются только по запросу.</div>' +
+  '<div class="section-title">ГОСУДАРСТВО</div><label class="layer-row"><span class="layer-icon government">▣</span><span><b>Государственные учреждения</b><small>OSM · органы власти и публичные службы</small></span><input type="checkbox" data-layer="government-institutions"></label><div class="section-title">КАРТА МЕСТ И ОБЪЕКТОВ</div><label class="layer-row"><span class="layer-icon places">⌖</span><span><b>Места и достопримечательности</b><small>OSM · исторические, культурные и городские POI</small></span><input type="checkbox" data-layer="places-and-landmarks"></label><div class="section-title">КОНТАКТЫ И СПРАВОЧНИКИ</div><label class="layer-row"><span class="layer-icon phones">☎</span><span><b>Телефонные справочники мира</b><small>OSM · публичные телефоны организаций</small></span><input type="checkbox" data-layer="telephone-directory"></label><div class="layer-status" id="layer-status" role="status" aria-live="polite">Слои загружаются только по запросу.</div>' +
   '<div class="section-title">СКОРО В КАТАЛОГЕ</div><div class="catalog-row"><span class="catalog-dot"></span><span>Почвы и геология<small>ISRIC · FAO · OneGeology</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Спутниковые снимки<small>Copernicus · NASA · Landsat</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Пожары и катастрофы<small>NASA FIRMS · GDACS · EONET</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Гражданские тревоги<small>WMO CAP · национальные API</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Авиация и море<small>NOTAM · AIS · порты</small></span><em>ПЛАН</em></div>' +
   '<div class="sidebar-foot"><b>ПРОИСХОЖДЕНИЕ ДАННЫХ</b><p>У объектов отображаются доступные сведения о поставщике, статусе и местоположении. Покрытие и точность различаются по странам.</p></div></aside>' +
   '<section class="globe-panel"><div id="globe" aria-label="Интерактивный трёхмерный глобус Земли"></div><div class="globe-label"><span class="live-dot"></span> EARTH / 3D</div><div class="coordinates" id="coordinates">WGS84 · GLOBAL VIEW</div><div class="timeline"><span>ИСТОРИЯ</span><input type="range" min="0" max="100" value="100" disabled /><span>СЕЙЧАС</span></div><div class="attribution">© OpenStreetMap contributors · USGS · World Bank</div></section></section></main>';
@@ -64,6 +65,7 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
   "economic-zones": { color: Color.fromCssColorString("#45c8d8"), size: 10 },
   "government-institutions": { color: Color.fromCssColorString("#70a8ff"), size: 10 },
   "places-and-landmarks": { color: Color.fromCssColorString("#67d6a3"), size: 7 },
+  "telephone-directory": { color: Color.fromCssColorString("#f0c35a"), size: 10 },
 };
 function status(message: string, error = false): void {
   const node = document.querySelector<HTMLDivElement>("#layer-status");
@@ -107,6 +109,8 @@ function overpassCollection(elements: unknown[]): object {
         opening_hours: tags.opening_hours ?? "",
         addr_street: tags["addr:street"] ?? "", addr_housenumber: tags["addr:housenumber"] ?? "",
         addr_city: tags["addr:city"] ?? "",
+        phone: tags.phone ?? "", contact_phone: tags["contact:phone"] ?? "",
+        fax: tags.fax ?? tags["contact:fax"] ?? "",
         source: "OpenStreetMap", osm_type: element.type ?? "", osm_id: element.id ?? "",
         osm_url: "https://www.openstreetmap.org/" + String(element.type ?? "node") + "/" + String(element.id ?? ""),
         location_precision: element.type === "node" ? "node coordinate" : "way/relation centre",
@@ -192,6 +196,23 @@ const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string
       'nwr["diplomatic"~"embassy|consulate"](' + bbox + ');' +
       'nwr["office"="diplomatic"](' + bbox + '););out center tags;',
   },
+  "telephone-directory": {
+    title: "Телефонные справочники",
+    max: 1.5,
+    query: (bbox) => '[out:json][timeout:25];(' +
+      'nwr["phone"]["name"]["amenity"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["amenity"](' + bbox + ');' +
+      'nwr["phone"]["name"]["shop"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["shop"](' + bbox + ');' +
+      'nwr["phone"]["name"]["office"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["office"](' + bbox + ');' +
+      'nwr["phone"]["name"]["tourism"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["tourism"](' + bbox + ');' +
+      'nwr["phone"]["name"]["healthcare"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["healthcare"](' + bbox + ');' +
+      'nwr["phone"]["name"]["craft"](' + bbox + ');' +
+      'nwr["contact:phone"]["name"]["craft"](' + bbox + '););out center tags;',
+  },
   "places-and-landmarks": {
     title: "Места и достопримечательности",
     max: 3,
@@ -251,7 +272,19 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   if (!payload || !Array.isArray(payload.elements)) {
     throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
   }
-  const collection = overpassCollection(payload.elements.slice(0, 5000)) as {
+  let elements = payload.elements.slice(0, 5000);
+  if (id === "telephone-directory") {
+    elements = elements.filter((raw) => {
+      if (!raw || typeof raw !== "object") return false;
+      const tags = (raw as OSMElement).tags ?? {};
+      const hasPhone = Boolean(tags.phone || tags["contact:phone"]);
+      const isPublicPoi = Boolean(tags.amenity || tags.shop || tags.office || tags.tourism ||
+        tags.healthcare || tags.craft || tags.public_transport || tags.government ||
+        tags.diplomatic || tags.industrial || tags.power || tags.aeroway || tags.railway);
+      return hasPhone && isPublicPoi && tags.building !== "house" && tags.building !== "residential";
+    });
+  }
+  const collection = overpassCollection(elements) as {
     features: Array<{ properties: Record<string, unknown> }>;
   };
   for (const feature of collection.features) {
@@ -261,6 +294,10 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
     tags.website = tags.website ?? "";
     tags.wikidata = tags.wikidata ?? "";
     tags.opening_hours = tags.opening_hours ?? "";
+    tags.phone = tags.phone ?? "";
+    tags.contact_phone = tags.contact_phone ?? "";
+    tags.fax = tags.fax ?? "";
+    tags.phone_directory_scope = id === "telephone-directory" ? "public business / institution POI only" : "";
     tags.address = [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]]
       .filter(Boolean).join(", ");
   }
