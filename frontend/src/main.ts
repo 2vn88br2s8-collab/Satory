@@ -139,6 +139,7 @@ async function fetchSatoryOsm(
   const response = await fetch(request.url, request.init);
   if (response.status === 401) {
     signOut();
+    void clearAuthenticatedMapData();
     const button = document.querySelector<HTMLButtonElement>("#sign-in");
     if (button) { button.textContent = "Войти"; button.title = "Сессия истекла — войдите снова"; }
     throw new Error("Сессия истекла или токен отклонён. Войдите снова.");
@@ -156,6 +157,31 @@ async function fetchSatoryOsm(
   const byteSize = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
   overpassResponseCache.set(cacheKey, payload, byteSize);
   return { payload, cacheHit: false };
+}
+
+async function clearAuthenticatedMapData(): Promise<void> {
+  overpassResponseCache.clear();
+  industrialAbort?.abort();
+  industrialRequestId += 1;
+  lastBbox = "";
+  for (const id of [
+    "industrial-sites",
+    "government-institutions",
+    "places-and-landmarks",
+    "telephone-directory",
+  ] as const) {
+    thematicAbort.get(id)?.abort();
+    thematicIds.set(id, (thematicIds.get(id) ?? 0) + 1);
+    thematicBboxes.delete(id);
+    active[id] = false;
+    const control = document.querySelector<HTMLInputElement>(`[data-layer="${id}"]`);
+    if (control) control.checked = false;
+    const previous = sources.get(id);
+    if (previous) {
+      await viewer.dataSources.remove(previous, true);
+      sources.delete(id);
+    }
+  }
 }
 
 function status(message: string, error = false): void {
@@ -392,6 +418,7 @@ if (signInButton) {
   signInButton.addEventListener("click", () => {
     if (getAccessToken()) {
       signOut();
+      void clearAuthenticatedMapData();
       signInButton.textContent = "Войти";
       signInButton.title = "Локальная сессия завершена";
       status("Вы вышли из Satory на этом устройстве.");
