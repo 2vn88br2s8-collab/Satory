@@ -47,7 +47,7 @@ def _period_order(value: str) -> tuple[int, int, int]:
     quarter = re.fullmatch(r"(\\d{4})-Q([1-4])", value)
     if quarter:
         return int(quarter.group(1)), (int(quarter.group(2)) - 1) * 3 + 1, 1
-    monthly = re.fullmatch(r"(\\d{4})-M0?(1[0-2]|[1-9])", value)
+    monthly = re.fullmatch(r"(\\d{4})-M(0[1-9]|1[0-2]|[1-9])", value)
     if monthly:
         return int(monthly.group(1)), int(monthly.group(2)), 1
     iso_month = re.fullmatch(r"(\\d{4})-(0[1-9]|1[0-2])", value)
