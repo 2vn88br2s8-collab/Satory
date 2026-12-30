@@ -11,6 +11,7 @@ import { createSatoryMapRequest, type SatoryOsmLayer } from "./satory-map";
 import { overpassCollection } from "./osm-features";
 import { readMapPayload } from "./map-response";
 import { mountCommunityPanel } from "./community";
+import { mountMenuUX } from "./menu-ux";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -38,6 +39,7 @@ app.innerHTML =
   '<section class="globe-panel"><div id="globe" aria-label="Интерактивный трёхмерный глобус Земли"></div><div class="globe-label"><span class="live-dot"></span> EARTH / 3D</div><div class="coordinates" id="coordinates">WGS84 · GLOBAL VIEW</div><div class="timeline"><span>ИСТОРИЯ</span><input type="range" min="0" max="100" value="100" disabled /><span>СЕЙЧАС</span></div><div class="attribution">© OpenStreetMap contributors · USGS · World Bank</div></section></section></main>';
 
 mountCommunityPanel();
+mountMenuUX();
 
 const globeElement = document.querySelector<HTMLDivElement>("#globe");
 if (!globeElement) throw new Error("Globe container is missing");
