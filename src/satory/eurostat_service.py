@@ -65,7 +65,7 @@ class EurostatIngestionService:
                 result,
                 storage_uri=storage_uri,
             )
-            self._statistics_repository.finish_fetch_run(
+            self._ingestion_repository.finish_fetch_run(
                 fetch_run_id,
                 items_seen=len(result.observations),
                 items_saved=persisted.observations_saved,
