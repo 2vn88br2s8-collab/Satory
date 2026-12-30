@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from satory.core.config import Settings
+from satori.core.config import Settings
 
 
 def test_cors_origins_are_exact_and_normalized():
