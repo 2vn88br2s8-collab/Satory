@@ -54,14 +54,14 @@ osm_rate_limiter = (
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
-    description="Initial API foundation for the Satory platform.",
+    description="Initial API foundation for the Satori platform.",
 )
 app.include_router(community_router)
 app.include_router(news_router)
 app.include_router(factcheck_router)
 if shadow_session_broker is not None:
     app.include_router(
-        create_shadow_router(
+        create_shade_router(
             shadow_session_broker,
             allowed_origins=set(settings.cors_allowed_origins),
         )
@@ -120,7 +120,7 @@ def ready() -> dict[str, str]:
         except RedisError as exc:
             raise HTTPException(
                 status_code=503,
-                detail="shared Shadow session service unavailable",
+                detail="shared Shade session service unavailable",
             ) from exc
     return {"status": "ready", "database": "ok"}
 
