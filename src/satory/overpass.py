@@ -147,7 +147,9 @@ def _build_query(layer: str, bbox: str) -> str:
         return (
             "[out:json][timeout:25];("
             f'nwr["phone"]["name"]({bbox});'
-            f'nwr["contact:phone"]["name"]({bbox}););out center tags;'
+            f'nwr["phone"]["name:en"]({bbox});'
+            f'nwr["contact:phone"]["name"]({bbox});'
+            f'nwr["contact:phone"]["name:en"]({bbox}););out center tags;'
         )
     raise ValueError("Unsupported OpenStreetMap layer")
 
@@ -177,7 +179,10 @@ def _is_public_phone_poi(element: dict[str, Any]) -> bool:
         return False
     if not (tags.get("phone") or tags.get("contact:phone")):
         return False
-    if tags.get("building") in _RESIDENTIAL_BUILDING_TYPES:
+    if (
+        tags.get("building") in _RESIDENTIAL_BUILDING_TYPES
+        or tags.get("building:part") in _RESIDENTIAL_BUILDING_TYPES
+    ):
         return False
     public_keys = {
         "amenity", "shop", "office", "tourism", "healthcare", "craft",
