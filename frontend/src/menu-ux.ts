@@ -1,5 +1,3 @@
-type LayerCheckbox = HTMLInputElement & { dataset: DOMStringMap };
-
 export function mountMenuUX(): void {
   const sidebar = document.querySelector<HTMLElement>(".sidebar");
   const header = document.querySelector<HTMLElement>(".topbar");
@@ -56,7 +54,6 @@ export function mountMenuUX(): void {
 
   const update = (): void => {
     const query = search.value.trim().toLocaleLowerCase();
-    let visibleGroups = 0;
     let visibleItems = 0;
     let selected = 0;
     sidebar.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((input) => {
@@ -79,7 +76,6 @@ export function mountMenuUX(): void {
       const visible = groupVisible > 0;
       group.hidden = !visible || heading?.getAttribute("aria-expanded") !== "true";
       if (heading) heading.hidden = !visible;
-      if (visible) visibleGroups += 1;
     });
     empty.hidden = visibleItems > 0 || (!query && !filterActive);
   };
