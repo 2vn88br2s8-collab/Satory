@@ -41,3 +41,14 @@ def test_redis_limiter_returns_retry_after(monkeypatch):
     )
 
     assert limiter.check("user-1") == 17
+
+
+def test_ping_checks_redis_connectivity(monkeypatch):
+    fake = FakeRedis()
+    fake.ping = lambda: True
+    monkeypatch.setattr(
+        "satory.redis_rate_limit.Redis.from_url", lambda *args, **kwargs: fake
+    )
+    limiter = RedisSlidingWindowRateLimiter("redis://localhost:6379/0")
+
+    assert limiter.ping() is True
