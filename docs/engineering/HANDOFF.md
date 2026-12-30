@@ -405,3 +405,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Updated the request test and synthetic PostgreSQL seed. This corrects request metadata; it is not evidence of a successful live IMF request. A bounded live fetch and normalization remain release gates.
 - References: [IMF API](https://data.imf.org/en/Resource-Pages/IMF-API); [CPI dataflow/key example](https://github.com/pedrobtz/imf.data/blob/main/vignettes/getting-started.Rmd); [version and URL construction](https://github.com/pedrobtz/imf.data/blob/main/R/sdmx_api.R).
 - CI #627 passed Python, frontend and PostgreSQL on the preceding head `ae1f6e405962c0a6b5dd72cf493de278a3d5df15`. New CI is required for this correction. PR #2 remains Draft; globe browser/CORS validation remains outstanding.
+
+
+## IMF CPI CI integration alignment — 30 December 2026
+
+- CI #630 on the prior exact head passed Python and frontend, but PostgreSQL integration caught a stale assertion in `scripts/verify_statistics_integration.py` that still expected the old `IFS/A.USA.PCPI` fixture.
+- Updated the static IMF client fixture to the current CPI dimensions (`COUNTRY`, `INDEX_TYPE`, `COICOP_1999`, `TYPE_OF_TRANSFORMATION`, `FREQUENCY`, `TIME_PERIOD`) and updated the persistence assertions to the new dataset key and 14 dimension rows across two observations.
+- Commits: integration fixture `ee3d04e`; final legacy SQL assertion cleanup `9d25364`. Exact-head CI is required again.
+- This CI failure was a test-fixture mismatch, not a production IMF request failure. Live IMF response validation and globe browser/CORS checks remain open.
