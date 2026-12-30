@@ -55,6 +55,17 @@ jobs:
         run: docker compose --profile shade-infra config --quiet
       - name: Build isolated Shade Tor gateway
         run: docker compose --profile shade-infra build shade-tor
+      - name: Start and health-check Shade Tor gateway
+        run: |
+          docker compose --profile shade-infra up -d shade-tor
+          for i in $(seq 1 60); do
+            if docker compose exec -T shade-tor nc -z 127.0.0.1 9050; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs shade-tor
+          exit 1
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
       - name: Start database
