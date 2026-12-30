@@ -9,15 +9,15 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from satory.ilostat import ILOSTATDataClient, ILOSTATResult
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
-from satory.statistics_repository import (
+from satori.ilostat import ILOSTATDataClient, ILOSTATResult
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
+from satori.statistics_repository import (
     PostgresStatisticsRepository,
     StatisticsPersistSummary,
 )
-from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satori.undata import UNDataDimension, UNDataObservation, UNDataResult
 
 _VALUE_COLUMNS = ("OBS_VALUE", "OBS_VALUE_NUMERIC")
 _INDICATOR_COLUMNS = ("INDICATOR", "SERIES", "SERIES_CODE", "SUBJECT", "MEASURE")

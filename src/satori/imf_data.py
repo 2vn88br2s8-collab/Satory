@@ -11,8 +11,8 @@ from urllib.parse import quote
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 IMF_DATA_HOST = "api.imf.org"
 IMF_DATA_BASE_URL = "https://api.imf.org/external/sdmx/3.0"

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.models import SourceFetchError
 
 
 @dataclass(frozen=True, slots=True)
