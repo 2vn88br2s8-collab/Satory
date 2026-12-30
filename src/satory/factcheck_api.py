@@ -106,6 +106,61 @@ async def _search_google_claims(
     return payload if isinstance(payload, dict) else {}
 
 
+_WORD_PATTERN = re.compile(r"[\\w]{3,}", re.UNICODE)
+
+
+def _claim_match_score(left: str, right: str) -> float:
+    """Conservative lexical similarity; never interpret similarity as truth."""
+    left_normalized = " ".join(_WORD_PATTERN.findall(left.casefold()))
+    right_normalized = " ".join(_WORD_PATTERN.findall(right.casefold()))
+    if not left_normalized or not right_normalized:
+        return 0.0
+    if left_normalized == right_normalized:
+        return 1.0
+    left_tokens = set(left_normalized.split())
+    right_tokens = set(right_normalized.split())
+    intersection = len(left_tokens & right_tokens)
+    if not intersection:
+        return 0.0
+    dice = (2 * intersection) / (len(left_tokens) + len(right_tokens))
+    containment = intersection / min(len(left_tokens), len(right_tokens))
+    # Containment helps when a publisher's claim is a concise subset of a
+    # longer news headline, while Dice limits broad generic overlap.
+    return round((0.7 * dice) + (0.3 * containment), 4)
+
+
+def _match_claim_reviews(
+    query: str, reviews: list[dict[str, Any]], *, minimum_score: float = 0.35
+) -> list[dict[str, Any]]:
+    matches = []
+    for review in reviews:
+        claim_text = review.get("claim_text")
+        if not isinstance(claim_text, str) or not claim_text.strip():
+            continue
+        score = _claim_match_score(query, claim_text)
+        if score < minimum_score:
+            continue
+        matches.append(
+            {
+                **review,
+                "match": {
+                    "score": score,
+                    "method": "normalized_token_overlap_v1",
+                    "threshold": minimum_score,
+                    "meaning": "candidate_text_similarity_not_fact_confirmation",
+                },
+            }
+        )
+    return sorted(
+        matches,
+        key=lambda item: (
+            item["match"]["score"],
+            item.get("review_date") or "",
+        ),
+        reverse=True,
+    )
+
+
 @router.get("/sources")
 def list_fact_check_sources(
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
@@ -228,5 +283,57 @@ async def search_fact_checks(
             "Оценки принадлежат указанным фактчекинговым организациям. "
             "Satory не объединяет их в единый вердикт; отсутствие проверки не означает "
             "подтверждение утверждения."
+        ),
+    }
+
+
+@router.get("/match")
+async def match_claim_reviews(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    q: Annotated[str, Query(min_length=8, max_length=300)],
+    language_code: Annotated[str | None, Query(min_length=2, max_length=35)] = None,
+    max_age_days: Annotated[int, Query(ge=1, le=3650)] = 365,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> dict[str, Any]:
+    """Find candidate ClaimReview matches; lexical similarity is not verification."""
+    del request
+    query = q.strip()
+    if len(query) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="q must contain at least 8 non-whitespace characters",
+        )
+    language = language_code.strip() if language_code else None
+    if language and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="language_code must be a BCP-47 language tag",
+        )
+    settings = get_settings()
+    api_key = settings.google_fact_check_api_key
+    if api_key is None or not api_key.get_secret_value():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Fact Check Tools API is not configured",
+        )
+    payload = await _search_google_claims(
+        api_key=api_key.get_secret_value(),
+        query=query,
+        publisher_site=None,
+        language_code=language,
+        max_age_days=max_age_days,
+        page_size=page_size,
+        page_token=None,
+    )
+    candidates = _match_claim_reviews(query, _normalize_claims(payload))
+    return {
+        "query": query,
+        "count": len(candidates),
+        "items": candidates,
+        "next_page_token": payload.get("nextPageToken"),
+        "verdict": None,
+        "notice": (
+            "Совпадение текста — только кандидат для проверки. Оно не подтверждает "
+            "событие и не означает, что оценка издателя относится к этой новости."
         ),
     }
