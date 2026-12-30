@@ -179,3 +179,45 @@ test("OIDC browser client fails closed when public-client configuration is absen
   });
   expect(result).toEqual({ configured: false, token: null });
 });
+
+
+test("OIDC discovery retries after a temporary provider failure", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { fetchOidcDiscovery } = await import("/src/oidc.ts");
+    let attempts = 0;
+    const fetcher = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response("temporarily unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({
+        issuer: "https://identity.example.test/",
+        authorization_endpoint: "https://identity.example.test/authorize",
+        token_endpoint: "https://identity.example.test/token",
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    let firstAttemptRejected = false;
+    try {
+      await fetchOidcDiscovery("https://identity.example.test/", fetcher);
+    } catch {
+      firstAttemptRejected = true;
+    }
+    const recovered = await fetchOidcDiscovery("https://identity.example.test/", fetcher);
+    return {
+      firstAttemptRejected,
+      attempts,
+      issuer: recovered.issuer,
+      tokenEndpoint: recovered.token_endpoint,
+    };
+  });
+  expect(result).toEqual({
+    firstAttemptRejected: true,
+    attempts: 2,
+    issuer: "https://identity.example.test/",
+    tokenEndpoint: "https://identity.example.test/token",
+  });
+});
