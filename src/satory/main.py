@@ -139,7 +139,7 @@ async def osm_map_layer(
             detail="OpenStreetMap data source unavailable",
         ) from exc
     return {
-        "type": "FeatureCollection",
+        "type": "OSMElementCollection",
         "source": "OpenStreetMap",
         "layer": layer,
         "cache_hit": result.cache_hit,
