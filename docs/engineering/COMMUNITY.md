@@ -3,12 +3,7 @@
 Updated: 2026-12-30
 
 ## Scope
-The first data-model slice supports:
-- Anonymous discussion threads and comments.
-- Reports on individual posts.
-- Separate Satory product feedback: bug reports, ideas, and general feedback.
-
-No Satory account is required to read or submit. Anonymous tokens are represented in storage only by SHA-256 digests; raw IP addresses are not part of the schema.
+The first data-model slice supports anonymous discussion threads and comments, reports on posts, and separate Satory product feedback (bugs, ideas, general feedback). No Satory account is required to read or submit. Anonymous tokens are stored only as SHA-256 digests; raw IP addresses are not part of the schema.
 
 ## Data model
 Migration `0015_community_feedback` adds:
@@ -16,32 +11,40 @@ Migration `0015_community_feedback` adds:
 - `osint.community_reports`: one report per post and anonymous reporter digest, allowlisted reason and review status.
 - `osint.feedback_submissions`: separate feedback queue with category and status.
 
-New content defaults to `pending`; public feeds must select only `visible` rows. Reports and feedback remain private.
+Migration `0016_community_moderation_audit` adds an append-only moderation audit table with actor, target, action, previous/new state, optional reason and timestamp. The application role receives SELECT/INSERT only on this audit table.
 
-## API
-Implemented:
+## Public API
 - `POST /api/v1/community/session`: stateless HMAC-signed anonymous session (30-day TTL).
 - `GET /api/v1/community/threads` and `GET /api/v1/community/threads/{id}/comments`: visible-only public reads.
 - Anonymous thread/comment creation, reports and separate feedback submission.
 - Shared Redis sliding-window quotas. Missing/unavailable Redis fails closed with 503.
 - Duplicate thread submission and duplicate report protections.
+- New posts/comments remain pending and do not appear publicly until approved.
 
-Required settings:
+## Platform-admin moderation API
+Moderator endpoints require both a verified OIDC-backed Satory identity and membership in the explicit `SATORY_PLATFORM_ADMIN_USER_IDS` UUID allowlist. Workspace owner/admin roles and model/provider claims never grant platform-admin access. The allowlist is empty by default.
+
+Queues:
+- `GET /api/v1/community/moderation/posts` — pending/visible/hidden/removed posts and comments.
+- `GET /api/v1/community/moderation/reports` — open/reviewing/resolved/dismissed reports.
+- `GET /api/v1/community/moderation/feedback` — new/reviewing/resolved/closed feedback.
+
+Actions:
+- `POST /api/v1/community/moderation/posts/{id}` — approve, hide or remove.
+- `POST /api/v1/community/moderation/reports/{id}` — mark_reviewing, resolve or dismiss.
+- `POST /api/v1/community/moderation/feedback/{id}` — mark_reviewing, resolve or close.
+
+Every successful action and state transition is recorded in `osint.community_moderation_audit` within the same database transaction as the state update. The audit table is append-only for the application DB role. Queue reads and actions are bounded and use typed inputs.
+
+## Required configuration
 - `SATORY_COMMUNITY_SESSION_SECRET`: at least 32 characters.
 - `SATORY_REDIS_URL`: shared Redis service.
-
-## Moderation security boundary
-- Satory platform administration is distinct from workspace owner/admin membership.
-- Added `SATORY_PLATFORM_ADMIN_USER_IDS`, an explicit set of provisioned Satory user UUIDs. Empty by default; an ordinary workspace administrator is not elevated.
-- Added `require_platform_admin` as a fail-closed authorization primitive. It is not yet wired to moderation routes.
-- The two intended platform administrators must be mapped to their exact provisioned Satory user UUIDs during deployment. Do not populate this allowlist from model/provider claims, workspace roles, display names or email text.
-- Until the identity mapping and moderator endpoints are completed, pending content remains invisible and no moderation UI is available.
+- `SATORY_PLATFORM_ADMIN_USER_IDS`: JSON array of verified, provisioned Satory user UUIDs. Keep `[]` until the owner's and Irisha's identities have been confirmed.
 
 ## Remaining before public launch
-- Authenticated moderator queue/actions, with audit records and tests.
-- Explicit deployment mapping for the two platform administrators.
+- Map and verify the two platform-admin UUIDs in deployment; no IDs are assumed or populated here.
+- Frontend imageboard, moderation and feedback screens.
 - CAPTCHA/adaptive challenge.
-- Frontend imageboard and feedback screens.
 - Feedback status/reference lookup.
 - Uploads disabled in MVP; future uploads require MIME/size limits, malware scanning and isolated object storage.
 - Runtime PostgreSQL/API verification and exact-head CI.
