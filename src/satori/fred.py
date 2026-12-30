@@ -11,8 +11,8 @@ from typing import Any
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 FRED_HOST = "api.stlouisfed.org"
 FRED_RELEASE_OBSERVATIONS_URL = (

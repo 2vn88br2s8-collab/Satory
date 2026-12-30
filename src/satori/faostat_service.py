@@ -8,15 +8,15 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from satory.faostat import FAOSTATDataClient, FAOSTATResult
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
-from satory.statistics_repository import (
+from satori.faostat import FAOSTATDataClient, FAOSTATResult
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
+from satori.statistics_repository import (
     PostgresStatisticsRepository,
     StatisticsPersistSummary,
 )
-from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satori.undata import UNDataDimension, UNDataObservation, UNDataResult
 
 _VALUE_COLUMNS = ("VALUE", "OBS_VALUE", "OBS_VALUE_NUMERIC")
 _AREA_CODE_COLUMNS = ("AREA CODE (M49)", "AREA CODE", "AREA_CODE", "REF_AREA")

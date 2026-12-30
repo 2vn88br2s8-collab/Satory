@@ -16,8 +16,8 @@ from urllib.parse import quote
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 FAOSTAT_HOST = "faostatservices.fao.org"
 FAOSTAT_BASE_URL = "https://faostatservices.fao.org/api/v1"
