@@ -11,3 +11,5 @@
 .layer-icon.places{background:#19483c;color:#8ae8c1}
 
 .layer-icon.phones{background:#4b4120;color:#ffe28a}
+
+.auth-button{border:1px solid #376078;border-radius:7px;background:#10283a;color:#a8e4f2;padding:8px 12px;font:inherit;font-size:10px;letter-spacing:.04em;cursor:pointer}.auth-button:disabled{opacity:.45;cursor:not-allowed}.auth-button:not(:disabled):hover{background:#17374d}@media(max-width:520px){.auth-button{padding:7px 8px;font-size:9px}}
