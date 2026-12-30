@@ -33,6 +33,8 @@ test("event coverage explains partial results, duplicates and recorded provenanc
       coverage_truncated: true,
       analysis_scope: "returned_subset",
       analysis_is_complete: false,
+      page_offset: 0,
+      next_offset: 50,
       source_count: 1,
       publisher_count: 1,
       exact_duplicate_group_count: 1,
@@ -98,6 +100,7 @@ test("event coverage explains partial results, duplicates and recorded provenanc
   const coverage = page.locator("#coverage-test");
   await expect(coverage.getByText(/только часть публикаций/i)).toBeVisible();
   await expect(coverage.getByText("Анализ только показанной части")).toBeVisible();
+  await expect(coverage.getByRole("button", { name: "Следующая страница" })).toBeVisible();
   await expect(coverage.getByText(/Список связей ограничен/i)).toBeVisible();
   await expect(coverage.getByText(/Точные совпадения содержимого/i)).toBeVisible();
   await expect(coverage.getByText(/Похожие заголовки/i)).toBeVisible();
