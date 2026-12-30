@@ -230,3 +230,10 @@ User/workspace BYO credentials can now be stored through authenticated API route
 Set `SATORY_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte key (generate with `openssl rand -base64 32`). The API encrypts keys with AES-256-GCM, random 96-bit nonces and additional authenticated data bound to provider and tenant scope. PostgreSQL applies forced row-level security to the credential table. Keep the master key stable, secret and backed up; key rotation is not yet automated. Never commit this value.
 
 Important limitation: stored BYO keys are not yet connected to chat execution. The router still uses operator-configured provider credentials; user-key resolution, user consent, usage/cost ledger, quotas and spending caps are the next security gates. No user-paid request is made by merely saving a key.
+
+
+## Fact-checking sources
+
+The authenticated read-only `GET /api/v1/fact-check/search` endpoint searches publisher-authored ClaimReview records through Google Fact Check Tools. It preserves each publisher's own rating and never converts the result into a Satory truth verdict.
+
+The source registry migration also catalogs RSS endpoints for FactCheck.org (`https://www.factcheck.org/feed/`), Snopes (`https://www.snopes.com/fact-check/feed/`), and Full Fact (`https://fullfact.org/feed/`). PolitiFact's `https://www.politifact.com/rss/all/` endpoint is cataloged as degraded pending a successful live check. These entries are deliberately created as candidates with disabled endpoints and unreviewed retention policies: ingestion is not activated until the source's current terms, robots policy, retention, and reuse rights are reviewed. Once approved, the existing RSS/Atom worker, bounded XML parser, DNS-pinned transport, raw-object storage, and deduplication pipeline can process them without a new fetcher.
