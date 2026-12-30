@@ -61,7 +61,7 @@ async def _pipe(
         await destination.drain()
     try:
         destination.write_eof()
-    except (AttributeError, OSError, RuntimeError):
+    except (AttributeError, NotImplementedError, OSError, RuntimeError):
         pass
 
 
@@ -117,7 +117,13 @@ async def handle_client(
 
             request = await reader.readexactly(4)
             version, command, reserved, address_type = request
-            if version != 5 or reserved != 0 or command != 1 or address_type != 3:
+            if version != 5 or reserved != 0:
+                return
+            if command != 1:
+                writer.write(b"\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00")
+                await writer.drain()
+                return
+            if address_type != 3:
                 writer.write(b"\x05\x08\x00\x01\x00\x00\x00\x00\x00\x00")
                 await writer.drain()
                 return
