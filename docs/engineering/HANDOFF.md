@@ -517,3 +517,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI run `52727168836` passed all four jobs on exact code head `53f3dc211ffe53fdb49488ea83a909dd38320ffc`: frontend build, Python Ruff/pytest, Chromium/Playwright browser smoke (including authenticated request construction), and PostgreSQL 16/PostGIS plus persistent RSS ingestion.
 - Deployment gate remains: configure a real OIDC provider/client, matching issuer/audience/JWKS, redirect URI and any cross-origin allowlist; provision a Satory user for the OIDC subject; then run a real sign-in and authenticated OSM viewport request. The CI test validates request construction and backend contracts, not a live identity-provider round trip. The backend OSM cache remains process-local, not shared across replicas. Live IMF SDMX 3.0 observation validation remains open.
 - PR #2 remains Draft; do not merge until deployment/authentication and remaining release gates are satisfied.
+
+
+## OIDC JWT cryptographic regression coverage — 30 December 2026
+
+- Added a real RSA-2048 signed-token regression to `tests/test_auth.py`. The test uses PyJWT's actual RS256 verification rather than mocking `jwt.decode`, while keeping JWKS retrieval deterministic through a test signing-key provider.
+- Verifies acceptance of a correctly signed token and rejection of wrong audience, wrong issuer and a signature made by a different key. Existing tests still cover missing OIDC configuration and invalid-token handling.
+- Commit: `c6ab878e9d92252cc17e838888f4b715e7a287cf`.
+- GitHub PR metadata confirms this is the current PR #2 head. No Actions run or status check was returned for this exact commit at the time of this update; the regression is committed but not yet CI-validated. The test does not replace a live identity-provider/JWKS network round-trip.
+- PR #2 remains open, mergeable and Draft. Live OIDC deployment validation and live IMF SDMX 3.0 observation normalization/persistence remain release gates.
