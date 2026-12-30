@@ -110,7 +110,12 @@ function overpassCollection(elements: unknown[]): object {
         wikidata: tags.wikidata ?? "", wikipedia: tags.wikipedia ?? "",
         opening_hours: tags.opening_hours ?? "",
         addr_street: tags["addr:street"] ?? "", addr_housenumber: tags["addr:housenumber"] ?? "",
-        addr_city: tags["addr:city"] ?? "",
+        addr_place: tags["addr:place"] ?? "", addr_city: tags["addr:city"] ?? "",
+        addr_postcode: tags["addr:postcode"] ?? "", addr_country: tags["addr:country"] ?? "",
+        address: tags["addr:full"] ?? [
+          tags["addr:street"] && [tags["addr:street"], tags["addr:housenumber"]].filter(Boolean).join(" "),
+          tags["addr:place"], tags["addr:city"], tags["addr:postcode"], tags["addr:country"],
+        ].filter(Boolean).join(", "),
         phone: tags.phone ?? "", contact_phone: tags["contact:phone"] ?? "",
         fax: tags.fax ?? tags["contact:fax"] ?? "",
         source: "OpenStreetMap", osm_type: element.type ?? "", osm_id: element.id ?? "",
@@ -290,8 +295,6 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
     tags.contact_phone = tags.contact_phone ?? "";
     tags.fax = tags.fax ?? "";
     tags.phone_directory_scope = id === "telephone-directory" ? "public business / institution POI only" : "";
-    tags.address = [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]]
-      .filter(Boolean).join(", ");
   }
   const style = styles[id];
   const source = await GeoJsonDataSource.load(collection, {
