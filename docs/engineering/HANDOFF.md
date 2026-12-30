@@ -38,3 +38,14 @@
 - Files: `src/satory/news_api.py`, `src/satory/main.py`, `frontend/src/news.ts`, `frontend/src/main.ts`, `frontend/src/style.css`, `tests/test_news_api.py`, `frontend/tests/news.spec.ts`.
 - Branch `feature/reintegrate-global-statistics`, PR #2 remains Draft/open/unmerged.
 - CI run #910 (`52793494322`) was in progress for the latest code head when this note was added. Earlier CI #892 failed: Ruff reported pre-existing import/line-length issues, and Playwright had stale selectors/fixtures. Do not claim a green CI until all jobs pass on the latest head. Live DB, OIDC and multi-source ingestion verification remain outstanding.
+
+## Recorded article provenance edges — 30 December 2026
+
+- Extended `GET /api/v1/news/events/{event_id}/coverage` to expose `provenance_edges` from the existing `osint.source_lineage` table.
+- Edges are directed from the child publication to its recorded parent and include lineage type, method, confidence, timestamps, and available document/source metadata.
+- Only explicit stored lineage rows are returned; event co-membership, exact hashes, and headline similarity do not create lineage edges. `origin_status` remains `unknown` because a stored relation is not independently verified proof of a canonical origin.
+- Parent metadata is nullable when a parent raw object has no matching document version. The response is bounded to 200 edges; no recursive graph traversal is performed.
+- Added API regression coverage for a recorded republication edge and a separate fake-connection result set for lineage queries.
+- Commits: API `0ae3d3c8a65c0d94bb5c273defd2b05cf7befbc5`; tests `0bc54ac9f1a7d0671d8ef3fae6818b32e5aef64a`.
+- CI #966 (`52818507226`) on exact head `0bc54ac9f1a7d0671d8ef3fae6818b32e5aef64a` is pending; no validation pass is claimed.
+- Existing `satory_app` SELECT grant covers the source-lineage and document metadata tables; no new privilege grant or migration was required.
