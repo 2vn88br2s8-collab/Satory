@@ -687,3 +687,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - This is a provider registry/configuration foundation only. Chat completions, routing/fallback execution, usage/cost accounting, and encrypted user/workspace-scoped BYO paid API-key management are not yet implemented. User-provided paid credentials must not be stored in shared environment configuration.
 - Code commits: `e22fbd2d79c8cf97c8cac56fa80de77f77d9ebf0`, `90c6fbf9bf5df5407fc01cf5c39aa7fc43a77d53`, `d87692c1f4e84e110e95ffcbe4fd58647ce08d02`, `4683f6ea82ef9fe466c8038a351b7e729e8af789`, `45520964f18f7f81943d28d94ae99e83056d9a48`, `09d165b0e71265a8dcf14b3161db54706fd20bb8`, `6a170930afd80ca65e94d8b1dbab260fb57a9a0b`, `8b083d65f622c37a4facdd1e2f982a65ad121381`.
 - Exact-head CI run #791 (`52772114113`) was pending at handoff update time. Do not mark the increment validated until Python/Ruff/pytest, frontend, browser and PostgreSQL jobs all pass.
+
+
+## AI Gateway registry — exact-head CI verified — 30 December 2026
+
+- Follow-up cleanup removed unused imports from `src/satory/ai_gateway.py` in commit `a0f70255d11d3a10b2d871c8eb5d5c4dab2afb71`.
+- CI #793 (run ID `52772238411`) passed all four jobs on exact feature head `a0f70255d11d3a10b2d871c8eb5d5c4dab2afb71`: Python/Ruff/pytest, frontend build, browser smoke and PostgreSQL 16/PostGIS/pgvector integration.
+- The earlier CI #791 run was cancelled after the feature branch advanced; #793 is the validating run. PR #2 remains Draft/open/unmerged.
