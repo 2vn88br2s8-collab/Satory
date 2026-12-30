@@ -115,7 +115,10 @@ def news_events(
                   OR ev.event_type = :event_type
               )
               AND (CAST(:source_id AS uuid) IS NULL OR s.id = :source_id)
-              AND (CAST(:source AS text) IS NULL OR s.name ILIKE '%' || CAST(:source AS text) || '%')
+              AND (
+                  CAST(:source AS text) IS NULL
+                  OR s.name ILIKE '%' || CAST(:source AS text) || '%'
+              )
               AND (CAST(:country_code AS text) IS NULL OR s.country_code = :country_code)
               AND (
                   CAST(:start_at AS timestamptz) IS NULL
