@@ -13,10 +13,10 @@ from satory.ckan_service import CKANCatalogIngestionService
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
 from satory.eurostat_service import EurostatIngestionService
-from satory.oecd_service import OECDIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.storage import FileObjectStore
+from satory.oecd_service import OECDIngestionService
 from satory.statistics import WorldBankObservation, WorldBankResult
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
@@ -427,7 +427,6 @@ async def run_check() -> None:
             f"datasets={ckan_dataset_count}, versions={ckan_version_count}"
         )
 
-
     for endpoint_id, expected_format, provider, dataflow_id in (
         (OECD_ENDPOINT_ID, "oecd_sdmx_csv", "OECD", "OECD.CI,DSD_TEST,1.0"),
         (UNDATA_ENDPOINT_ID, "undata_sdmx_csv", "UNdata", "CI.TEST"),
@@ -456,13 +455,17 @@ async def run_check() -> None:
             client = StaticSDMXClient(provider, dataflow_id)
             if provider == "OECD":
                 service = OECDIngestionService(
-                    ingestion_repository, statistics_repository,
-                    FileObjectStore(Path(temp_root)), client,
+                    ingestion_repository,
+                    statistics_repository,
+                    FileObjectStore(Path(temp_root)),
+                    client,
                 )
             else:
                 service = UNDataIngestionService(
-                    ingestion_repository, statistics_repository,
-                    FileObjectStore(Path(temp_root)), client,
+                    ingestion_repository,
+                    statistics_repository,
+                    FileObjectStore(Path(temp_root)),
+                    client,
                 )
             first = await service.fetch_endpoint(endpoint_id)
             second = await service.fetch_endpoint(endpoint_id)
