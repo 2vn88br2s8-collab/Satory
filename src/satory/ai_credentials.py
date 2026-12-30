@@ -105,3 +105,21 @@ class AICredentialVault:
             raise CredentialVaultError(
                 "Stored AI credential could not be authenticated"
             ) from exc
+
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+
+class AICredentialInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    api_key: SecretStr = Field(min_length=8, max_length=4096)
+
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if secret != secret.strip() or any(ord(char) < 32 for char in secret):
+            raise ValueError("API key must not contain surrounding or control whitespace")
+        return value
