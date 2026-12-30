@@ -145,3 +145,5 @@
 - Exact-head CI must be checked before claiming validation. PR #2 remains Draft/open/unmerged.
 
 - Follow-up formatting commit: `ac2eadee28b3a54761c46aa26f2157b6c6729a97` (Ruff line-length compliance).
+
+- Endpoint cross-check: corrected the IMF, OECD and UNdata API roots in the catalogue to match the base URLs used by the existing clients (`sdmxcentral.imf.org/sdmx/v2`, `sdmx.oecd.org/public/rest`, and `data.un.org/legacy/ws/rest/data`). Commit: `aa38d52337d7d6bb6e06ebec19a76d0d3ab9f26b`.
