@@ -22,11 +22,11 @@ from satory.ingestion.geo_events import GeoEventMaterializer
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
-from satory.imf_service import IMFIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
+from satory.imf_service import IMFIngestionService
 from satory.oecd import OECDStatisticsClient
 from satory.oecd_service import OECDIngestionService
 from satory.search import BGE_M3_MODEL_KEY
