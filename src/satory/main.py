@@ -66,7 +66,10 @@ def ready() -> dict[str, str]:
         try:
             osm_rate_limiter.ping()
         except RedisError as exc:
-            raise HTTPException(status_code=503, detail="shared rate-limit service unavailable") from exc
+            raise HTTPException(
+                status_code=503,
+                detail="shared rate-limit service unavailable",
+            ) from exc
     return {"status": "ready", "database": "ok"}
 
 
