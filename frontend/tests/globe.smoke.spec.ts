@@ -277,3 +277,46 @@ test("OSM response-body abort is treated as cancellation, not a layer error", as
   });
   expect(result.cancelled).toBe(true);
 });
+
+test("telephone directory excludes private access and inactive POIs consistently", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { selectPublicPhoneDirectoryElements } = await import("/src/phone-directory.ts");
+    const restrictions = [
+      { access: "private" },
+      { access: "no" },
+      { disused: "yes" },
+      { abandoned: "1" },
+      { demolished: "true" },
+      { removed: "yes" },
+    ];
+    const records = restrictions.map((restriction, index) => ({
+      id: index + 1,
+      tags: {
+        name: "Restricted " + index,
+        amenity: "cafe",
+        phone: "+100",
+        ...restriction,
+      },
+    }));
+    records.push({
+      id: 20,
+      tags: {
+        name: "Open public contact",
+        amenity: "cafe",
+        phone: "+101",
+        access: "yes",
+        disused: "no",
+        abandoned: "no",
+        demolished: "no",
+        removed: "no",
+      },
+    });
+    const selected = selectPublicPhoneDirectoryElements(records);
+    return {
+      ids: selected.elements.map((item: { id: number }) => item.id),
+      candidateCount: selected.candidateCount,
+    };
+  });
+  expect(result).toEqual({ ids: [20], candidateCount: 1 });
+});
