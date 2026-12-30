@@ -14,6 +14,7 @@ from satory.eurostat import EurostatStatisticsClient
 from satory.eurostat_service import EurostatIngestionService
 from satory.fred import FREDClient
 from satory.fred_service import FREDIngestionService
+from satory.imf_service import IMFIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -26,7 +27,6 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
-from satory.imf_service import IMFIngestionService
 from satory.oecd import OECDStatisticsClient
 from satory.oecd_service import OECDIngestionService
 from satory.search import BGE_M3_MODEL_KEY
