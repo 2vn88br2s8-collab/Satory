@@ -605,3 +605,6 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI run #734 (`52735307205`) confirmed database, frontend and browser jobs were still running; Python failed at Ruff before shell checks and pytest.
 - The remaining finding was import grouping in `src/satory/redis_rate_limit.py`: standard-library imports must precede a blank line and the third-party Redis import.
 - Corrected the import block in commit `f5873a2f32483b64ff1633e23edd5db9426ab79d`. A new exact-head CI run is required; do not claim validation until all jobs pass.
+
+
+- Follow-up run #735 (`52735497439`) for the corrected import commit was cancelled before GitHub exposed any jobs; no pass/fail conclusion can be drawn from it. The branch file was re-fetched and confirms the corrected standard-library/third-party import separation. A fresh complete PR run is still required.
