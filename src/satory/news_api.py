@@ -439,11 +439,13 @@ def event_source_coverage(
               ON parent_s.id = parent_d.source_id AND parent_s.status = 'active'
             WHERE child_dv.id = ANY(:document_version_ids)
             ORDER BY sl.created_at DESC, sl.id
-            LIMIT 200
+            LIMIT 201
             """
         ),
         {"document_version_ids": list(items_by_document)},
     ).mappings().all()
+    provenance_edges_truncated = len(lineage_rows) > 200
+    lineage_rows = lineage_rows[:200]
     provenance_edges = [
         {
             "child_document_version_id": str(row["child_document_version_id"]),
@@ -484,6 +486,7 @@ def event_source_coverage(
         "probable_headline_candidates": _probable_headline_candidates(items),
         "provenance_edges": provenance_edges,
         "provenance_edge_limit": 200,
+        "provenance_edges_truncated": provenance_edges_truncated,
         "items": items,
         "interpretation": (
             "Количество публикаций и издателей показывает охват источниками, "
