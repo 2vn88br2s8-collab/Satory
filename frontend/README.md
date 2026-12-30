@@ -114,3 +114,5 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 
 - Each news event can open a source-coverage view through authenticated read-only `GET /api/v1/news/events/{event_id}/coverage`. It lists currently linked publication versions, publisher/source provenance, publication time, relation types and link relevance; repeated relation rows for one publication are deduplicated.
 - Coverage counts distinguish publications, registered sources and publishers. These are reach/diversity indicators only: multiple outlets may republish one origin, and source count is not evidence of truth or independent corroboration. The endpoint does not infer new event links or persist new claims.
+
+- Event coverage now groups exact extracted-content matches using the existing SHA-256 fingerprint in `osint.article_fetch_results`. Groups report publication/source/publisher counts and the matching method; they explicitly keep `origin_status: unknown`. An exact match is not proof of syndication or a common original source, and records without an available extracted-content fingerprint remain unclassified.
