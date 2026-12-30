@@ -243,3 +243,69 @@ def test_overpass_enforces_response_cap_while_streaming_without_content_length(m
 
     assert len(calls) == 2
 
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        (float("nan"), 20, 11, 21),
+        (10, float("inf"), 11, 21),
+        (10, 20, 10, 21),
+        (10, 20, 11, 91),
+        (-181, 20, 11, 21),
+    ],
+)
+def test_bbox_rejects_non_finite_and_out_of_range_coordinates(bounds):
+    with pytest.raises(ValueError):
+        _bbox_text(*bounds)
+
+
+def test_cache_replacement_keeps_byte_accounting_and_lru_consistent():
+    cache = OverpassResponseCache(ttl_seconds=60, max_entries=2, max_bytes=10)
+    cache.set("a", ({"id": 1},), 4)
+    cache.set("b", ({"id": 2},), 4)
+    cache.set("a", ({"id": 3},), 6)
+    assert cache.get("a") == ({"id": 3},)
+    cache.set("c", ({"id": 4},), 5)
+    assert cache.get("b") is None
+    assert cache.get("a") == ({"id": 3},)
+    assert cache.get("c") == ({"id": 4},)
+
+
+def test_overpass_fails_over_to_second_approved_endpoint(monkeypatch):
+    requests = []
+    first_transport = httpx.MockTransport(
+        lambda request: (
+            requests.append(request)
+            or httpx.Response(503, request=request)
+        )
+    )
+    second_transport = httpx.MockTransport(
+        lambda request: (
+            requests.append(request)
+            or httpx.Response(200, json={"elements": [{"id": 7, "type": "node"}]}, request=request)
+        )
+    )
+
+    def transport_factory(addresses):
+        if addresses == ("203.0.113.1",):
+            return first_transport
+        return second_transport
+
+    monkeypatch.setattr("satory.overpass._PinnedHTTPTransport", transport_factory)
+
+    async def resolver(host, port):
+        assert port == 443
+        return ("203.0.113.1",) if host == "overpass-api.de" else ("203.0.113.2",)
+
+    result = asyncio.run(
+        OverpassService(resolver=resolver).fetch(
+            "government-institutions", west=10, south=20, east=11, north=21
+        )
+    )
+    assert [item["id"] for item in result.elements] == [7]
+    assert result.cache_hit is False
+    assert [request.url.host for request in requests] == [
+        "overpass-api.de",
+        "overpass.kumi.systems",
+    ]
+    assert all(request.method == "POST" for request in requests)
+
