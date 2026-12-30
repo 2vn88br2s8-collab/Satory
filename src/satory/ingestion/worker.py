@@ -12,6 +12,8 @@ from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatStatisticsClient
 from satory.eurostat_service import EurostatIngestionService
+from satory.oecd import OECDStatisticsClient
+from satory.oecd_service import OECDIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -28,6 +30,8 @@ from satory.search import BGE_M3_MODEL_KEY
 from satory.statistics import WorldBankIndicatorsClient
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
+from satory.undata import UNDataClient
+from satory.undata_service import UNDataIngestionService
 
 logger = logging.getLogger("satory.worker")
 
@@ -72,6 +76,18 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             statistics_repository,
             object_store,
             EurostatStatisticsClient(client=client),
+        )
+        oecd_service = OECDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            OECDStatisticsClient(client=client),
+        )
+        undata_service = UNDataIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            UNDataClient(client=client),
         )
         world_bank_service = WorldBankIngestionService(
             repository,
@@ -143,6 +159,10 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     endpoint = repository.get_enabled_endpoint(job.object_id)
                     if endpoint.format == "eurostat_jsonstat":
                         await eurostat_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "oecd_sdmx_csv":
+                        await oecd_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "undata_sdmx_csv":
+                        await undata_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "worldbank_json":
                         await world_bank_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "ckan_catalog_json":
