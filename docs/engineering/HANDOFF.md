@@ -153,3 +153,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Rechecked both new normalizer files: no source lines exceed 100 characters. This is static inspection only; Ruff and pytest have not been executed.
 - Latest feature head before this handoff update: `33cc2da8674a4330abd096c985f5a3fd4d68a818`. GitHub Actions returned no `pull_request` or `push` workflow run for the prior handoff head; verify again after this commit. Keep PR #2 draft.
 - Follow-up commits: `cbe48bd0b210e01bc18f32958749e7d83fdb4864`, `33cc2da8674a4330abd096c985f5a3fd4d68a818`.
+
+
+## IMF dimension-group resolution and stricter SDMX validation — 30 December 2026
+
+- Implemented relationship-aware dimension-group attribute resolution: partial dimension-index keys are matched against each observation's complete index map, and decoded values are attached to the matching observation while raw group mappings remain available for audit.
+- Tightened validation for non-negative/global dimension key positions, ASCII numeric indexes, malformed dimension-group keys, and explicitly empty measure definitions. Attribute defaults are applied as semantic values rather than misread as indexes.
+- Added regression coverage for dimension-group attributes, coded-attribute defaults, multiple measures, flat/series layouts, null observations, malformed indexes and empty measure structures.
+- Static source inspection: both normalizer files have no lines over 100 characters. No pytest/Ruff execution is claimed.
+- Latest feature head: `b3e8457e8952b90fe643d05b3e1bbd780eb4272e`. GitHub Actions returned no `pull_request` or `push` run for this exact head. PR #2 remains draft; do not merge.
+- Commits: `72bf88f9a0dc1edc5fb32a6b87ffa71ac3f213b8`, `e544626a6a9b1ce8ececa2898902a5a14d3f4757`, `c6910075a507f549b57a445bb054b423a2552824`, `2cd0771f7f0f1f8b424bf3aedde53fdfa033e444`, `b3e8457e8952b90fe643d05b3e1bbd780eb4272e`.
+- Next: expand annotation indexes, map normalized observations into the existing canonical statistics repository, add synthetic PostgreSQL persistence/idempotency coverage, then wire worker dispatch and obtain a full CI run. Keep the IMF endpoint disabled until a representative official IMF response is validated.
