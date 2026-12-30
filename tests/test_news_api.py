@@ -26,12 +26,14 @@ class _Connection:
         self.statement = ""
         self.statements = []
         self.parameters = None
+        self.parameter_history = []
 
     def execute(self, statement, parameters):
         statement_text = str(statement)
         self.statements.append(statement_text)
         self.statement = "\\n".join(self.statements)
         self.parameters = parameters
+        self.parameter_history.append(parameters)
         if "osint.source_lineage" in statement_text:
             return _Result(self.lineage_rows)
         return _Result(self.rows)
@@ -471,7 +473,9 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert payload["items_truncated"] is True
     assert payload["coverage_truncated"] is True
     assert len(payload["items"]) == 2
-    assert connection.parameters["fetch_limit"] == 3
+    assert any(
+        parameters.get("fetch_limit") == 3 for parameters in connection.parameter_history
+    )
     assert "WITH linked_documents AS" in connection.statement
     assert "GROUP BY ed.document_version_id" in connection.statement
     assert "array_agg(DISTINCT ed.relation_type)" in connection.statement
