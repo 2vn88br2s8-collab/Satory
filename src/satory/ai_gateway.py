@@ -16,9 +16,11 @@ class AIProviderRegistry:
         providers: list[AIProviderConfig],
         *,
         zero_cost: bool = True,
+        include_uncredentialed: bool = False,
     ) -> None:
         self._providers = providers
         self._zero_cost = zero_cost
+        self._include_uncredentialed = include_uncredentialed
 
     @property
     def zero_cost(self) -> bool:
@@ -29,7 +31,11 @@ class AIProviderRegistry:
         for provider in self._providers:
             if not provider.enabled:
                 continue
-            if provider.requires_api_key and not provider.api_key:
+            if (
+                provider.requires_api_key
+                and not provider.api_key
+                and not self._include_uncredentialed
+            ):
                 continue
             models = [
                 model
@@ -43,6 +49,10 @@ class AIProviderRegistry:
                     "id": provider.id,
                     "name": provider.name,
                     "kind": provider.kind,
+                    "requires_api_key": provider.requires_api_key,
+                    "credential_configured": (
+                        not provider.requires_api_key or bool(provider.api_key)
+                    ),
                     "models": [
                         {
                             "id": model.id,
