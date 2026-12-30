@@ -211,8 +211,8 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 ### Implementation notes — 30 December 2026
 
 - Added independent Cesium layers for government institutions and places/landmarks.
-- Both query the current region using Overpass; government layer includes national/local government offices, government bodies, town halls, courts, police/fire and diplomatic missions.
-- Places layer includes tourism, historic, civic/cultural, park, selected natural, airport and railway POIs.
+- Both query the current region using Overpass; government layer includes national/local government offices, government bodies, town halls, courts, police/fire and diplomatic missions (maximum 8° viewport).
+- Places layer includes tourism, historic, civic/cultural, park, selected natural, airport and railway POIs (maximum 3° viewport to keep response sizes bounded).
 - The current converter uses representative centre points for ways/relations. It exposes source object IDs/URLs and available descriptive metadata in feature properties.
 - Wikidata and Wikimapia are catalogued as follow-on enrichment/integration sources; neither is called from the browser. Wikimapia integration is blocked on API key and licence review.
 - Production follow-up: cache through backend ingestion, preserve tags/source timestamps/licences, add polygon geometry and entity deduplication, and enrich verified official names/URLs from national registers and Wikidata.
