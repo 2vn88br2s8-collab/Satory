@@ -177,3 +177,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Latest feature head before this handoff update: `1239fbbae0cd749b13c8442e6c1d6dcfdcd288a9`. A fresh Actions run is still required before merge. PR #2 remains draft. IMF production use remains gated on validation against a representative official IMF response and successful full CI.
 - Key commits: `5cbcfd3baadcee07edc7eda4cd033b3f4f8f93e3`, `5a034f459c0686cc3cd119b384358ab24cf90c7a`, `5c7be14e00a6ba799d136b13fa6cc6076e0b9596`, `b724c86301cf5c49ea76aa49dee8ec70d8b2c24e`, `3a41fec790c8a74a4900abd28e067b6e635811f5`, `0f291d5825a4e93a51ad1a1854ce1a5bc0ab50d2`, `afdb459cce97ab7e638d1ebf43bb73f5c5c29b57`, `64284eb5a0513adb8ef3d3481516cd5935016c81`, `16e830ead7ef000d3109afbcc4d0ca8411dd0948`, `edbf6056fc6963560ba4a7889898fe116697ddaf`, `0db7a5107f305a15f1b5268eab920230bf0a24ab`, `28aeb6ee258388ff0f2fc365842cdb8b4a05cd38`, `6a700259fb700a9829c249068bb7b2200adfed33`, `811b3bece68faece416f8419fbc5352a18cadbf4`, `1239fbbae0cd749b13c8442e6c1d6dcfdcd288a9`.
 - Next: verify the adapter and integration fixture with Python/PostgreSQL CI, validate a real official IMF data message (including dimension-group/annotation semantics), then resolve remaining schema edge cases before enabling production IMF endpoints.
+
+
+## IMF multi-measure and unit semantics follow-up — 30 December 2026
+
+- Extended the synthetic PostgreSQL integration fixture to return two observation measures for the same dimensional key. The persistence assertion now expects two observations and ten dimension rows, proving the explicit `IMF_MEASURE` dimension keeps both measures distinct under the shared external-key deduplication.
+- Removed `UNIT_MULT` as a fallback for the stored unit label; it is a scale multiplier, not a unit. IMF unit mapping now uses `UNIT_MEASURE` or `UNIT` only.
+- The latest feature head before this handoff update is `1c1657ef29ed7fbed83d223cc22365c8bfb6d43c`. Static line-length review is clean for the updated service and integration script. No Python or PostgreSQL test execution is claimed. No current-head GitHub Actions run is available; PR #2 stays draft.
+- Commits: `b0b0956218ff0a21e60420689bf9642c88d777ea`, `1c1657ef29ed7fbed83d223cc22365c8bfb6d43c`.
