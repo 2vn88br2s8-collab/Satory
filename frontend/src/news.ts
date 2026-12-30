@@ -34,6 +34,7 @@ let panel: HTMLElement | null = null;
 let activeSource: GeoJsonDataSource | null = null;
 let requestController: AbortController | null = null;
 let factCheckController: AbortController | null = null;
+let coverageController: AbortController | null = null;
 
 function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -207,6 +208,40 @@ async function loadFactChecks(apiBaseUrl: string): Promise<void> {
     status.textContent = error instanceof Error ? error.message : "Ошибка поиска фактчеков.";
   }
 }
+type CoverageItem = {
+  title: string | null;
+  url: string | null;
+  relation_type: string | null;
+  source: { name: string; publisher_name: string; country_code: string | null; reliability_grade: string | null };
+};
+async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<void> {
+  const output = panel?.querySelector<HTMLElement>("[data-event-coverage]");
+  if (!output) return;
+  coverageController?.abort();
+  const controller = new AbortController();
+  coverageController = controller;
+  const token = getAccessToken();
+  if (!token) { output.textContent = "Для просмотра источников войдите в Satory."; return; }
+  output.textContent = "Собираем публикации и проверяем разнообразие источников…";
+  try {
+    const response = await fetch(apiBaseUrl + "/api/v1/news/events/" + encodeURIComponent(eventId) + "/coverage", {
+      headers: { Accept: "application/json", Authorization: "Bearer " + token },
+      credentials: "omit", signal: controller.signal,
+    });
+    if (response.status === 401) { signOut(); output.textContent = "Сессия истекла. Войдите снова."; return; }
+    if (!response.ok) throw new Error("Coverage API: HTTP " + response.status);
+    const payload = await response.json() as { publication_count: number; source_count: number; publisher_count: number; items: CoverageItem[]; interpretation: string };
+    if (controller.signal.aborted) return;
+    output.innerHTML = '<h3>Источники события</h3><p><b>Публикаций:</b> ' + payload.publication_count + ' · <b>источников:</b> ' + payload.source_count + ' · <b>издателей:</b> ' + payload.publisher_count + '</p>' +
+      payload.items.map((item) => {
+        const url = safeExternalUrl(item.url);
+        return '<article class="factcheck-item"><div class="news-meta"><b>' + escapeHtml(item.source.publisher_name || item.source.name) + '</b><span>' + escapeHtml(item.relation_type || "reports") + '</span></div><h4>' + escapeHtml(item.title || "Публикация") + '</h4><p>' + escapeHtml(item.source.country_code || "GLOBAL") + ' · надёжность ' + escapeHtml(item.source.reliability_grade || "не оценена") + '</p>' +
+          (url ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : "") + '</article>';
+      }).join("") + '<p class="news-empty">' + escapeHtml(payload.interpretation) + '</p>';
+  } catch (error) {
+    if (!controller.signal.aborted) output.textContent = error instanceof Error ? error.message : "Не удалось загрузить источники.";
+  }
+}
 function renderItems(items: NewsItem[], viewer: Viewer): void {
   const root = panel?.querySelector<HTMLElement>("[data-news-feed]");
   if (!root) return;
@@ -226,7 +261,8 @@ function renderItems(items: NewsItem[], viewer: Viewer): void {
       <p>${escapeHtml(item.description || "Краткое описание отсутствует. Откройте первоисточник.")}</p>
       <div class="news-source"><b>${escapeHtml(item.source.name)}</b><span>${escapeHtml(item.source.country_code || "GLOBAL")} · надёжность ${escapeHtml(item.source.reliability_grade || "не оценена")}</span></div>
       <div class="news-foot">${location}<button type="button" data-news-item="${index}" ${item.location ? "" : "disabled"}>На карте</button>
-      ${sourceUrl ? '<a href="' + escapeHtml(sourceUrl) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : ""}</div>
+      ${sourceUrl ? '<a href="' + escapeHtml(sourceUrl) + '" target="_blank" rel="noopener noreferrer">Первоисточник ↗</a>' : ""}
+      ${item.event_id ? '<button type="button" data-news-coverage="' + index + '">Источники события</button>' : ""}</div>
     </article>`;
   }).join("");
   root.querySelectorAll<HTMLButtonElement>("[data-news-item]").forEach((button) => {
@@ -239,6 +275,13 @@ function renderItems(items: NewsItem[], viewer: Viewer): void {
       }
     });
   });
+  root.querySelectorAll<HTMLButtonElement>("[data-news-coverage]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const item = items[Number(button.dataset.newsCoverage)];
+      if (item?.event_id) void loadEventCoverage(item.event_id, apiBaseUrl);
+    });
+  });
+
 }
 async function renderGeo(viewer: Viewer, items: NewsItem[]): Promise<void> {
   const features = items.flatMap((item, index) => item.location?.geometry ? [{
@@ -332,6 +375,7 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
       </div>
       <div data-factcheck-results></div>
     </section>
+    <section class="news-coverage" data-event-coverage aria-live="polite"></section>
     <div class="news-status" data-news-status role="status" aria-live="polite">Лента ещё не загружена.</div>
     <div class="news-feed" data-news-feed aria-live="polite"></div>`;
   shell.append(panel);
@@ -348,6 +392,7 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
     trigger.setAttribute("aria-expanded", "false");
     requestController?.abort();
     factCheckController?.abort();
+    coverageController?.abort();
   });
   panel.querySelector<HTMLFormElement>("[data-factcheck-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
