@@ -290,3 +290,35 @@ def test_event_source_coverage_does_not_flag_short_headlines():
         "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "B"},
     }
     assert _probable_headline_candidates([base, other]) == []
+
+
+def test_probable_headline_candidates_excludes_exact_hashes_and_oversized_titles():
+    from satory.news_api import _probable_headline_candidates
+
+    title = "Regional authorities announce emergency closure of the central bridge"
+    base = {
+        "document_version_id": str(uuid4()),
+        "title": title,
+        "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+        "content_fingerprint": "same-content",
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "A"},
+    }
+    exact = {
+        **base,
+        "document_version_id": str(uuid4()),
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "B"},
+    }
+    assert _probable_headline_candidates([base, exact]) == []
+
+    oversized = {
+        **base,
+        "title": title + " " + ("additional context " * 40),
+        "content_fingerprint": None,
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "C"},
+    }
+    ordinary = {
+        **base,
+        "content_fingerprint": None,
+        "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "D"},
+    }
+    assert _probable_headline_candidates([oversized, ordinary]) == []
