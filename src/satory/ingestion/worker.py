@@ -38,6 +38,18 @@ from satory.undata_service import UNDataIngestionService
 logger = logging.getLogger("satory.worker")
 
 
+async def dispatch_source_endpoint(
+    endpoint_format: str,
+    endpoint_id,
+    *,
+    services: dict[str, object],
+    fallback_service,
+) -> None:
+    """Route one approved source endpoint to its provider ingestion service."""
+    service = services.get(endpoint_format, fallback_service)
+    await service.fetch_endpoint(endpoint_id)
+
+
 async def run_worker(*, poll_seconds: int = 5) -> None:
     settings = get_settings()
     engine = get_ingestion_engine()
@@ -166,20 +178,19 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             try:
                 if job.job_type == "fetch_source":
                     endpoint = repository.get_enabled_endpoint(job.object_id)
-                    if endpoint.format == "eurostat_jsonstat":
-                        await eurostat_service.fetch_endpoint(job.object_id)
-                    elif endpoint.format == "fred_v2_release_json":
-                        await fred_service.fetch_endpoint(job.object_id)
-                    elif endpoint.format == "oecd_sdmx_csv":
-                        await oecd_service.fetch_endpoint(job.object_id)
-                    elif endpoint.format == "undata_sdmx_csv":
-                        await undata_service.fetch_endpoint(job.object_id)
-                    elif endpoint.format == "worldbank_json":
-                        await world_bank_service.fetch_endpoint(job.object_id)
-                    elif endpoint.format == "ckan_catalog_json":
-                        await ckan_service.fetch_endpoint(job.object_id)
-                    else:
-                        await service.fetch_endpoint(job.object_id)
+                    await dispatch_source_endpoint(
+                        endpoint.format,
+                        job.object_id,
+                        services={
+                            "eurostat_jsonstat": eurostat_service,
+                            "fred_v2_release_json": fred_service,
+                            "oecd_sdmx_csv": oecd_service,
+                            "undata_sdmx_csv": undata_service,
+                            "worldbank_json": world_bank_service,
+                            "ckan_catalog_json": ckan_service,
+                        },
+                        fallback_service=service,
+                    )
                 elif job.job_type == "extract_document":
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":
