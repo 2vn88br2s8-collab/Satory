@@ -5,9 +5,9 @@ from uuid import uuid4
 
 import httpx
 
-from satory.core.config import get_settings
 from satory.catalog_repository import PostgresCatalogRepository
 from satory.ckan_service import CKANCatalogIngestionService
+from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat_service import EurostatIngestionService
 from satory.fred_service import FREDIngestionService
