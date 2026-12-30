@@ -1,6 +1,6 @@
 # Satory Shadow — privacy and threat model
 
-**Status:** accepted product requirement; implementation not yet complete.  
+**Status:** accepted product requirement; session capability broker and cookie-only HTTP lifecycle implemented; browser/Tor runtime and deployment controls remain incomplete.  
 **Decision date:** 30 December 2026.
 
 ## Privacy promise
@@ -68,4 +68,4 @@ This is a data-minimization requirement, not a claim of absolute anonymity. The 
 
 ## Implementation state
 
-This document records requirements and intended architecture. It does not claim that Shadow, Tor routing, anonymous sessions, log suppression or any deployment controls are implemented.
+This document records requirements and intended architecture. Implemented: volatile cross-replica session capability storage, create/status/revoke HTTP lifecycle, strict cookie flags, exact-Origin checks, and focused unit/API tests. Not implemented: remote browser runtime, Tor routing, onion navigation, browser isolation, egress enforcement, log/telemetry deployment audit, edge retention controls, and production security review. No public browsing functionality is available yet.
