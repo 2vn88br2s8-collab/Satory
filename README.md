@@ -175,3 +175,13 @@ The first materialized layer supports point-based GeoJSON source events. Each ev
 ### Shared API rate limiting
 
 The authenticated OSM map endpoint uses an atomic Redis-backed sliding window when `SATORY_REDIS_URL` is configured. Docker Compose starts an ephemeral Redis 7 service for local deployments; production replicas should point the setting at a managed or separately operated Redis service with appropriate network controls. Redis stores only short-lived hashed subject keys and request timestamps, not user identifiers or canonical Satory data. If the shared limiter is unavailable, the API returns 503 rather than silently falling back to per-process limits. Leaving `SATORY_REDIS_URL` unset enables the bounded process-local limiter for single-process development only.
+
+### Live IMF SDMX 3.0 smoke test (read-only)
+
+Before enabling an IMF endpoint for ingestion, fetch and normalize a small official response without writing to the database or object storage:
+
+```bash
+python scripts/verify_imf_live.py
+```
+
+The default request uses `IMF.STA/CPI` and the `USA.CPI._T.IX.M` series key. Optional `--start-period` and `--end-period` arguments bound the requested periods. The report includes the normalized observation count, a small sample, and a SHA-256 digest of the raw response. A successful run performs zero database writes. A provider/network/authentication error is reported as `BLOCKED`, not as a successful integration test.
