@@ -12,7 +12,6 @@ from satory.imf_service import IMFIngestionService
 from satory.ingestion.repository import SourceEndpoint
 from satory.statistics_repository import StatisticsPersistSummary
 
-
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000130")
 SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 FETCH_RUN_ID = UUID("00000000-0000-4000-8000-000000000131")
