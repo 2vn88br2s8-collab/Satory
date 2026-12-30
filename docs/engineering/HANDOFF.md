@@ -170,3 +170,12 @@
 - README documents the current readiness gate. FAOSTAT remains discovery-only: no token, credentials, endpoint, or ingestion was added. Its API requires bearer authentication and domain-scoped queries; bulk archives are very large and terms require dataset-level review.
 - Official references: ILOSTAT SDMX guide (10 Dec 2024) and API Swagger; FAOSTAT API reference and FAO launch note (13 Apr 2026).
 - Validation: focused regression tests added; not executed in this environment. Exact-head GitHub Actions status must be checked before claiming CI validation. A live ILOSTAT sample could not be fetched through the available web retrieval path, so no live provider round-trip is claimed.
+
+
+## FAOSTAT bounded transport client — 30 December 2026
+
+- Added `src/satory/faostat.py`: fixed-host HTTPS client with public DNS pinning, redirects disabled, environment proxy trust disabled, bearer auth passed only at call time, and no credential persistence/logging.
+- Requests require an explicit domain and accept bounded `area`, `year`, `item`, and `element` code filters (up to 50 each). CSV responses are capped at 20 MiB and 10,000 rows; malformed/duplicate headers and oversized responses fail closed. Bulk archives are not implemented.
+- Added `tests/test_faostat.py` for CSV/dimension preservation, duplicate headers, authentication, bounded filter query, invalid selectors and response-size limits.
+- Updated catalogue readiness and README: client transport exists, but canonical adapter and worker dispatch are not yet wired. FAOSTAT remains candidate-only; no source is enabled and no license is inferred.
+- Validation: tests were added but not executed in this environment; exact-head CI must be checked. No live FAOSTAT request was made and no token was available or requested.
