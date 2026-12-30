@@ -106,7 +106,7 @@ async def _search_google_claims(
     return payload if isinstance(payload, dict) else {}
 
 
-_WORD_PATTERN = re.compile(r"[\\w]{3,}", re.UNICODE)
+_WORD_PATTERN = re.compile(r"[\w]{3,}", re.UNICODE)
 
 
 def _claim_match_score(left: str, right: str) -> float:
