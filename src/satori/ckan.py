@@ -9,8 +9,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 CKAN_ALLOWED_HOSTS = frozenset(
     {

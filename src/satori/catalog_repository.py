@@ -12,8 +12,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from satory.ckan import CKANCatalogResult
-from satory.ingestion.repository import SourceEndpoint
+from satori.ckan import CKANCatalogResult
+from satori.ingestion.repository import SourceEndpoint
 
 
 @dataclass(frozen=True, slots=True)

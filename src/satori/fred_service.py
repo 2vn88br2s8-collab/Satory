@@ -7,15 +7,15 @@ from calendar import monthrange
 from datetime import date
 from uuid import UUID
 
-from satory.fred import FREDClient, FREDReleaseResult
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
-from satory.statistics_repository import (
+from satori.fred import FREDClient, FREDReleaseResult
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
+from satori.statistics_repository import (
     PostgresStatisticsRepository,
     StatisticsPersistSummary,
 )
-from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satori.undata import UNDataDimension, UNDataObservation, UNDataResult
 
 
 def _period_end(observation_date: date, frequency: str) -> date:
