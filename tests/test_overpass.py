@@ -64,7 +64,7 @@ def test_phone_layer_filters_to_named_public_contacts_and_uses_shared_cache(monk
                     "name": "Public Office", "office": "company", "contact:phone": "+103",
                 },
             },
-            {"id": 5, "tags": {"name": "Unnamed", "amenity": "cafe", "phone": "+104"}},
+            {"id": 5, "tags": {"amenity": "cafe", "phone": "+104"}},
         ]
     }
     calls = []
