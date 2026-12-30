@@ -2,8 +2,8 @@
 
 import re
 import unicodedata
-from difflib import SequenceMatcher
 from datetime import datetime
+from difflib import SequenceMatcher
 from typing import Annotated, Any
 from uuid import UUID
 
