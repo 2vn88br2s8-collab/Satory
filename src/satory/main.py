@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from satory.auth import AuthenticatedRequest, get_request_context
@@ -23,6 +24,15 @@ app = FastAPI(
     version="0.1.0",
     description="Initial API foundation for the Satory platform.",
 )
+if settings.cors_allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET"],
+        allow_headers=["Accept", "Authorization"],
+        max_age=600,
+    )
 
 
 @app.get("/health/live", tags=["health"])
