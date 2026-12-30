@@ -132,6 +132,8 @@ services:
 volumes:
   satory_pgdata:
   satory_raw_data:
+
+networks:
   shade_session:
     name: ${COMPOSE_PROJECT_NAME:-satori}_shade_session
     driver: bridge
