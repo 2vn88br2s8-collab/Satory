@@ -12,40 +12,49 @@ branch_labels = None
 depends_on = None
 
 
+_PUBLISHERS = """
+    SELECT *
+    FROM (VALUES
+        (
+            'FactCheck.org', 'US', 'en',
+            'https://www.factcheck.org/feed/', 'candidate',
+            'https://www.factcheck.org/copyright-policy/', 'unknown',
+            'Online republication requires attribution, a prominent link, and notification to the publisher.'
+        ),
+        (
+            'Snopes', 'US', 'en',
+            NULL, 'blocked',
+            'https://www.snopes.com/terms-and-conditions/', 'disallow',
+            'Terms prohibit automated copying and storage; no public API is offered. Link-only access remains possible.'
+        ),
+        (
+            'Full Fact', 'GB', 'en',
+            NULL, 'candidate',
+            'https://fullfact.org/terms-and-conditions/', 'unknown',
+            'All rights reserved; obtain a license before storing or redistributing publisher content.'
+        ),
+        (
+            'PolitiFact', 'US', 'en',
+            'https://api.politifact.com/rss/factchecks/', 'blocked',
+            'https://api.politifact.com/copyright/', 'unknown',
+            'Terms prohibit storing or archiving significant portions or creating a database from site content.'
+        )
+    ) AS p(
+        name, country_code, language, feed_url, source_status,
+        terms_url, robots_policy, policy_reason
+    )
+"""
+
+
 def upgrade() -> None:
+    # A CTE exists for one SQL statement only. Materialize the small static
+    # publisher catalogue in a transaction-local table for both inserts.
+    op.get_bind().exec_driver_sql(
+        "CREATE TEMP TABLE fact_check_publishers ON COMMIT DROP AS " + _PUBLISHERS
+    )
     op.get_bind().exec_driver_sql(
         """
-        WITH publishers(
-            name, country_code, language, feed_url, source_status,
-            terms_url, robots_policy, policy_reason
-        ) AS (
-            VALUES
-                (
-                    'FactCheck.org', 'US', 'en',
-                    'https://www.factcheck.org/feed/', 'candidate',
-                    'https://www.factcheck.org/copyright-policy/', 'unknown',
-                    'Online republication requires attribution, a prominent link, and notification to the publisher.'
-                ),
-                (
-                    'Snopes', 'US', 'en',
-                    NULL, 'blocked',
-                    'https://www.snopes.com/terms-and-conditions/', 'disallow',
-                    'Terms prohibit automated copying and storage; no public API is offered. Link-only access remains possible.'
-                ),
-                (
-                    'Full Fact', 'GB', 'en',
-                    NULL, 'candidate',
-                    'https://fullfact.org/terms-and-conditions/', 'unknown',
-                    'All rights reserved; obtain a license before storing or redistributing publisher content.'
-                ),
-                (
-                    'PolitiFact', 'US', 'en',
-                    'https://api.politifact.com/rss/factchecks/', 'blocked',
-                    'https://api.politifact.com/copyright/', 'unknown',
-                    'Terms prohibit storing or archiving significant portions or creating a database from site content.'
-                )
-        ),
-        inserted_sources AS (
+        WITH inserted_sources AS (
             INSERT INTO osint.sources (
                 name, source_type, status, country_code, default_language,
                 coverage_topics, expected_interval
@@ -58,7 +67,7 @@ def upgrade() -> None:
                 p.language,
                 ARRAY['fact_checking', 'misinformation', 'public_claims'],
                 interval '6 hours'
-            FROM publishers AS p
+            FROM fact_check_publishers AS p
             WHERE NOT EXISTS (
                 SELECT 1 FROM osint.sources AS existing
                 WHERE existing.source_type = 'fact_check'
@@ -71,7 +80,7 @@ def upgrade() -> None:
             UNION ALL
             SELECT existing.id, existing.name
             FROM osint.sources AS existing
-            JOIN publishers AS p ON lower(existing.name) = lower(p.name)
+            JOIN fact_check_publishers AS p ON lower(existing.name) = lower(p.name)
             WHERE existing.source_type = 'fact_check'
               AND NOT EXISTS (
                   SELECT 1 FROM inserted_sources AS inserted
@@ -96,11 +105,14 @@ def upgrade() -> None:
                 'disabled_reason', p.policy_reason,
                 'metadata_only_until_explicit_policy_approval', true
             )
-        FROM publishers AS p
+        FROM fact_check_publishers AS p
         JOIN all_sources AS s ON lower(s.name) = lower(p.name)
         WHERE p.feed_url IS NOT NULL
         ON CONFLICT (source_id, endpoint_url) DO NOTHING;
-
+        """
+    )
+    op.get_bind().exec_driver_sql(
+        """
         INSERT INTO osint.source_policy_versions (
             source_id,
             terms_url,
@@ -129,7 +141,7 @@ def upgrade() -> None:
             p.robots_policy,
             NULL,
             now()
-        FROM publishers AS p
+        FROM fact_check_publishers AS p
         JOIN osint.sources AS s
           ON s.source_type = 'fact_check'
          AND lower(s.name) = lower(p.name)
