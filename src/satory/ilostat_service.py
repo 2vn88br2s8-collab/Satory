@@ -43,6 +43,12 @@ def _period_bounds(label: str | None) -> tuple[date | None, date | None]:
         month = (number - 1) * 3 + 1
         last = month + 2
         return date(year, month, 1), date(year, last, monthrange(year, last)[1])
+    half = re.fullmatch(r"(\d{4})-?S([1-2])", label, re.IGNORECASE)
+    if half:
+        year, number = int(half.group(1)), int(half.group(2))
+        month = 1 if number == 1 else 7
+        last = month + 5
+        return date(year, month, 1), date(year, last, monthrange(year, last)[1])
     month = re.fullmatch(r"(\d{4})-?(?:M)?(0[1-9]|1[0-2])", label, re.IGNORECASE)
     if month:
         year, number = int(month.group(1)), int(month.group(2))
