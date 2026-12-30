@@ -110,9 +110,13 @@ def workspace_context(
 def ai_providers(
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
 ) -> dict[str, object]:
+    encryption_key = getattr(settings, "ai_credentials_encryption_key", None)
     registry = AIProviderRegistry(
         settings.ai_providers,
         zero_cost=settings.ai_zero_cost,
+        include_uncredentialed=bool(
+            encryption_key and encryption_key.get_secret_value()
+        ),
     )
     return {
         "zero_cost": registry.zero_cost,
