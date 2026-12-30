@@ -241,6 +241,9 @@ def test_event_source_coverage_returns_recorded_lineage_edges_without_inference(
     assert payload["provenance_edge_limit"] == 200
     assert connection.parameters["document_version_ids"] == [child_id]
     assert "osint.source_lineage" in connection.statement
+    assert "LEFT JOIN LATERAL" in connection.statement
+    assert "ORDER BY candidate_dv.captured_at DESC" in connection.statement
+    assert "LIMIT 1" in connection.statement
 
 def test_event_source_coverage_returns_404_for_unknown_event():
     event_id = uuid4()
