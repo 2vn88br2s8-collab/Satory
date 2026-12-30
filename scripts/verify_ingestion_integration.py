@@ -1798,6 +1798,42 @@ async def run_check() -> None:
         if numeric_fred["publisher"] != "Federal Reserve Bank of St. Louis":
             raise AssertionError("FRED publisher was not preserved")
 
+        with engine.connect() as connection:
+            ckan_seed_state = connection.execute(
+                text(
+                    """
+                    SELECT
+                        se.id AS endpoint_id,
+                        se.is_enabled,
+                        se.access_method,
+                        se.format,
+                        source.status AS source_status,
+                        policy.id AS policy_id,
+                        policy.robots_policy,
+                        policy.retention_policy->>'allow_raw_feed_storage' AS allow_raw
+                    FROM osint.source_endpoints se
+                    JOIN osint.sources source ON source.id = se.source_id
+                    LEFT JOIN osint.source_policy_versions policy
+                      ON policy.source_id = source.id
+                     AND policy.reviewed_at IS NOT NULL
+                     AND policy.recorded_to IS NULL
+                     AND policy.valid_from <= now()
+                     AND (policy.valid_to IS NULL OR policy.valid_to > now())
+                    WHERE se.id = :endpoint_id
+                    """
+                ),
+                {"endpoint_id": CKAN_ENDPOINT_ID},
+            ).mappings().first()
+        if ckan_seed_state is None:
+            raise AssertionError("CI CKAN endpoint seed row is missing")
+        if (
+            not ckan_seed_state["is_enabled"]
+            or ckan_seed_state["source_status"] != "active"
+            or ckan_seed_state["policy_id"] is None
+            or ckan_seed_state["robots_policy"] not in {"allow", "not_applicable"}
+            or ckan_seed_state["allow_raw"] != "true"
+        ):
+            raise AssertionError(f"CI CKAN endpoint policy is not eligible: {dict(ckan_seed_state)}")
         ckan_endpoint = repository.get_enabled_endpoint(CKAN_ENDPOINT_ID)
         ckan_packages = (
             {
