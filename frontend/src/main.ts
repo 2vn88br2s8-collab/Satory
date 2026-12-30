@@ -136,7 +136,13 @@ async function fetchSatoryOsm(
   const request = createSatoryMapRequest(
     API_BASE_URL, window.location.origin, layer, bbox, token, signal,
   );
-  const response = await fetch(request.url, request.init);
+  let response: Response;
+  try {
+    response = await fetch(request.url, request.init);
+  } catch (error) {
+    if (signal.aborted) return null;
+    throw error;
+  }
   if (response.status === 401) {
     signOut();
     void clearAuthenticatedMapData();
