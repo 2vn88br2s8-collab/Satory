@@ -5,7 +5,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from satory.core.config import AIProviderConfig
+from satori.core.config import AIProviderConfig
 
 
 class AIProviderRegistry:

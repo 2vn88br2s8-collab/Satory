@@ -9,8 +9,8 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from satory.auth import AuthenticatedRequest, get_request_context, require_platform_admin
-from satory.community import (
+from satori.auth import AuthenticatedRequest, get_request_context, require_platform_admin
+from satori.community import (
     AnonymousSessionError,
     AnonymousSessionTokens,
     CommentCreate,
@@ -21,9 +21,9 @@ from satory.community import (
     ReportQueueAction,
     ThreadCreate,
 )
-from satory.core.config import get_settings
-from satory.db import get_engine
-from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
+from satori.core.config import get_settings
+from satori.db import get_engine
+from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
 
 settings = get_settings()
 router = APIRouter()

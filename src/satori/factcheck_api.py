@@ -13,8 +13,8 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 
-from satory.auth import AuthenticatedRequest, get_request_context
-from satory.core.config import get_settings
+from satori.auth import AuthenticatedRequest, get_request_context
+from satori.core.config import get_settings
 
 router = APIRouter(prefix="/api/v1/fact-check", tags=["fact-check"])
 _GOOGLE_CLAIM_SEARCH = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
