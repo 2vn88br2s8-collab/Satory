@@ -32,6 +32,7 @@ class RedisSlidingWindowRateLimiter:
         *,
         limit: int = 60,
         window_seconds: float = 60.0,
+        namespace: str = "default",
     ) -> None:
         from redis import Redis
 
@@ -39,6 +40,9 @@ class RedisSlidingWindowRateLimiter:
             raise ValueError("Redis URL and positive rate-limit settings are required")
         self.limit = limit
         self.window_seconds = window_seconds
+        if not namespace or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in namespace):
+            raise ValueError("rate-limit namespace is invalid")
+        self.namespace = namespace
         self._window_ms = max(1, int(window_seconds * 1000))
         self._client = Redis.from_url(
             redis_url,
@@ -48,7 +52,7 @@ class RedisSlidingWindowRateLimiter:
         )
 
     def check(self, subject: str) -> int | None:
-        key = "satory:rate:osm:" + hashlib.sha256(subject.encode("utf-8")).hexdigest()
+        key = f"satory:rate:{self.namespace}:" + hashlib.sha256(subject.encode("utf-8")).hexdigest()
         retry_after = int(
             self._client.eval(
                 _CHECK_SCRIPT,
