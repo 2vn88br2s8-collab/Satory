@@ -336,3 +336,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Wikidata SPARQL is catalogued as entity enrichment. Wikimapia API supports bbox place search and geometry/descriptions/categories, but official docs say free access is non-commercial with attribution and requires an API key. Do not enable until current licence and commercial-use eligibility are reviewed; API key must remain server-side.
 - Sources: https://wiki.openstreetmap.org/wiki/Tag:office%3Dgovernment ; https://wiki.openstreetmap.org/wiki/Tag:building%3Dgovernment ; https://query.wikidata.org/ ; https://wikimapia.org/api .
 - No browser/CORS or CI pass claimed yet. Next: check exact latest CI, test both new Overpass queries and feature detail display, then add cached backend/geometry-preserving ingestion and national official registries.
+
+## Global telephone directory layer — 30 December 2026
+
+- Added a dedicated Cesium toggle, "Телефонные справочники мира".
+- Frontend Overpass query loads named OSM objects with `phone` or `contact:phone` in a small regional viewport (maximum 1.5 degrees). The converter filters to public POI categories (amenity/shop/office/tourism/healthcare/craft/public transport/government/diplomatic/industrial/power/airport/railway) and excludes residential building tags.
+- GeoJSON feature details preserve `phone`, `contact_phone`, fax, name, address, category, OSM ID and source URL. Raw phone text is preserved; no guessed country code or silent reformatting.
+- Privacy scope: public organization/business/public-service POIs only. Do not ingest private residential subscriber listings or personal phone numbers. Non-commercial status does not waive privacy or source licence requirements.
+- Sources researched: OSM phone/contact:phone guidance; Wikidata P1329 (phone number) and WDQS data-access guidance. P1329 is a complementary enrichment source, not a complete phone book; only import organization/facility records with references. For bulk data use dumps or bounded cached backend jobs, not unbounded WDQS queries.
+- Catalogued country-by-country official sources: government/municipal directories, public business registers, regulator/emergency-service directories, hospitals/schools/universities and utilities. No universal global official directory API was found.
+- Production gate: move Overpass requests behind cached backend/self-hosted regional extracts; create country/provider registry; retain source URL, licence, country, retrieval/update timestamps, raw number, extension and source ID; normalize to E.164 only with reliable country context.
+- Browser/CORS and CI not yet verified for this commit. Existing PR #2 remains Draft until exact-head CI and full browser validation pass.
+- References: https://wiki.openstreetmap.org/wiki/Key:phone ; https://wiki.openstreetmap.org/wiki/Key:contact:* ; https://www.wikidata.org/wiki/Property:P1329 ; https://www.wikidata.org/wiki/Help:Data_access .
