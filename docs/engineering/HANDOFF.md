@@ -160,3 +160,13 @@
 - Tests have not been executed in this environment. Exact-head CI must pass before validation claims. PR #2 remains Draft/open/unmerged.
 
 - Follow-up commits: identifier/format fixes `9e7ce38d97acf46da1378b89f8df623302a7b387`, `598ec2af23a17fecb0ec634d51ddc032c589efbb`; catalog endpoint/readiness corrections `e24a1dd05d2843fc2a339a197673ce62d82c4150`; explicit ILOSTAT/WHO readiness regression test `fa758bac2931688bb2761990b53c0d3a7f73c0bb`.
+
+
+## ILOSTAT endpoint allowlist and FAOSTAT API refresh — 30 December 2026
+
+- Fixed an integration gap: `PostgresIngestionRepository.get_enabled_endpoint()` previously excluded `ilostat_sdmx_csv` from its accepted endpoint formats, so the worker route could not be reached from a configured endpoint. Added the format to the repository allowlist and a focused fake-engine regression test verifying the SQL filter and mapped endpoint.
+- ILOSTAT SDMX period handling now includes semi-annual `YYYY-S1` / `YYYY-S2` in both client validation and canonical period bounds. Added client and normalizer tests for both half-years.
+- Updated the provider catalog: ILOSTAT is still a candidate, but its bounded client and canonical adapter are now wired; FAOSTAT's endpoint/auth metadata now reflects the 2026 API portal (`https://faostatservices.fao.org/api/v1`, bearer token, JSON/CSV) rather than the retired FENIX URL.
+- README documents the current readiness gate. FAOSTAT remains discovery-only: no token, credentials, endpoint, or ingestion was added. Its API requires bearer authentication and domain-scoped queries; bulk archives are very large and terms require dataset-level review.
+- Official references: ILOSTAT SDMX guide (10 Dec 2024) and API Swagger; FAOSTAT API reference and FAO launch note (13 Apr 2026).
+- Validation: focused regression tests added; not executed in this environment. Exact-head GitHub Actions status must be checked before claiming CI validation. A live ILOSTAT sample could not be fetched through the available web retrieval path, so no live provider round-trip is claimed.
