@@ -56,7 +56,9 @@ def parse_faostat_csv(
             if None in raw:
                 raise SourceFetchError("FAOSTAT CSV row has extra fields", retryable=False)
             if len(rows) >= max_rows:
-                raise SourceFetchError("FAOSTAT response exceeds the configured row limit", retryable=False)
+                raise SourceFetchError(
+                    "FAOSTAT response exceeds the configured row limit", retryable=False
+                )
             rows.append({key: (value or "").strip() for key, value in raw.items()})
     except UnicodeDecodeError as exc:
         raise SourceFetchError("FAOSTAT response is not UTF-8 CSV", retryable=False) from exc
@@ -102,7 +104,11 @@ class FAOSTATDataClient:
             raise ValueError("Invalid FAOSTAT domain code")
         if language not in _ALLOWED_LANGUAGES:
             raise ValueError("Unsupported FAOSTAT language")
-        if not isinstance(bearer_token, str) or not bearer_token.strip() or len(bearer_token) > 8192:
+        if (
+            not isinstance(bearer_token, str)
+            or not bearer_token.strip()
+            or len(bearer_token) > 8192
+        ):
             raise ValueError("A valid FAOSTAT bearer token is required")
 
         filters = {"area": area, "year": year, "item": item, "element": element}
@@ -127,7 +133,9 @@ class FAOSTATDataClient:
                 try:
                     addresses = await self._resolver(FAOSTAT_HOST, 443)
                 except ValueError as exc:
-                    raise SourceFetchError("FAOSTAT host failed public DNS validation", retryable=False) from exc
+                    raise SourceFetchError(
+                        "FAOSTAT host failed public DNS validation", retryable=False
+                    ) from exc
                 request_client = httpx.AsyncClient(
                     transport=_PinnedHTTPTransport(addresses),
                     follow_redirects=False,
@@ -155,19 +163,29 @@ class FAOSTATDataClient:
                 follow_redirects=False,
             ) as response:
                 if 300 <= response.status_code < 400:
-                    raise SourceFetchError("FAOSTAT redirects are disabled", status_code=response.status_code, retryable=False)
+                    raise SourceFetchError(
+                        "FAOSTAT redirects are disabled",
+                        status_code=response.status_code,
+                        retryable=False,
+                    )
                 try:
                     response.raise_for_status()
                 except httpx.HTTPStatusError as exc:
                     raise SourceFetchError(
                         f"FAOSTAT returned HTTP {response.status_code}",
                         status_code=response.status_code,
-                        retryable=response.status_code in {408, 425, 429} or response.status_code >= 500,
+                        retryable=(
+                            response.status_code in {408, 425, 429}
+                            or response.status_code >= 500
+                        ),
                     ) from exc
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(body) + len(chunk) > self._max_response_bytes:
-                        raise SourceFetchError("FAOSTAT response exceeds the configured byte limit", retryable=False)
+                        raise SourceFetchError(
+                            "FAOSTAT response exceeds the configured byte limit",
+                            retryable=False,
+                        )
                     body.extend(chunk)
         except SourceFetchError:
             raise
