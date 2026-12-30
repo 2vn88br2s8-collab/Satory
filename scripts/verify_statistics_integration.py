@@ -596,7 +596,8 @@ async def run_check() -> None:
 
     engine.dispose()
     print(
-        "Statistics/catalog integration passed: World Bank + Eurostat + FRED observations, CKAN, OECD and UNdata; duplicate snapshots skipped."
+        "Statistics/catalog integration passed: World Bank, Eurostat, FRED, CKAN, "
+        "OECD and UNdata; duplicate snapshots skipped."
     )
 
 
