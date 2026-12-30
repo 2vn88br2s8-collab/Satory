@@ -264,6 +264,14 @@ def test_resolves_dimension_group_annotations_after_attribute_values():
         {"id": "group-note", "title": "Group note"},
     )
 
+    message["data"]["structures"][0]["attributes"]["dimensionGroup"] = []
+    message["data"]["dataSets"][0]["dimensionGroupAttributes"] = {"0:": [0]}
+    annotation_only = normalize_imf_data_message(message)[0]
+    assert annotation_only.dimension_group_attributes == {}
+    assert annotation_only.dimension_group_annotations == (
+        {"id": "group-note", "title": "Group note"},
+    )
+
 
 
 def test_rejects_out_of_range_annotation_reference():
