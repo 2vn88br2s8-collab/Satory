@@ -7,8 +7,8 @@ from satory.faostat import FAOSTATDataClient, parse_faostat_csv
 from satory.ingestion.models import SourceFetchError
 
 
-CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\\n"
-CSV += b"USA,United States,15,Wheat,5510,Production,2024,tonnes,123.5,A\\n"
+CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\n"
+CSV += b"USA,United States,15,Wheat,5510,Production,2024,tonnes,123.5,A\n"
 
 
 def test_parse_faostat_csv_preserves_domain_dimensions():
@@ -20,7 +20,7 @@ def test_parse_faostat_csv_preserves_domain_dimensions():
 
 def test_parse_faostat_csv_rejects_duplicate_headers_and_row_overflow():
     with pytest.raises(SourceFetchError, match="duplicate"):
-        parse_faostat_csv(b"Area,Area\\nUS,United States\\n")
+        parse_faostat_csv(b"Area,Area\nUS,United States\n")
     with pytest.raises(SourceFetchError, match="row limit"):
         parse_faostat_csv(CSV, max_rows=0)
 
