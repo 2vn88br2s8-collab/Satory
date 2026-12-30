@@ -463,3 +463,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added a Playwright browser regression test with mixed input records proving that unrelated, residential and unnamed records do not consume the cap, eligible records beyond those entries remain visible, and truncation is calculated after filtering.
 - Commits: helper `c7a053fee48a0777e6e635f1b1e665b6e1fab6bf`; integration `4b83ebe501310d95975abbf9107a50183665e680`; browser regression `d52d965d1ea5a0a7e26f3c77343da17c01395847`.
 - Exact-head CI is required; no test result is claimed yet. PR #2 remains Draft.
+
+
+## Exact-head CI #649 — public phone-directory regression — 30 December 2026
+
+- CI run `52721526978` completed successfully on exact PR head `3ef66406ba1360dfda4820b954c5b7a5b845febf`.
+- All four jobs passed: frontend production build, Python Ruff/pytest, Chromium/Playwright browser smoke (including the new filter-before-cap regression), and PostgreSQL 16/PostGIS schema plus persistent RSS ingestion.
+- The phone-directory selector regression now has an exact-head green CI result. This closes the specific 5,000-record filter-order test gap noted above.
+- PR #2 remains open, mergeable and Draft. Outstanding release gates remain live official IMF SDMX 3.0 observation validation, cached backend delivery for high-volume globe sources, and broader viewport/feature-detail integration coverage.
