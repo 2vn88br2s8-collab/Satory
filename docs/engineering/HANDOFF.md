@@ -197,3 +197,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - The implementation follows the current SDMX JSON data-message field guide: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ and annotation index guidance: https://docs.sdmx.org/latest/json/data_message/3_handling_indexes/. IMF-specific production response shape and semantics still require a representative official IMF fixture.
 - Commits: `324e3ba155cbe60e6b486ba186a2290fb47d0804`, `2ed6c399ffb9955c40b2eac3254c942788d8870e`, `82e09ae1c0df8f619bbcba499e72af5187da8f08`, `d11a88e9d8cbad09fc35525dd1c4eb4dd6043b0a`, `1a828478630e17296f084ee91128fe5bcc93eb59`, `276e7bb607a71d705eab501687cbfa0987db4d22`.
 - Next: verify the annotation payload against an official IMF SDMX 3.0 data response, run the focused IMF tests plus the batched full CI suite, and fix any runtime/schema mismatches. Keep PR #2 draft and IMF production endpoints disabled until those gates pass.
+
+
+
+## IMF annotation-table nullability and current validation checkpoint — 30 December 2026
+
+- Made the optional top-level SDMX `data.annotations` table accept both omission and explicit `null`; invalid non-array values and invalid annotation indexes still fail closed.
+- Latest feature head: `3ac814d45f5146c0faf9e949c3405639ef64b01f`. No `pull_request` or `push` Actions runs and no commit status checks are currently returned for this exact head. The only green feature CI run remains #590 on an earlier revision.
+- All annotation changes and handoff updates are pushed to the feature branch. Four touched Python files passed a static line-length check (<=100 characters); no Ruff, pytest, or PostgreSQL execution is claimed.
+- PR #2 remains draft and must not be merged until a fresh complete CI run passes and an official IMF SDMX response validates the response shape.
