@@ -169,7 +169,10 @@ class FakeClient:
 
 
 def test_faostat_service_runs_policy_preflight_then_persists_canonical_result():
-    ingestion, statistics, store, client = FakeIngestion(), FakeStatistics(), FakeStore(), FakeClient()
+    ingestion = FakeIngestion()
+    statistics = FakeStatistics()
+    store = FakeStore()
+    client = FakeClient()
     service = FAOSTATIngestionService(
         ingestion, statistics, store, "test-token", client
     )
@@ -185,7 +188,10 @@ def test_faostat_service_runs_policy_preflight_then_persists_canonical_result():
 
 
 def test_faostat_service_policy_denial_happens_before_network_or_storage():
-    ingestion, statistics, store, client = FakeIngestion(), FakeStatistics(False), FakeStore(), FakeClient()
+    ingestion = FakeIngestion()
+    statistics = FakeStatistics(False)
+    store = FakeStore()
+    client = FakeClient()
     service = FAOSTATIngestionService(
         ingestion, statistics, store, "test-token", client
     )
