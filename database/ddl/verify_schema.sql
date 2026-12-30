@@ -3,7 +3,9 @@ DECLARE
     table_count integer;
     required_extension text;
 BEGIN
-    FOREACH required_extension IN ARRAY ARRAY['pgcrypto', 'postgis', 'vector', 'pg_trgm', 'btree_gist']
+    FOREACH required_extension IN ARRAY ARRAY[
+        'pgcrypto', 'postgis', 'vector', 'pg_trgm', 'btree_gist'
+    ]
     LOOP
         IF NOT EXISTS (
             SELECT 1 FROM pg_extension WHERE extname = required_extension
