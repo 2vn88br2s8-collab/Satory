@@ -255,3 +255,6 @@ Event-linked lookup is available at authenticated, read-only `GET /api/v1/fact-c
 
 
 Event source coverage is available at authenticated read-only `GET /api/v1/news/events/{event_id}/coverage`. It summarizes currently linked publication versions, registered sources, publishers and event-document relation types, preserving source URLs and publication timestamps. Repeated relation rows for one document version are deduplicated. These counts describe coverage, not truth or independent corroboration; republications may share one origin. The endpoint does not create new event links or store article text.
+
+
+Near-duplicate headline discovery is a separate, conservative candidate signal in event coverage. It compares normalized article headlines across distinct publishers, requires sufficiently long titles and at least 0.92 character-sequence similarity, and ignores pairs published more than 72 hours apart when both timestamps are known. It does not compare or expose article bodies, does not prove that two articles contain the same reporting, and never infers a common origin; every candidate keeps `origin_status: unknown` for human review. Exact SHA-256 content matches remain a separate, stronger signal.
