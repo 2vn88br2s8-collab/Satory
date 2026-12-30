@@ -186,8 +186,11 @@ def test_redis_overpass_cache_discards_oversized_and_malformed_values():
     [
         "apartments",
         "bungalow",
+        "cabin",
         "detached",
         "dormitory",
+        "farm",
+        "ger",
         "house",
         "houseboat",
         "residential",
