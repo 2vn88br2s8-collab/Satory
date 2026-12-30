@@ -7,6 +7,7 @@ export default defineConfig({
   timeout: 45_000,
   use: {
     ...devices["Desktop Chrome"],
+    baseURL: "http://127.0.0.1:5173",
     launchOptions: { args: ["--use-gl=angle", "--use-angle=swiftshader"] },
     trace: "retain-on-failure",
   },
