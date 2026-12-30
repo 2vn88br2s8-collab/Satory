@@ -17,8 +17,8 @@ from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.community_api import router as community_router
 from satory.core.config import get_settings
-from satory.factcheck_api import router as factcheck_router
 from satory.db import check_database
+from satory.factcheck_api import router as factcheck_router
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
