@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -179,6 +180,4 @@ async def run_check() -> None:
 
 
 if __name__ == "__main__":
-    import asyncio
-
     asyncio.run(run_check())
