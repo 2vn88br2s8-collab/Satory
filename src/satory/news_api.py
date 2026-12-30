@@ -272,6 +272,16 @@ def event_source_coverage(
     rows = request.connection.execute(
         text(
             """
+            WITH linked_documents AS (
+                SELECT
+                    ed.document_version_id,
+                    array_agg(DISTINCT ed.relation_type)
+                        FILTER (WHERE ed.relation_type IS NOT NULL) AS relation_types,
+                    max(ed.relevance) AS relevance
+                FROM osint.event_documents AS ed
+                WHERE ed.event_id = :event_id
+                GROUP BY ed.document_version_id
+            )
             SELECT
                 e.id AS event_id,
                 current_event.title AS event_title,
@@ -286,8 +296,8 @@ def event_source_coverage(
                 COALESCE(sp.name, s.name) AS publisher_name,
                 s.country_code,
                 s.reliability_grade,
-                ed.relation_type,
-                ed.relevance,
+                linked_documents.relation_types,
+                linked_documents.relevance,
                 latest_fetch.content_sha256
             FROM osint.events AS e
             LEFT JOIN LATERAL (
@@ -297,9 +307,10 @@ def event_source_coverage(
                 ORDER BY ev.recorded_from DESC
                 LIMIT 1
             ) AS current_event ON true
-            LEFT JOIN osint.event_documents AS ed ON ed.event_id = e.id
+            LEFT JOIN linked_documents
+              ON TRUE
             LEFT JOIN osint.document_versions AS dv
-              ON dv.id = ed.document_version_id
+              ON dv.id = linked_documents.document_version_id
             LEFT JOIN osint.documents AS d
               ON d.id = dv.document_id
              AND d.current_version_id = dv.id
@@ -311,16 +322,18 @@ def event_source_coverage(
                 SELECT osint.article_content_fingerprint(dv.id) AS content_sha256
             ) AS latest_fetch ON true
             WHERE e.id = :event_id
-            ORDER BY ed.relevance DESC NULLS LAST, dv.published_at DESC NULLS LAST,
-                     dv.captured_at DESC NULLS LAST
-            LIMIT :limit
+            ORDER BY linked_documents.relevance DESC NULLS LAST,
+                     dv.published_at DESC NULLS LAST, dv.captured_at DESC NULLS LAST
+            LIMIT :fetch_limit
             """
         ),
-        {"event_id": event_id, "limit": limit},
+        {"event_id": event_id, "fetch_limit": limit + 1},
     ).mappings().all()
 
     if not rows:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+    items_truncated = len(rows) > limit
+    rows = rows[:limit]
 
     items_by_document: dict[UUID, dict[str, Any]] = {}
     for row in rows:
@@ -354,9 +367,13 @@ def event_source_coverage(
                 ),
             }
             items_by_document[document_version_id] = item
-        relation_type = row["relation_type"]
-        if relation_type and relation_type not in item["relation_types"]:
-            item["relation_types"].append(relation_type)
+        relation_types = row.get("relation_types") or []
+        legacy_relation_type = row.get("relation_type")
+        if legacy_relation_type and legacy_relation_type not in relation_types:
+            relation_types = [*relation_types, legacy_relation_type]
+        for relation_type in relation_types:
+            if relation_type and relation_type not in item["relation_types"]:
+                item["relation_types"].append(relation_type)
         if row["relevance"] is not None and (
             item["link_relevance"] is None or float(row["relevance"]) > item["link_relevance"]
         ):
@@ -479,6 +496,9 @@ def event_source_coverage(
         "event_id": str(event_id),
         "event_title": rows[0]["event_title"],
         "publication_count": len(items),
+        "item_limit": limit,
+        "items_truncated": items_truncated,
+        "coverage_truncated": items_truncated,
         "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
         "exact_duplicate_group_count": len(duplicate_groups),
