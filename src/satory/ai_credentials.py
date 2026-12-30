@@ -1,15 +1,12 @@
 import base64
 import binascii
 import secrets
-
-from cryptography.exceptions import InvalidTag
 from dataclasses import dataclass
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from pydantic import SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class CredentialVaultError(ValueError):
@@ -37,7 +34,9 @@ class AICredentialVault:
             else encoded_key
         )
         try:
-            key = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+            key = base64.b64decode(
+                value + "=" * (-len(value) % 4), altchars=b"-_", validate=True
+            )
         except (ValueError, binascii.Error) as exc:
             raise CredentialVaultError(
                 "AI credential encryption key must be URL-safe base64"
