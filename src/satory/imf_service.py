@@ -103,6 +103,12 @@ class IMFIngestionService:
                 dimensions = tuple(
                     UNDataDimension(code=code, value=value, label=None)
                     for code, value in sorted(item.dimensions.items())
+                ) + (
+                    UNDataDimension(
+                        code="IMF_MEASURE",
+                        value=item.measure_code,
+                        label=None,
+                    ),
                 )
                 indicator_code = (
                     item.dimensions.get(indicator_dimension)
