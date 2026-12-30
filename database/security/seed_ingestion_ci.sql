@@ -200,3 +200,18 @@ VALUES (
     '{"query":"*:*","rows":1,"max_pages":1}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic Eurostat JSON-stat endpoint for statistics persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000126',
+    '00000000-0000-4000-8000-000000000120',
+    'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ci_nama_gdp',
+    'rest',
+    'eurostat_jsonstat',
+    true,
+    '{"dataset_code":"ci_nama_gdp","filters":{},"language":"EN"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
