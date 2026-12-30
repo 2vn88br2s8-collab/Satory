@@ -10,7 +10,7 @@ type TokenResponse = {
   expires_in?: number;
 };
 
-const issuer = (import.meta.env.VITE_OIDC_ISSUER ?? "").replace(/\/+$/, "");
+const issuer = import.meta.env.VITE_OIDC_ISSUER ?? "";
 const clientId = import.meta.env.VITE_OIDC_CLIENT_ID ?? "";
 const audience = import.meta.env.VITE_OIDC_AUDIENCE ?? "";
 const redirectUri = import.meta.env.VITE_OIDC_REDIRECT_URI ?? window.location.origin + window.location.pathname;
