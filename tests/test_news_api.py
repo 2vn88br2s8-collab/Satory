@@ -105,3 +105,20 @@ def test_news_feed_rejects_reversed_time_range():
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 422
+
+
+def test_news_feed_applies_source_and_viewport_filters():
+    client, connection = _client()
+    try:
+        response = client.get(
+            "/api/v1/news/events?source=Public%20Radio&west=20&south=40&east=35&north=55"
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert connection.parameters["source"] == "Public Radio"
+    assert connection.parameters["west"] == 20
+    assert connection.parameters["north"] == 55
+    assert "ST_Intersects" in connection.statement
+    assert "s.name ILIKE" in connection.statement
