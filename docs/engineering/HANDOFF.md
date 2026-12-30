@@ -453,3 +453,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - This is the first full CI run validating the public phone-directory result-cap correction from commit `3d9eb43fe9d0a7af0d46599a6bf0cde90a7e548e` and the accompanying handoff commit.
 - CI coverage still does not include a targeted assertion for the specific 5,000-record filtering edge case. Live official IMF SDMX 3.0 observation validation and cached backend delivery for high-volume globe layers remain open release gates.
 - PR #2 remains open, mergeable and Draft; do not merge until remaining release gates are addressed.
+
+
+## Public phone-directory regression coverage — 30 December 2026
+
+- Extracted the public telephone POI selection policy into `frontend/src/phone-directory.ts` so it can be tested independently of Cesium rendering.
+- The selector now explicitly requires a name (`name` or `name:en`), a phone/contact:phone value and a public POI category; it excludes residential house/building tags, then applies the display limit and reports truncation based on eligible candidates.
+- Wired the selector into the telephone-directory thematic layer. Other OSM thematic layers retain their existing 5,000-element cap behavior.
+- Added a Playwright browser regression test with mixed input records proving that unrelated, residential and unnamed records do not consume the cap, eligible records beyond those entries remain visible, and truncation is calculated after filtering.
+- Commits: helper `c7a053fee48a0777e6e635f1b1e665b6e1fab6bf`; integration `4b83ebe501310d95975abbf9107a50183665e680`; browser regression `d52d965d1ea5a0a7e26f3c77343da17c01395847`.
+- Exact-head CI is required; no test result is claimed yet. PR #2 remains Draft.
