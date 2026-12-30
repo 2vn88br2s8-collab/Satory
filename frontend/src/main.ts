@@ -67,6 +67,44 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
   "places-and-landmarks": { color: Color.fromCssColorString("#67d6a3"), size: 7 },
   "telephone-directory": { color: Color.fromCssColorString("#f0c35a"), size: 10 },
 };
+const MAX_OVERPASS_RESPONSE_BYTES = 8 * 1024 * 1024;
+
+async function readBoundedJson<T>(response: Response): Promise<T> {
+  const declaredLength = Number(response.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_OVERPASS_RESPONSE_BYTES) {
+    throw new Error("Overpass response exceeds the 8 MiB limit.");
+  }
+  if (!response.body) throw new Error("Overpass returned an empty response.");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_OVERPASS_RESPONSE_BYTES) {
+        await reader.cancel("Response size limit exceeded");
+        throw new Error("Overpass response exceeds the 8 MiB limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch {
+    throw new Error("Overpass returned invalid JSON.");
+  }
+}
+
 function status(message: string, error = false): void {
   const node = document.querySelector<HTMLDivElement>("#layer-status");
   if (node) { node.textContent = message; node.dataset.state = error ? "error" : "info"; }
@@ -169,7 +207,7 @@ async function refreshIndustrial(): Promise<void> {
         body: new URLSearchParams({ data: query }), signal: controller.signal,
       });
       if (!response.ok) throw new Error("Overpass HTTP " + response.status);
-      payload = await response.json() as { elements?: unknown[] };
+      payload = await readBoundedJson<{ elements?: unknown[] }>(response);
       break;
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -268,7 +306,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
         signal: controller.signal,
       });
       if (!response.ok) throw new Error("Overpass HTTP " + response.status);
-      payload = await response.json() as { elements?: unknown[] };
+      payload = await readBoundedJson<{ elements?: unknown[] }>(response);
       break;
     } catch (error) {
       if (controller.signal.aborted) return;
