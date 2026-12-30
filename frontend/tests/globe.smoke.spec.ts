@@ -4,6 +4,21 @@ test("globe shell renders and thematic layer controls remain interactive", async
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Слои планеты" })).toBeVisible();
   await expect(page.locator("#globe")).toBeVisible();
+  const expectedLayers = [
+    "earthquakes",
+    "weather-alerts",
+    "industrial-sites",
+    "mineral-resources",
+    "economic-zones",
+    "government-institutions",
+    "places-and-landmarks",
+    "telephone-directory",
+  ];
+  await expect(page.locator("[data-layer]")).toHaveCount(expectedLayers.length);
+  for (const layer of expectedLayers) {
+    await expect(page.locator(`[data-layer="${layer}"]`)).toBeVisible();
+    await expect(page.locator(`[data-layer="${layer}"]`)).not.toBeChecked();
+  }
   const government = page.locator('[data-layer="government-institutions"]');
   await government.check();
   await expect(government).toBeChecked();
