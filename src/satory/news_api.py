@@ -1,0 +1,178 @@
+"""Authenticated, read-only news and geolocated event feed."""
+
+from datetime import datetime
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
+
+from satory.auth import AuthenticatedRequest, get_request_context
+
+router = APIRouter(prefix="/api/v1/news", tags=["news"])
+
+
+@router.get("/events")
+def news_events(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    q: Annotated[str | None, Query(max_length=300)] = None,
+    event_type: Annotated[str | None, Query(max_length=60)] = None,
+    source_id: UUID | None = None,
+    country_code: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    west: Annotated[float | None, Query(ge=-180, le=180)] = None,
+    south: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    east: Annotated[float | None, Query(ge=-180, le=180)] = None,
+    north: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    geolocated_only: bool = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict[str, Any]:
+    """Return event-linked public source articles with provenance and optional geometry."""
+    if start_at is not None and end_at is not None and start_at > end_at:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_at must not be after end_at",
+        )
+    bounds = (west, south, east, north)
+    if any(value is not None for value in bounds):
+        if any(value is None for value in bounds):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="west, south, east and north must be supplied together",
+            )
+        if south >= north or west == east:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="invalid geographic bounds",
+            )
+
+    rows = request.connection.execute(
+        text(
+            """
+            SELECT
+                e.id AS event_id,
+                ev.title,
+                ev.description,
+                ev.event_type,
+                ev.status AS event_status,
+                ev.occurred_from,
+                ev.occurred_to,
+                dv.id AS document_version_id,
+                dv.title AS article_title,
+                dv.body_text AS article_summary,
+                dv.language,
+                dv.published_at,
+                dv.captured_at,
+                d.canonical_url AS source_url,
+                s.id AS source_id,
+                s.name AS source_name,
+                s.country_code,
+                s.reliability_grade,
+                ev.metadata AS event_metadata,
+                ST_AsGeoJSON(loc.geom)::jsonb AS geometry,
+                loc.location_role,
+                loc.precision_level,
+                loc.accuracy_m
+            FROM osint.events AS e
+            JOIN osint.event_versions AS ev
+              ON ev.event_id = e.id AND ev.recorded_to IS NULL
+            JOIN osint.event_documents AS ed ON ed.event_id = e.id
+            JOIN osint.document_versions AS dv ON dv.id = ed.document_version_id
+            JOIN osint.documents AS d ON d.id = dv.document_id AND d.status = 'active'
+            JOIN osint.sources AS s ON s.id = d.source_id AND s.status = 'active'
+            LEFT JOIN LATERAL (
+                SELECT el.geom, el.location_role, el.precision_level, el.accuracy_m
+                FROM osint.event_locations AS el
+                WHERE el.event_id = e.id AND el.geom IS NOT NULL
+                ORDER BY el.recorded_from DESC, el.id DESC
+                LIMIT 1
+            ) AS loc ON true
+            WHERE (
+                CAST(:q AS text) IS NULL
+                OR concat_ws(' ', ev.title, ev.description, dv.title, dv.body_text)
+                    ILIKE '%' || CAST(:q AS text) || '%'
+            )
+              AND (CAST(:event_type AS text) IS NULL OR ev.event_type = :event_type)
+              AND (CAST(:source_id AS uuid) IS NULL OR s.id = :source_id)
+              AND (CAST(:country_code AS text) IS NULL OR s.country_code = :country_code)
+              AND (
+                  CAST(:start_at AS timestamptz) IS NULL
+                  OR COALESCE(ev.occurred_to, ev.occurred_from, dv.published_at)
+                      >= CAST(:start_at AS timestamptz)
+              )
+              AND (
+                  CAST(:end_at AS timestamptz) IS NULL
+                  OR COALESCE(ev.occurred_from, dv.published_at, dv.captured_at)
+                      <= CAST(:end_at AS timestamptz)
+              )
+              AND (NOT :geolocated_only OR loc.geom IS NOT NULL)
+              AND (
+                  CAST(:west AS double precision) IS NULL
+                  OR ST_Intersects(
+                      loc.geom,
+                      CASE
+                        WHEN :west <= :east
+                        THEN ST_MakeEnvelope(:west, :south, :east, :north, 4326)
+                        ELSE ST_Union(
+                          ST_MakeEnvelope(:west, :south, 180, :north, 4326),
+                          ST_MakeEnvelope(-180, :south, :east, :north, 4326)
+                        )
+                      END
+                  )
+              )
+            ORDER BY COALESCE(dv.published_at, ev.occurred_from, dv.captured_at) DESC,
+                     dv.captured_at DESC
+            LIMIT :limit
+            """
+        ),
+        {
+            "q": q.strip() if q and q.strip() else None,
+            "event_type": event_type,
+            "source_id": source_id,
+            "country_code": country_code.upper() if country_code else None,
+            "start_at": start_at,
+            "end_at": end_at,
+            "west": west,
+            "south": south,
+            "east": east,
+            "north": north,
+            "geolocated_only": geolocated_only,
+            "limit": limit,
+        },
+    ).mappings().all()
+
+    items = []
+    for row in rows:
+        geometry = row["geometry"]
+        items.append(
+            {
+                "event_id": str(row["event_id"]),
+                "title": row["title"] or row["article_title"] or "Без заголовка",
+                "description": row["description"] or row["article_summary"],
+                "event_type": row["event_type"],
+                "event_status": row["event_status"],
+                "occurred_from": row["occurred_from"],
+                "occurred_to": row["occurred_to"],
+                "published_at": row["published_at"],
+                "collected_at": row["captured_at"],
+                "language": row["language"],
+                "source": {
+                    "id": str(row["source_id"]),
+                    "name": row["source_name"],
+                    "url": row["source_url"],
+                    "country_code": row["country_code"],
+                    "reliability_grade": row["reliability_grade"],
+                },
+                "location": {
+                    "geometry": geometry,
+                    "role": row["location_role"],
+                    "precision": row["precision_level"],
+                    "accuracy_m": row["accuracy_m"],
+                }
+                if geometry
+                else None,
+                "metadata": row["event_metadata"] or {},
+            }
+        )
+    return {"count": len(items), "items": items}
