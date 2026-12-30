@@ -5,6 +5,9 @@ from uuid import uuid4
 
 import httpx
 
+from satory.catalog_repository import PostgresCatalogRepository
+from satory.ckan import CKANCatalogClient
+from satory.ckan_service import CKANCatalogIngestionService
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
@@ -61,11 +64,18 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             MultiSourceAdapter(client),
             object_store,
         )
+        statistics_repository = PostgresStatisticsRepository(engine)
         world_bank_service = WorldBankIngestionService(
             repository,
-            PostgresStatisticsRepository(engine),
+            statistics_repository,
             object_store,
             WorldBankIndicatorsClient(client=client),
+        )
+        ckan_service = CKANCatalogIngestionService(
+            repository,
+            PostgresCatalogRepository(engine),
+            object_store,
+            CKANCatalogClient(client=client),
         )
         article_service = ArticleFetchService(
             repository, object_store, PolicyAwareArticleFetcher()
@@ -125,6 +135,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     endpoint = repository.get_enabled_endpoint(job.object_id)
                     if endpoint.format == "worldbank_json":
                         await world_bank_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "ckan_catalog_json":
+                        await ckan_service.fetch_endpoint(job.object_id)
                     else:
                         await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
