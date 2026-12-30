@@ -315,3 +315,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Ruff specified that `satory.imf_service` must be ordered between the FRED service and `satory.ingestion.article_fetcher`, not after `satory.ingestion.service`. Corrected the import order without changing runtime behavior.
 - Fix committed as `1510c47a49e2407cd4ab3d078b590ad0d809c891`. Fresh CI on the new exact head is required; no Python test pass is claimed yet.
 - PR #2 remains Draft. Continue only after the new Python lint/test and PostgreSQL/frontend jobs complete.
+
+## 3D globe: industry, mineral resources and economic zones — 30 December 2026
+
+- Added independent Cesium toggles for industrial facilities, critical mineral resources and special economic zones.
+- Industrial facilities: OpenStreetMap Overpass queries the visible viewport only at regional zoom (maximum 18 degrees); two public Overpass instances are tried sequentially. Query covers industrial facility tags, works, petroleum wells and power plants. Ways/relations are represented by centre points; OSM coverage varies by country.
+- Mineral resources: USGS global critical-minerals FeatureServer point layer. Selected mines, deposits, districts and regions across 22 mineral groups; source information is largely 2017-era and locations may be approximate. Not a complete current inventory.
+- Economic zones: World Bank Global SEZ FeatureServer point layer, 586 researched zones in the 2021 dataset. World Bank describes this as a subset of an estimated 3,500–4,000 global zones. Point geometry, not legal boundaries.
+- Added per-layer status/error feedback, attribution and README/catalog notes on data provenance and coverage.
+- Sources: https://wiki.openstreetmap.org/wiki/Overpass_API ; https://www.usgs.gov/data/global-distribution-selected-mines-deposits-and-districts-critical-minerals ; https://datacatalog.worldbank.org/search/dataset/0037742/special-economic-zones-sez ; https://sustainablefinance.ox.ac.uk/research/spatial-finance/geoasset-databases/ ; https://api.globalenergymonitor.org/openapi.json .
+- Source changes are authored but not yet browser/CORS tested or CI-verified. Next: frontend build and full CI on exact new head; test Overpass and both ArcGIS GeoJSON endpoints, then move requests behind cached Satory ingestion/API before production.
