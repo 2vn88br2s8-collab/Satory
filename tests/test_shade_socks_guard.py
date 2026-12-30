@@ -1,0 +1,34 @@
+from infra.shade.tor.socks_guard import peer_allowed, valid_onion_target
+
+VALID_ONION = "a" * 56 + ".onion"
+
+
+def test_guard_accepts_only_v3_onion_http_targets() -> None:
+    assert valid_onion_target(VALID_ONION, 80)
+    assert valid_onion_target(VALID_ONION.upper(), 443)
+
+
+def test_guard_rejects_clearnet_invalid_hosts_and_unsupported_ports() -> None:
+    for host, port in (
+        ("example.com", 443),
+        ("a" * 55 + ".onion", 80),
+        ("a" * 56 + ".onion.evil.test", 443),
+        ("a" * 56 + ".onion", 53),
+        ("a" * 56 + ".onion", 8080),
+        ("127.0.0.1", 80),
+        ("b" * 56 + ".onion", 0),
+    ):
+        assert not valid_onion_target(host, port)
+
+
+def test_guard_accepts_only_clients_in_the_session_subnet() -> None:
+    cidr = "172.30.80.0/28"
+    assert peer_allowed("172.30.80.3", cidr)
+    assert not peer_allowed("172.30.81.3", cidr)
+    assert not peer_allowed("8.8.8.8", cidr)
+    assert not peer_allowed("not-an-ip", cidr)
+
+
+def test_guard_rejects_invalid_session_networks() -> None:
+    assert not peer_allowed("172.30.80.3", "172.30.80.1/28")
+    assert not peer_allowed("172.30.80.3", "invalid")
