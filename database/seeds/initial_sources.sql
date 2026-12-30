@@ -454,3 +454,72 @@ VALUES
     '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"catalog metadata only; follow each agency dataset URL and licence"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Institutional identities for national catalogue publishers and commercial data vendors.
+INSERT INTO osint.source_publishers (
+    id, name, publisher_type, country_code, website_url, description
+)
+VALUES
+('00000000-0000-4000-8000-000000000600','UK Government — data.gov.uk','government','GB','https://www.data.gov.uk/','National public data catalogue publisher'),
+('00000000-0000-4000-8000-000000000601','Government of Canada — Open Government Portal','government','CA','https://open.canada.ca/','Federal open data catalogue publisher'),
+('00000000-0000-4000-8000-000000000602','New Zealand Government — data.govt.nz','government','NZ','https://www.data.govt.nz/','National public data catalogue publisher'),
+('00000000-0000-4000-8000-000000000603','Australian Government — data.gov.au','government','AU','https://data.gov.au/','Federal public data catalogue publisher'),
+('00000000-0000-4000-8000-000000000604','United States Government — Data.gov','government','US','https://data.gov/','Federal public data catalogue publisher'),
+('00000000-0000-4000-8000-000000000610','Bloomberg','commercial_vendor',NULL,'https://www.bloomberg.com/professional/solution/bloomberg-terminal/','Financial market data and analytics; API and redistribution require contract review'),
+('00000000-0000-4000-8000-000000000611','LSEG','commercial_vendor',NULL,'https://www.lseg.com/en/data-analytics','Financial and market data; API and redistribution require contract review'),
+('00000000-0000-4000-8000-000000000612','S&P Global Market Intelligence','commercial_vendor',NULL,'https://www.spglobal.com/marketintelligence/','Company, financial and industry intelligence; licensed access'),
+('00000000-0000-4000-8000-000000000613','Moody’s','commercial_vendor',NULL,'https://www.moodys.com/','Credit ratings, risk and economic data; licensed access'),
+('00000000-0000-4000-8000-000000000614','Fitch Ratings','commercial_vendor',NULL,'https://www.fitchratings.com/','Credit ratings and risk research; licensed access'),
+('00000000-0000-4000-8000-000000000615','FactSet','commercial_vendor',NULL,'https://www.factset.com/','Financial data and analytics; API and redistribution require contract review'),
+('00000000-0000-4000-8000-000000000616','ICE Data Services','commercial_vendor',NULL,'https://www.ice.com/market-data','Market and reference data; licensed access'),
+('00000000-0000-4000-8000-000000000617','Morningstar','commercial_vendor',NULL,'https://www.morningstar.com/business','Investment and fund data; licensed access'),
+('00000000-0000-4000-8000-000000000618','Oxford Economics','commercial_vendor',NULL,'https://www.oxfordeconomics.com/','Economic forecasts and country analysis; licensed access'),
+('00000000-0000-4000-8000-000000000619','Economist Intelligence Unit','commercial_vendor',NULL,'https://www.eiu.com/','Country risk and economic analysis; licensed access'),
+('00000000-0000-4000-8000-000000000620','CEIC Data','commercial_vendor',NULL,'https://www.ceicdata.com/','Macroeconomic and industry data; licensed access'),
+('00000000-0000-4000-8000-000000000621','Haver Analytics','commercial_vendor',NULL,'https://www.haver.com/','Economic and financial time series; licensed access'),
+('00000000-0000-4000-8000-000000000622','PitchBook','commercial_vendor',NULL,'https://pitchbook.com/','Private capital and company research; licensed access'),
+('00000000-0000-4000-8000-000000000623','CB Insights','commercial_vendor',NULL,'https://www.cbinsights.com/','Private company and technology market intelligence; licensed access'),
+('00000000-0000-4000-8000-000000000624','Euromonitor International','commercial_vendor',NULL,'https://www.euromonitor.com/','Consumer, industry and market research; licensed access'),
+('00000000-0000-4000-8000-000000000625','Rystad Energy','commercial_vendor',NULL,'https://www.rystadenergy.com/','Energy market and asset analytics; licensed access'),
+('00000000-0000-4000-8000-000000000626','Wood Mackenzie','commercial_vendor',NULL,'https://www.woodmac.com/','Energy, metals and commodity research; licensed access'),
+('00000000-0000-4000-8000-000000000627','Gallup','commercial_vendor',NULL,'https://www.gallup.com/','Polling and public opinion research; licensing varies'),
+('00000000-0000-4000-8000-000000000628','Ipsos','commercial_vendor',NULL,'https://www.ipsos.com/','Polling and market research; licensing varies'),
+('00000000-0000-4000-8000-000000000629','YouGov','commercial_vendor',NULL,'https://yougov.com/','Polling and public opinion data; licensing varies')
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE osint.sources SET publisher_id = '00000000-0000-4000-8000-000000000600'
+WHERE id = '00000000-0000-4000-8000-000000000400';
+UPDATE osint.sources SET publisher_id = '00000000-0000-4000-8000-000000000601'
+WHERE id = '00000000-0000-4000-8000-000000000402';
+UPDATE osint.sources SET publisher_id = '00000000-0000-4000-8000-000000000602'
+WHERE id = '00000000-0000-4000-8000-000000000410';
+UPDATE osint.sources SET publisher_id = '00000000-0000-4000-8000-000000000603'
+WHERE id = '00000000-0000-4000-8000-000000000412';
+UPDATE osint.sources SET publisher_id = '00000000-0000-4000-8000-000000000604'
+WHERE id = '00000000-0000-4000-8000-000000000414';
+
+-- Commercial providers are registry entries only: no endpoint is enabled and no contract is assumed.
+INSERT INTO osint.sources (id, publisher_id, name, source_type, status, coverage_topics)
+VALUES
+('00000000-0000-4000-8000-000000000630','00000000-0000-4000-8000-000000000610','Bloomberg data products','commercial_data','candidate',ARRAY['markets','macroeconomics','companies','fixed_income']),
+('00000000-0000-4000-8000-000000000631','00000000-0000-4000-8000-000000000611','LSEG data products','commercial_data','candidate',ARRAY['markets','macroeconomics','companies','risk']),
+('00000000-0000-4000-8000-000000000632','00000000-0000-4000-8000-000000000612','S&P Global Market Intelligence data','commercial_data','candidate',ARRAY['companies','credit','industry','commodities']),
+('00000000-0000-4000-8000-000000000633','00000000-0000-4000-8000-000000000613','Moody’s data products','commercial_data','candidate',ARRAY['credit','risk','macroeconomics']),
+('00000000-0000-4000-8000-000000000634','00000000-0000-4000-8000-000000000614','Fitch data products','commercial_data','candidate',ARRAY['credit','risk','sovereign']),
+('00000000-0000-4000-8000-000000000635','00000000-0000-4000-8000-000000000615','FactSet data products','commercial_data','candidate',ARRAY['markets','companies','portfolio']),
+('00000000-0000-4000-8000-000000000636','00000000-0000-4000-8000-000000000616','ICE Data products','commercial_data','candidate',ARRAY['markets','fixed_income','commodities']),
+('00000000-0000-4000-8000-000000000637','00000000-0000-4000-8000-000000000617','Morningstar data products','commercial_data','candidate',ARRAY['funds','equities','investment']),
+('00000000-0000-4000-8000-000000000638','00000000-0000-4000-8000-000000000618','Oxford Economics data products','commercial_data','candidate',ARRAY['macroeconomics','forecasts','country_risk']),
+('00000000-0000-4000-8000-000000000639','00000000-0000-4000-8000-000000000619','EIU data products','commercial_data','candidate',ARRAY['country_risk','macroeconomics','forecasts']),
+('00000000-0000-4000-8000-000000000640','00000000-0000-4000-8000-000000000620','CEIC data products','commercial_data','candidate',ARRAY['macroeconomics','industry','markets']),
+('00000000-0000-4000-8000-000000000641','00000000-0000-4000-8000-000000000621','Haver Analytics data products','commercial_data','candidate',ARRAY['macroeconomics','financial_series']),
+('00000000-0000-4000-8000-000000000642','00000000-0000-4000-8000-000000000622','PitchBook data products','commercial_data','candidate',ARRAY['private_equity','venture_capital','companies']),
+('00000000-0000-4000-8000-000000000643','00000000-0000-4000-8000-000000000623','CB Insights data products','commercial_data','candidate',ARRAY['startups','technology','venture_capital']),
+('00000000-0000-4000-8000-000000000644','00000000-0000-4000-8000-000000000624','Euromonitor data products','commercial_data','candidate',ARRAY['consumer','industry','markets']),
+('00000000-0000-4000-8000-000000000645','00000000-0000-4000-8000-000000000625','Rystad Energy data products','commercial_data','candidate',ARRAY['energy','oil_gas','renewables']),
+('00000000-0000-4000-8000-000000000646','00000000-0000-4000-8000-000000000626','Wood Mackenzie data products','commercial_data','candidate',ARRAY['energy','metals','commodities']),
+('00000000-0000-4000-8000-000000000647','00000000-0000-4000-8000-000000000627','Gallup data products','commercial_data','candidate',ARRAY['polling','public_opinion','social']),
+('00000000-0000-4000-8000-000000000648','00000000-0000-4000-8000-000000000628','Ipsos data products','commercial_data','candidate',ARRAY['polling','public_opinion','market_research']),
+('00000000-0000-4000-8000-000000000649','00000000-0000-4000-8000-000000000629','YouGov data products','commercial_data','candidate',ARRAY['polling','public_opinion','consumer'])
+ON CONFLICT (id) DO NOTHING;
