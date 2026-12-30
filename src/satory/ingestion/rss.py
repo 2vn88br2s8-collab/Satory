@@ -110,6 +110,7 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
         metadata = {"entry_index": str(index), "feed_format": root_name}
         if cap_alert is not None:
             metadata.update(cap_alert)
+            metadata["provider"] = "Common Alerting Protocol"
             cap_fields = cap_alert.get("cap_alert", {})
             external_id = cap_fields.get("identifier") or external_id
             link = cap_alert.get("alert_web") or link
