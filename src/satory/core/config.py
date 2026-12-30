@@ -99,6 +99,7 @@ class Settings(BaseSettings):
     fred_api_token: str | None = None
     ai_zero_cost: bool = True
     ai_providers: list[AIProviderConfig] = Field(default_factory=list)
+    ai_credentials_encryption_key: SecretStr | None = None
 
     @field_validator("cors_allowed_origins")
     @classmethod
