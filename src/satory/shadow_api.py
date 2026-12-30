@@ -1,4 +1,4 @@
-"""Anonymous Shadow session HTTP endpoints with strict browser cookie controls.
+"""Anonymous Shade session HTTP endpoints with strict browser cookie controls.
 
 This module handles session capabilities only. It does not proxy pages, accept
 destinations, or retain user/browsing metadata.
@@ -18,8 +18,8 @@ from satory.shadow_redis import (
     ShadowSessionError,
 )
 
-COOKIE_NAME = "satory_shadow"
-COOKIE_PATH = "/api/v1/shadow"
+COOKIE_NAME = "satory_shade"
+COOKIE_PATH = "/api/v1/shade"
 SESSION_TTL_SECONDS = 900
 
 
@@ -45,21 +45,21 @@ def _origin_allowed(request: Request, allowed_origins: set[str]) -> bool:
     return normalized == f"{base.scheme}://{base.netloc}"
 
 
-def create_shadow_router(
+def create_shade_router(
     broker: RedisShadowSessionBroker,
     *,
     allowed_origins: set[str] | None = None,
     secure_cookie: bool = True,
 ) -> APIRouter:
     """Create cookie-only anonymous session routes; never return the token."""
-    router = APIRouter(prefix="/api/v1/shadow", tags=["shadow"])
+    router = APIRouter(prefix="/api/v1/shade", tags=["shade"])
     origins = allowed_origins or set()
 
     def require_same_origin(request: Request) -> None:
         if not _origin_allowed(request, origins):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Shadow session request origin is not allowed",
+                detail="Shade session request origin is not allowed",
             )
 
     @router.post("/session", status_code=status.HTTP_201_CREATED)
@@ -70,12 +70,12 @@ def create_shadow_router(
         except ShadowSessionCapacityError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shadow is temporarily at capacity",
+                detail="Shade is temporarily at capacity",
             ) from exc
         except RedisError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shadow session service unavailable",
+                detail="Shade session service unavailable",
             ) from exc
         response.set_cookie(
             key=COOKIE_NAME,
@@ -96,14 +96,14 @@ def create_shadow_router(
         if not token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Shadow session is missing or expired",
+                detail="Shade session is missing or expired",
             )
         try:
             session = broker.validate(token)
         except ShadowSessionError as exc:
             invalid = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                content={"detail": "Shadow session is missing or expired"},
+                content={"detail": "Shade session is missing or expired"},
                 headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
             )
             invalid.delete_cookie(
@@ -117,7 +117,7 @@ def create_shadow_router(
         except RedisError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shadow session service unavailable",
+                detail="Shade session service unavailable",
             ) from exc
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
@@ -135,7 +135,7 @@ def create_shadow_router(
             except RedisError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Shadow session service unavailable",
+                    detail="Shade session service unavailable",
                 ) from exc
         response.delete_cookie(
             COOKIE_NAME,
