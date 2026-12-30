@@ -26,11 +26,12 @@ class FakeEngine:
         self.networks[name] = {"subnet": subnet, "labels": labels, "internal": internal}
 
     async def create_gateway(self, name, image, egress_network, subnet, labels, *,
-                             memory_bytes, pids_limit):
+                             memory_bytes, pids_limit, transport="direct", bridge_lines=()):
         assert image == "satori-shade-tor:test"
         assert egress_network in self.networks
         assert self.networks[egress_network]["internal"] is False
         assert memory_bytes == 536_870_912 and pids_limit == 128
+        assert transport == "direct" and bridge_lines == ()
         self.gateways[name] = {"egress": egress_network, "subnet": subnet, "labels": labels}
 
     async def connect_gateway(self, name, session_network):
