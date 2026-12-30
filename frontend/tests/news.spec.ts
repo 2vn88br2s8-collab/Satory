@@ -87,7 +87,6 @@ test("event coverage explains partial results, duplicates and recorded provenanc
       interpretation: "Counts do not prove truth.",
     });
   });
-  const output = page.locator("body").append;
   await page.locator("body").evaluate((body, markup) => {
     const node = document.createElement("section");
     node.id = "coverage-test";
