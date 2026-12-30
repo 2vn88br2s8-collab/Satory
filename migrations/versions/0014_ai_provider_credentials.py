@@ -21,10 +21,10 @@ def upgrade() -> None:
             workspace_id uuid REFERENCES osint.workspaces(id) ON DELETE CASCADE,
             provider_id varchar(64) NOT NULL
                 CHECK (provider_id ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
-            ciphertext bytea NOT NULL,
+            ciphertext bytea NOT NULL CHECK (octet_length(ciphertext) >= 16),
             nonce bytea NOT NULL CHECK (octet_length(nonce) = 12),
             key_version smallint NOT NULL DEFAULT 1 CHECK (key_version = 1),
-            key_last_four varchar(4) NOT NULL,
+            key_last_four varchar(4) NOT NULL CHECK (length(key_last_four) = 4),
             created_by uuid NOT NULL REFERENCES osint.app_users(id),
             created_at timestamptz NOT NULL DEFAULT now(),
             updated_at timestamptz NOT NULL DEFAULT now(),
