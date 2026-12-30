@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
+from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
 from satory.auth import AuthenticatedRequest, get_request_context
@@ -14,15 +16,24 @@ from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
 from satory.overpass import OverpassService
 from satory.rate_limit import SlidingWindowRateLimiter
+from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
 overpass_service = OverpassService()
-osm_rate_limiter = SlidingWindowRateLimiter(
-    limit=settings.osm_rate_limit_requests,
-    window_seconds=settings.osm_rate_limit_window_seconds,
+osm_rate_limiter = (
+    RedisSlidingWindowRateLimiter(
+        settings.redis_url,
+        limit=settings.osm_rate_limit_requests,
+        window_seconds=settings.osm_rate_limit_window_seconds,
+    )
+    if settings.redis_url
+    else SlidingWindowRateLimiter(
+        limit=settings.osm_rate_limit_requests,
+        window_seconds=settings.osm_rate_limit_window_seconds,
+    )
 )
 app = FastAPI(
     title=settings.app_name,
@@ -140,7 +151,15 @@ async def osm_map_layer(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid map bounding box",
         )
-    retry_after = osm_rate_limiter.check(str(request.user_id))
+    try:
+        retry_after = await run_in_threadpool(
+            osm_rate_limiter.check, str(request.user_id)
+        )
+    except RedisError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="shared rate-limit service unavailable",
+        ) from exc
     if retry_after is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
