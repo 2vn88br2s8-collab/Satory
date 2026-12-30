@@ -10,6 +10,7 @@ from satory.overpass import (
     _build_query,
 )
 
+
 def test_bbox_and_query_templates_are_bounded_and_fixed():
     assert _bbox_text(10, 20, 11, 21) == "20.00,10.00,21.00,11.00"
     query = _build_query("government-institutions", "20.00,10.00,21.00,11.00")
@@ -19,6 +20,7 @@ def test_bbox_and_query_templates_are_bounded_and_fixed():
         _bbox_text(11, 20, 10, 21)
     with pytest.raises(ValueError, match="Unsupported"):
         _build_query("arbitrary-query", "20,10,21,11")
+
 
 
 def test_server_cache_enforces_ttl_lru_and_byte_limits():
@@ -40,6 +42,7 @@ def test_server_cache_enforces_ttl_lru_and_byte_limits():
     now[0] = 10.0
     assert cache.get("a") is None
     assert cache.get("c") is None
+
 
 
 def test_phone_layer_filters_to_named_public_contacts_and_uses_shared_cache(monkeypatch):
@@ -85,6 +88,7 @@ def test_phone_layer_filters_to_named_public_contacts_and_uses_shared_cache(monk
     assert len(calls) == 1
 
 
+
 def test_overpass_rejects_worldwide_viewport_before_network():
     async def run():
         service = OverpassService(resolver=lambda *_: None)
@@ -94,6 +98,7 @@ def test_overpass_rejects_worldwide_viewport_before_network():
 
     with pytest.raises(ValueError, match="Zoom in"):
         asyncio.run(run())
+
 
 
 def test_overpass_rejects_oversized_response_without_caching(monkeypatch):
