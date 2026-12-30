@@ -171,3 +171,26 @@ def test_imf_service_rejects_non_imf_endpoint(format_name):
 
     with pytest.raises(ValueError, match="not an IMF"):
         asyncio.run(service.fetch_endpoint(ENDPOINT_ID))
+
+
+@pytest.mark.parametrize(
+    "label,start,end",
+    [
+        ("2024", "2024-01-01", "2024-12-31"),
+        ("2024-A1", "2024-01-01", "2024-12-31"),
+        ("2024-Q1", "2024-01-01", "2024-03-31"),
+        ("2024-M1", "2024-01-01", "2024-01-31"),
+        ("2024-M01", "2024-01-01", "2024-01-31"),
+        ("2024-01", "2024-01-01", "2024-01-31"),
+        ("2024-02-29", "2024-02-29", "2024-02-29"),
+    ],
+)
+def test_imf_period_bounds_support_standard_sdmx_periods(label, start, end):
+    from datetime import date
+
+    from satory.imf_service import _imf_period_bounds
+
+    assert _imf_period_bounds(label) == (
+        date.fromisoformat(start),
+        date.fromisoformat(end),
+    )
