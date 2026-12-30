@@ -23,12 +23,12 @@ def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
     assert limiter.check("user-secret-id") is None
     assert len(fake.calls) == 1
     call = fake.calls[0]
-    assert call[0].startswith("\nlocal key")
+    assert "redis.call('TIME')" in call[0]
     assert call[1] == 1
     assert call[2].startswith("satory:rate:osm:")
     assert "user-secret-id" not in call[2]
-    assert call[5] == 5
-    assert call[6] == 30_000
+    assert call[3] == 30_000
+    assert call[4] == 5
 
 
 def test_redis_limiter_returns_retry_after(monkeypatch):
