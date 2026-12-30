@@ -428,3 +428,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - All three jobs passed: Python (Ruff + pytest), frontend production build, and PostgreSQL 16/PostGIS integration.
 - This validates the current branch head for the existing CI suite. It does not replace the outstanding live IMF SDMX 3.0 response validation or browser/CORS testing of the globe's external data layers.
 - PR #2 remains Draft. Next: establish a repeatable browser-level smoke test for globe layer toggles, viewport refresh/cancellation, provider CORS behavior and feature-detail metadata; then validate a real official IMF observation response.
+
+
+## Exact-head CI #635 — 30 December 2026
+
+- CI #635 (run `52717721522`) completed successfully on exact feature head `83cca2e8571734751ee05a4e94d45242087ef8ae`.
+- All three jobs passed: Python (Ruff + full pytest), frontend production build, and PostgreSQL 16/PostGIS integration.
+- This is the first CI run validating the handoff-only documentation commit after CI #634. It does not validate external-provider browser CORS behavior or a live IMF SDMX 3.0 observation payload.
+- PR #2 remains Draft. Next release gates: repeatable browser smoke test for external data providers and globe layer interactions; obtain and normalize one representative live IMF response.
