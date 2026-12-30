@@ -263,3 +263,11 @@ The event coverage response also exposes explicit publication-lineage edges from
 
 
 В интерфейсе coverage рядом с пагинацией показывается порядковый диапазон публикаций текущей страницы (например, «Показаны публикации 51–100») и номер страницы. Счётчик источников и издателей относится только к текущей странице; общий размер набора не выводится, поскольку API не выполняет отдельный полный COUNT-запрос.
+
+
+
+### Global statistical provider inventory
+
+`src/satory/statistical_catalog.py` maintains a typed, filterable inventory of international and national statistical providers. It currently covers the seven existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and adds discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
+
+The inventory distinguishes `implemented`, `candidate` and `review_required`; candidate records are not enabled ingestion endpoints. Use `list_statistical_providers(region=..., domain=..., status=..., query=...)` for catalogue filtering. Every real endpoint still requires its own reviewed source policy, current provider contract, licensing/retention decision, bounded transport and integration tests. Some entries intentionally have no API root because only a public discovery page is established; do not infer an API from a landing page.
