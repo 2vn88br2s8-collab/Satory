@@ -118,6 +118,7 @@ class AIChatRouter:
         max_tokens: int | None = None,
         temperature: float | None = None,
         allow_paid: bool = False,
+        credential_override=None,
     ) -> AICompletion:
         provider = self._providers.get(provider_id)
         if provider is None or not provider.enabled:
@@ -128,7 +129,14 @@ class AIChatRouter:
             raise AIProviderError("AI model is unavailable")
         if model.cost_tier == "paid" and (self._zero_cost or not allow_paid):
             raise AIProviderError("Paid AI model is not authorized for this request")
-        if provider.requires_api_key and not provider.api_key:
+        api_key = (
+            credential_override.get_secret_value()
+            if credential_override is not None
+            else provider.api_key.get_secret_value()
+            if provider.api_key is not None
+            else None
+        )
+        if provider.requires_api_key and not api_key:
             raise AIProviderError("AI provider credentials are not configured")
         if not messages or len(messages) > 100:
             raise ValueError("messages must contain between 1 and 100 items")
@@ -147,8 +155,8 @@ class AIChatRouter:
             payload["temperature"] = temperature
 
         headers = {"Accept": "application/json"}
-        if provider.api_key:
-            headers["Authorization"] = f"Bearer {provider.api_key.get_secret_value()}"
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
 
         try:
             response = await self._client.post(
