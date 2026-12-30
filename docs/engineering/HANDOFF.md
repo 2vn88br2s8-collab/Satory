@@ -536,3 +536,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: `553e5c83cc819bc58d06c72cd7258d73a973a42c`, `ebf507eee5c7a18d2e30bc3660434784d2b02895`.
 - Exact-head CI has not yet been observed for this increment. This is deterministic browser coverage, not a live identity-provider round-trip.
 - PR #2 remains Draft; deployment-specific OIDC validation and live IMF SDMX 3.0 ingestion remain open release gates.
+
+
+## Authenticated OSM API rate limiting — 30 December 2026
+
+- Added a thread-safe sliding-window limiter per provisioned Satory user to protect the authenticated OSM endpoint and upstream Overpass services: 60 requests per 60 seconds, returning HTTP 429 with a `Retry-After` header.
+- The limiter is bounded to 10,000 subject buckets and uses an LRU eviction policy. Expired timestamps are pruned only for the current subject, avoiding a full-map scan on each request.
+- Added unit coverage for window expiry, retry timing, user isolation and bounded subject storage, plus an API regression proving a limited request never reaches Overpass.
+- Implementation commits: `bc53be00a0ad4796327438a089af515d55ada7f2`, `46e598dcc4f7dd2e52c980c4ee421f04c3bccdc2`, `cce7be83dbec1fb1d4663acafcc027d7f7915686`, `124bddf33b9cb5d958ba3cea826713c05fcf5dad`, `3f5ae1f93315434a4d3e02431263ffe27a2c6dd9`.
+- This limiter is process-local. Production deployments with multiple API workers/replicas still need a shared Redis/database-backed limiter or equivalent edge rate limiting; this increment does not claim cross-replica enforcement.
+- Exact-head CI is pending. PR #2 remains Draft; live OIDC and live IMF SDMX 3.0 ingestion remain release gates.
