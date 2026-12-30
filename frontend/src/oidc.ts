@@ -45,23 +45,36 @@ function secureEndpoint(value: unknown): value is string {
   }
 }
 
+export async function fetchOidcDiscovery(
+  issuerUrl: string,
+  fetcher: typeof fetch = fetch,
+): Promise<OidcDiscovery> {
+  if (!secureEndpoint(issuerUrl)) {
+    throw new Error("OIDC issuer must use HTTPS (or localhost for development).");
+  }
+  const discoveryUrl = issuerUrl.endsWith("/")
+    ? issuerUrl + ".well-known/openid-configuration"
+    : issuerUrl + "/.well-known/openid-configuration";
+  const response = await fetcher(discoveryUrl, {
+    headers: { Accept: "application/json" },
+    credentials: "omit",
+  });
+  if (!response.ok) throw new Error("Не удалось получить OIDC discovery document.");
+  const data = await response.json() as Partial<OidcDiscovery>;
+  if (data.issuer !== issuerUrl || !secureEndpoint(data.authorization_endpoint) ||
+      !secureEndpoint(data.token_endpoint)) {
+    throw new Error("OIDC discovery document содержит недопустимые endpoint или issuer.");
+  }
+  return data as OidcDiscovery;
+}
+
 async function discovery(): Promise<OidcDiscovery> {
   if (!configured) throw new Error("OIDC не настроен: задайте VITE_OIDC_ISSUER и VITE_OIDC_CLIENT_ID.");
   if (!secureEndpoint(issuer)) throw new Error("OIDC issuer must use HTTPS (or localhost for development).");
-  discoveryPromise ??= (async () => {
-    const discoveryUrl = issuer.endsWith("/") ? issuer + ".well-known/openid-configuration" : issuer + "/.well-known/openid-configuration";
-    const response = await fetch(discoveryUrl, {
-      headers: { Accept: "application/json" },
-      credentials: "omit",
-    });
-    if (!response.ok) throw new Error("Не удалось получить OIDC discovery document.");
-    const data = await response.json() as Partial<OidcDiscovery>;
-    if (data.issuer !== issuer || !secureEndpoint(data.authorization_endpoint) ||
-        !secureEndpoint(data.token_endpoint)) {
-      throw new Error("OIDC discovery document содержит недопустимые endpoint или issuer.");
-    }
-    return data as OidcDiscovery;
-  })();
+  discoveryPromise ??= fetchOidcDiscovery(issuer).catch((error: unknown) => {
+    discoveryPromise = null;
+    throw error;
+  });
   return discoveryPromise;
 }
 
