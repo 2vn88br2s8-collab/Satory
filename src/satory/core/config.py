@@ -1,9 +1,63 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AIModelConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    cost_tier: Literal["free", "paid", "local"]
+    supports_tools: bool = False
+    context_window: int | None = Field(default=None, ge=1, le=2_000_000)
+
+
+class AIProviderConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["local", "cloud"]
+    base_url: str = Field(min_length=8, max_length=500)
+    api_key: SecretStr | None = None
+    requires_api_key: bool = True
+    enabled: bool = True
+    models: list[AIModelConfig] = Field(min_length=1, max_length=100)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str, info) -> str:
+        parsed = urlsplit(value)
+        allowed_schemes = {"https"} if info.data.get("kind") == "cloud" else {"http", "https"}
+        if (
+            parsed.scheme not in allowed_schemes
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("AI provider URL must be an absolute safe HTTP(S) base URL")
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def validate_model_tiers(self):
+        if self.kind == "local" and any(
+            model.cost_tier == "paid" for model in self.models
+        ):
+            raise ValueError("local provider models cannot be marked as paid")
+        if self.kind == "cloud" and any(
+            model.cost_tier == "local" for model in self.models
+        ):
+            raise ValueError("cloud provider models cannot be marked as local")
+        if len({model.id for model in self.models}) != len(self.models):
+            raise ValueError("AI model IDs must be unique within a provider")
+        return self
 
 
 class Settings(BaseSettings):
@@ -43,6 +97,8 @@ class Settings(BaseSettings):
     embedding_dimension: int = 1024
     embedding_batch_size: int = 16
     fred_api_token: str | None = None
+    ai_zero_cost: bool = True
+    ai_providers: list[AIProviderConfig] = Field(default_factory=list)
 
     @field_validator("cors_allowed_origins")
     @classmethod
