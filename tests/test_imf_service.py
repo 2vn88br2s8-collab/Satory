@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -20,7 +21,9 @@ FETCH_RUN_ID = UUID("00000000-0000-4000-8000-000000000131")
 def _message():
     return {
         "data": {
+            "annotations": [{"id": "imf-note", "title": "Official annotation"}],
             "structures": [{
+                "annotations": [0],
                 "dimensions": {
                     "dataSet": [],
                     "series": [
@@ -42,7 +45,7 @@ def _message():
             }],
             "dataSets": [{
                 "series": {
-                    "0:0:0": {"observations": {"0": [312.4]}},
+                    "0:0:0": {"annotations": [0], "observations": {"0": [312.4, 0]}},
                 }
             }],
         }
@@ -142,6 +145,10 @@ def test_imf_service_adapts_observations_to_shared_statistics_model():
     assert observation.period_end.isoformat() == "2024-01-31"
     assert observation.value == Decimal("312.4")
     assert observation.attributes["IMF_MEASURE_CODE"] == "OBS_VALUE"
+    annotations = json.loads(observation.attributes["IMF_ANNOTATIONS_JSON"])
+    assert annotations["structure"][0]["id"] == "imf-note"
+    assert annotations["series"][0]["id"] == "imf-note"
+    assert annotations["observation"][0]["id"] == "imf-note"
     assert any(item.code == "TIME_PERIOD" for item in observation.dimensions)
     assert any(
         item.code == "IMF_MEASURE" and item.value == "OBS_VALUE"
