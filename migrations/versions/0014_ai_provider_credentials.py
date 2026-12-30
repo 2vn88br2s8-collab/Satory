@@ -94,17 +94,14 @@ def upgrade() -> None:
                 )
             )
             WITH CHECK (
-                created_by = osint.request_user_id()
-                AND (
-                    (
-                        workspace_id IS NULL
-                        AND user_id = osint.request_user_id()
-                    )
-                    OR (
-                        workspace_id = osint.request_workspace_id()
-                        AND osint.is_workspace_admin(
-                            workspace_id, osint.request_user_id()
-                        )
+                (
+                    workspace_id IS NULL
+                    AND user_id = osint.request_user_id()
+                )
+                OR (
+                    workspace_id = osint.request_workspace_id()
+                    AND osint.is_workspace_admin(
+                        workspace_id, osint.request_user_id()
                     )
                 )
             );
