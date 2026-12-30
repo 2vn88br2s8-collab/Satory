@@ -17,6 +17,8 @@ from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
 from satory.fred_service import FREDIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
+from satory.imf_data import IMFDataResult
+from satory.imf_service import IMFIngestionService
 from satory.ingestion.storage import FileObjectStore
 from satory.oecd_service import OECDIngestionService
 from satory.statistics import WorldBankObservation, WorldBankResult
@@ -32,6 +34,7 @@ EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000126")
 FRED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000129")
 OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000127")
 UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000128")
+IMF_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000130")
 
 
 class StaticWorldBankClient:
@@ -232,6 +235,52 @@ class StaticSDMXClient:
         if dataflow_id != self.result.dataflow_id or series_key != "A.DE":
             raise AssertionError("Unexpected UNdata integration-test request")
         return self.result
+
+
+class StaticIMFClient:
+    async def fetch_data(self, agency, dataflow_id, *, series_key, **kwargs):
+        if agency != "IMF.STA" or dataflow_id != "IFS" or series_key != "A.USA.PCPI":
+            raise AssertionError("Unexpected IMF integration-test request")
+        message = {
+            "data": {
+                "structures": [{
+                    "dimensions": {
+                        "dataSet": [],
+                        "series": [
+                            {"id": "FREQ", "keyPosition": 0, "values": [{"id": "M"}]},
+                            {"id": "REF_AREA", "keyPosition": 1, "values": [{"id": "US"}]},
+                            {"id": "INDICATOR", "keyPosition": 2, "values": [{"id": "PCPI"}]},
+                        ],
+                        "observation": [
+                            {"id": "TIME_PERIOD", "keyPosition": 3,
+                             "values": [{"id": "2024-M01"}]},
+                        ],
+                    },
+                    "measures": {"observation": [{"id": "OBS_VALUE"}]},
+                    "attributes": {
+                        "dataSet": [],
+                        "series": [],
+                        "observation": [],
+                    },
+                }],
+                "dataSets": [{
+                    "series": {
+                        "0:0:0": {"observations": {"0": [312.4]}},
+                    }
+                }],
+            }
+        }
+        import json
+
+        return IMFDataResult(
+            agency=agency,
+            dataflow_id=dataflow_id,
+            series_key=series_key,
+            provider_metadata={},
+            data_message=message,
+            raw_payload=json.dumps(message, separators=(",", ":")).encode(),
+            fetched_at=datetime(2026, 12, 30, tzinfo=UTC),
+        )
 
 
 async def run_check() -> None:
@@ -594,10 +643,64 @@ async def run_check() -> None:
         if tuple(counts) != (1, 1, 1, 3):
             raise AssertionError(f"Unexpected {provider} persistence counts: {tuple(counts)}")
 
+    imf_endpoint = ingestion_repository.get_enabled_endpoint(IMF_ENDPOINT_ID)
+    if imf_endpoint.format != "imf_sdmx3_json" or imf_endpoint.policy_version_id is None:
+        raise AssertionError("Approved IMF endpoint was not resolved")
+    if imf_endpoint.config.get("series_key") != "A.USA.PCPI":
+        raise AssertionError("IMF series selector was not loaded")
+    SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
+    with engine.connect() as connection:
+        imf_scheduled = connection.execute(
+            text(
+                """SELECT count(*) FROM osint.processing_jobs
+                   WHERE job_type = 'fetch_source' AND object_id = :endpoint_id"""
+            ),
+            {"endpoint_id": IMF_ENDPOINT_ID},
+        ).scalar_one()
+    if imf_scheduled != 1:
+        raise AssertionError("IMF endpoint was not scheduled exactly once")
+
+    with TemporaryDirectory(prefix="satory-imf-ci-") as temp_root:
+        imf_service = IMFIngestionService(
+            ingestion_repository,
+            PostgresStatisticsRepository(engine),
+            FileObjectStore(Path(temp_root)),
+            StaticIMFClient(),
+        )
+        imf_first = await imf_service.fetch_endpoint(IMF_ENDPOINT_ID)
+        imf_second = await imf_service.fetch_endpoint(IMF_ENDPOINT_ID)
+    if imf_first.observations_saved != 1 or imf_first.duplicate_snapshot:
+        raise AssertionError(f"Unexpected first IMF persist result: {imf_first}")
+    if imf_second.observations_saved != 0 or not imf_second.duplicate_snapshot:
+        raise AssertionError(f"Repeated IMF snapshot was not idempotent: {imf_second}")
+    with engine.connect() as connection:
+        imf_counts = connection.execute(
+            text(
+                """SELECT
+                    (SELECT count(*) FROM osint.datasets
+                     WHERE source_id = :source_id AND external_code = 'IMF.STA:IFS'),
+                    (SELECT count(*) FROM osint.dataset_versions dv
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS'),
+                    (SELECT count(*) FROM osint.observations o
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS'),
+                    (SELECT count(*) FROM osint.observation_dimensions od
+                     JOIN osint.observations o ON o.id = od.observation_id
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS')"""
+            ),
+            {"source_id": APPROVED_SOURCE_ID},
+        ).one()
+    if tuple(imf_counts) != (1, 1, 1, 5):
+        raise AssertionError(f"Unexpected IMF persistence counts: {tuple(imf_counts)}")
+
     engine.dispose()
     print(
         "Statistics/catalog integration passed: World Bank, Eurostat, FRED, CKAN, "
-        "OECD and UNdata; duplicate snapshots skipped."
+        "OECD, UNdata and IMF; duplicate snapshots skipped."
     )
 
 
