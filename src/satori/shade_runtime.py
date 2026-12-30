@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_tor_config import build_tor_transport_directives
+
 _MANAGED = "io.satori.shade.managed"
 _SESSION = "io.satori.shade.session"
 _EXPIRY = "io.satori.shade.expires-at"
@@ -47,7 +49,8 @@ class ShadeContainerEngine(Protocol):
                              labels: dict[str, str], *, internal: bool) -> None: ...
     async def create_gateway(self, name: str, image: str, egress_network: str,
                              subnet: str, labels: dict[str, str], *,
-                             memory_bytes: int, pids_limit: int) -> None: ...
+                             memory_bytes: int, pids_limit: int, transport: str,
+                             bridge_lines: tuple[str, ...]) -> None: ...
     async def connect_gateway(self, name: str, session_network: str) -> None: ...
     async def create_browser(self, name: str, image: str, network: str,
                              labels: dict[str, str], *, memory_bytes: int,
@@ -70,7 +73,8 @@ class ShadeSessionOrchestrator:
         browser_nano_cpus: int = 1_000_000_000,
         browser_pids_limit: int = 256,
         gateway_memory_bytes: int = 536_870_912,
-        gateway_pids_limit: int = 128, clock=time.time,
+        gateway_pids_limit: int = 128, tor_transport: str = "direct",
+        tor_bridges: tuple[str, ...] = (), clock=time.time,
     ) -> None:
         for label, image in (("browser", browser_image), ("gateway", gateway_image)):
             if not image or any(char.isspace() for char in image):
@@ -96,6 +100,9 @@ class ShadeSessionOrchestrator:
         self._browser_pids = browser_pids_limit
         self._gateway_memory = gateway_memory_bytes
         self._gateway_pids = gateway_pids_limit
+        self._tor_transport = tor_transport
+        self._tor_bridges = tuple(tor_bridges)
+        build_tor_transport_directives(self._tor_transport, self._tor_bridges)
         self._clock = clock
 
     @staticmethod
@@ -157,6 +164,7 @@ class ShadeSessionOrchestrator:
                     names["gateway"], self._gateway_image, names["egress"], subnet,
                     {**labels, "io.satori.shade.kind": "gateway"},
                     memory_bytes=self._gateway_memory, pids_limit=self._gateway_pids,
+                    transport=self._tor_transport, bridge_lines=self._tor_bridges,
                 )
                 gateway_created = True
                 await self._engine.connect_gateway(names["gateway"], names["network"])
