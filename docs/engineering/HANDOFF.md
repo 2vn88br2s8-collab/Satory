@@ -83,3 +83,5 @@
 - Commits: API 8a7a54cd9e4c7517c0c1a4dfee95f7997c26290d; tests 9cf163d2a7777a94108d24e316f2abe2490bb001, 198a6d46f79a4087d847f4a98720741cb4ac9f37; README 905bb9d3146ae49769c91ab534d74f319aedea24.
 - Exact-head CI has not yet been checked. Do not mark this increment validated until all required jobs pass.
 - PR #2 remains Draft/open/unmerged.
+- Follow-up: the aggregation CTE now filters to active sources and current active document versions before applying the cap, preventing stale/inactive links from consuming publication slots. Added SQL regression assertions. Commits: API 0bd83b2838457424044498197733dfc53f3631c2; test b64e99d6a008b0d2663c589effe0e0ce168c3c3f.
+- CI run #978 (`52820129464`) was created for the previous documentation head; a new exact-head run is expected for the follow-up commits. Verify the final branch SHA before treating this increment as validated.
