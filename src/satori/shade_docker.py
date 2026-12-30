@@ -1,6 +1,8 @@
 """Minimal asynchronous Docker Engine adapter for isolated Shade sessions."""
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -48,14 +50,16 @@ class ShadeDockerEngine:
 
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None:
-        ipam = {"Driver": "default", "Config": [{"Subnet": subnet}]} if subnet else {}
+        payload: dict[str, Any] = {
+            "Name": name, "CheckDuplicate": True, "Driver": "bridge",
+            "Internal": internal, "Attachable": False, "EnableIPv6": False,
+            "Labels": labels,
+        }
+        if subnet:
+            payload["IPAM"] = {"Driver": "default", "Config": [{"Subnet": subnet}]}
         await self._request(
             "POST", "/networks/create", expected={201},
-            json={
-                "Name": name, "CheckDuplicate": True, "Driver": "bridge",
-                "Internal": internal, "Attachable": False, "EnableIPv6": False,
-                "Labels": labels, "IPAM": ipam,
-            },
+            json=payload,
         )
 
     async def create_gateway(self, name: str, image: str, egress_network: str,
@@ -122,6 +126,24 @@ class ShadeDockerEngine:
         await self._request(
             "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
         )
+
+    async def wait_gateway_ready(self, name: str, *, timeout_seconds: float = 120.0) -> None:
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            response = await self._request(
+                "GET", f"/containers/{quote(name, safe='')}/json", expected={200}
+            )
+            try:
+                state = response.json().get("State", {})
+                health = state.get("Health", {}).get("Status")
+            except (AttributeError, ValueError) as exc:
+                raise DockerEngineError("Docker Engine returned invalid health state") from exc
+            if health == "healthy":
+                return
+            if state.get("Status") in {"exited", "dead"} or health == "unhealthy":
+                raise DockerEngineError("Shade Tor gateway failed its health check")
+            await asyncio.sleep(1)
+        raise DockerEngineError("Shade Tor gateway readiness timed out")
 
     async def start_browser(self, name: str) -> None:
         await self._request(
