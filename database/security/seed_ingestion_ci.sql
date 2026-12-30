@@ -215,3 +215,28 @@ VALUES (
     '{"dataset_code":"ci_nama_gdp","filters":{},"language":"EN"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Synthetic OECD and UNdata endpoints for shared SDMX persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES
+(
+    '00000000-0000-4000-8000-000000000127',
+    '00000000-0000-4000-8000-000000000120',
+    'https://sdmx.oecd.org/public/rest/data/OECD.CI,DSD_TEST,1.0/A.DE',
+    'rest',
+    'oecd_sdmx_csv',
+    true,
+    '{"dataflow_ref":"OECD.CI,DSD_TEST,1.0","series_key":"A.DE","dataset_name":"OECD CI"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000128',
+    '00000000-0000-4000-8000-000000000120',
+    'https://data.un.org/legacy/ws/rest/data/CI.TEST',
+    'rest',
+    'undata_sdmx_csv',
+    true,
+    '{"dataflow_id":"CI.TEST","series_key":"A.DE","dataset_name":"UNdata CI"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
