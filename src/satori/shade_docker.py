@@ -75,9 +75,6 @@ class ShadeDockerEngine:
                     "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m,mode=1777"},
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
-                "NetworkingConfig": {
-                    "EndpointsConfig": {egress_network: {"Aliases": ["shade-tor-egress"]}}
-                },
             },
         )
 
@@ -117,9 +114,6 @@ class ShadeDockerEngine:
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                     "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys"],
                     "MaskedPaths": ["/proc/kcore", "/proc/keys", "/proc/timer_list"],
-                },
-                "NetworkingConfig": {
-                    "EndpointsConfig": {network: {"Aliases": ["shade-browser"]}}
                 },
             },
         )
