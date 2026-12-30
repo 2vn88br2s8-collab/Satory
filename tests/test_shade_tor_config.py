@@ -50,6 +50,11 @@ def test_rejects_malformed_or_injected_bridge_lines(line):
         build_tor_transport_directives("obfs4", [line])
 
 
+def test_snowflake_requires_an_explicit_bridge():
+    with pytest.raises(TorTransportConfigError):
+        build_tor_transport_directives("snowflake")
+
+
 def test_direct_mode_rejects_bridge_configuration():
     with pytest.raises(TorTransportConfigError):
         build_tor_transport_directives("direct", [SNOWFLAKE])
