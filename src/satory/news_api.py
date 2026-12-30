@@ -423,9 +423,9 @@ def event_source_coverage(
             LEFT JOIN osint.document_versions AS parent_dv
               ON parent_dv.raw_object_id = sl.parent_raw_object_id
             LEFT JOIN osint.documents AS parent_d
-              ON parent_d.id = parent_dv.document_id
+              ON parent_d.id = parent_dv.document_id AND parent_d.status = 'active'
             LEFT JOIN osint.sources AS parent_s
-              ON parent_s.id = parent_d.source_id
+              ON parent_s.id = parent_d.source_id AND parent_s.status = 'active'
             WHERE child_dv.id = ANY(:document_version_ids)
             ORDER BY sl.created_at DESC, sl.id
             LIMIT 200
