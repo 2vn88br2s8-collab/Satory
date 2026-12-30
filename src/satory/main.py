@@ -9,9 +9,9 @@ from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
 from satory.overpass import OverpassService
-from satory.ingestion.models import SourceFetchError
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
