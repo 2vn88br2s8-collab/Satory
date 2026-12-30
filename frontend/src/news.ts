@@ -98,7 +98,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
   const token = getAccessToken();
   if (!token) {
     setStatus("Для новостной ленты войдите в Satory.", true);
-    renderItems([], viewer);
+    renderItems([], viewer, apiBaseUrl);
     await clearNewsMap(viewer);
     return;
   }
@@ -120,7 +120,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     if (!response.ok) throw new Error("News API: HTTP " + response.status);
     const payload = await response.json() as NewsResponse;
     if (controller.signal.aborted) return;
-    renderItems(payload.items, viewer);
+    renderItems(payload.items, viewer, apiBaseUrl);
     await renderGeo(viewer, payload.items);
     setStatus("Публикаций: " + payload.count + " · с координатами: " +
       payload.items.filter((item) => item.location?.geometry).length);
@@ -242,7 +242,7 @@ async function loadEventCoverage(eventId: string, apiBaseUrl: string): Promise<v
     if (!controller.signal.aborted) output.textContent = error instanceof Error ? error.message : "Не удалось загрузить источники.";
   }
 }
-function renderItems(items: NewsItem[], viewer: Viewer): void {
+function renderItems(items: NewsItem[], viewer: Viewer, apiBaseUrl: string): void {
   const root = panel?.querySelector<HTMLElement>("[data-news-feed]");
   if (!root) return;
   if (!items.length) {
@@ -313,6 +313,7 @@ async function renderGeo(viewer: Viewer, items: NewsItem[]): Promise<void> {
 }
 export async function clearNewsMap(viewer: Viewer): Promise<void> {
   requestController?.abort();
+  coverageController?.abort();
   if (activeSource) await viewer.dataSources.remove(activeSource, true);
   activeSource = null;
 }
