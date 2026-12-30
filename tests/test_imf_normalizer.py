@@ -153,3 +153,21 @@ def test_rejects_dimension_key_length_mismatch_and_non_numeric_measure():
     }
     with pytest.raises(SourceFetchError, match="dimension key"):
         normalize_imf_data_message(message)
+
+
+def test_rejects_explicit_empty_measure_structure():
+    message = {
+        "data": {
+            "structures": [{
+                "dimensions": {
+                    "dataSet": [],
+                    "series": [],
+                    "observation": [_component("TIME_PERIOD", ["2024"], position=0)],
+                },
+                "measures": {"observation": []},
+            }],
+            "dataSets": [{"observations": {"0": [1]}}],
+        }
+    }
+    with pytest.raises(SourceFetchError, match="no observation measures"):
+        normalize_imf_data_message(message)
