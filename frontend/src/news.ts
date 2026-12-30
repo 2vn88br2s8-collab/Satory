@@ -96,7 +96,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
   const token = getAccessToken();
   if (!token) {
     setStatus("Для новостной ленты войдите в Satory.", true);
-    renderItems([]);
+    renderItems([], viewer);
     return;
   }
   setStatus("Собираем публикации из подключённых источников…");
@@ -123,7 +123,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
   } catch (error) {
     if (controller.signal.aborted) return;
     setStatus(error instanceof Error ? error.message : "Не удалось загрузить новости.", true);
-    renderItems([]);
+    renderItems([], viewer);
   }
 }
 function renderItems(items: NewsItem[], viewer: Viewer): void {
