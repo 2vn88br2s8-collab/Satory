@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
+from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
 from satory.db import check_database
@@ -102,6 +103,20 @@ def workspace_context(
         "role": request.workspace_role,
     }
 
+
+
+@app.get("/api/v1/ai/providers", tags=["ai"])
+def ai_providers(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, object]:
+    registry = AIProviderRegistry(
+        settings.ai_providers,
+        zero_cost=settings.ai_zero_cost,
+    )
+    return {
+        "zero_cost": registry.zero_cost,
+        "providers": registry.list_available(),
+    }
 
 
 @app.get("/api/v1/map/events", tags=["map"])
