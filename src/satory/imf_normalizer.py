@@ -284,14 +284,6 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
     if not isinstance(structures, list) or not isinstance(datasets, list):
         raise SourceFetchError("IMF SDMX message has no structures or data sets")
 
-    annotation_table = data.get("annotations", [])
-    if annotation_table is None:
-        annotation_table = []
-    if not isinstance(annotation_table, list) or any(
-        not isinstance(item, dict) for item in annotation_table
-    ):
-        raise SourceFetchError("IMF SDMX annotations must be an array of objects")
-
     normalized: list[IMFObservation] = []
     for dataset_index, dataset in enumerate(datasets):
         if not isinstance(dataset, dict):
@@ -307,6 +299,13 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         structure = structures[structure_index]
         if not isinstance(structure, dict):
             raise SourceFetchError("IMF SDMX structure must be an object")
+        annotation_table = structure.get("annotations", [])
+        if annotation_table is None:
+            annotation_table = []
+        if not isinstance(annotation_table, list) or any(
+            not isinstance(item, dict) for item in annotation_table
+        ):
+            raise SourceFetchError("IMF SDMX structure annotations must be an array of objects")
 
         (
             structure_annotations,
@@ -375,13 +374,6 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                     raise SourceFetchError("SDMX observation omits a required measure slot")
                 measure_values = values[: len(measure_defs)]
                 attribute_slots = values[len(measure_defs) :]
-                if (
-                    len(attribute_slots) > len(observation_attr_defs)
-                    and len(attribute_slots) < 2 * len(observation_attr_defs)
-                ):
-                    raise SourceFetchError(
-                        "SDMX annotated observation omits required attribute slots"
-                    )
                 observation_attrs = _decode_attributes(
                     observation_attr_defs,
                     attribute_slots[: len(observation_attr_defs)],
