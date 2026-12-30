@@ -70,14 +70,15 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
   "places-and-landmarks": { color: Color.fromCssColorString("#67d6a3"), size: 7 },
   "telephone-directory": { color: Color.fromCssColorString("#f0c35a"), size: 10 },
 };
-const MAX_OVERPASS_RESPONSE_BYTES = 8 * 1024 * 1024;
+const MAX_MAP_RESPONSE_BYTES = 8 * 1024 * 1024;
+const API_BASE_URL = (import.meta.env.VITE_SATORY_API_BASE_URL ?? "").replace(/\\/+$/, "");
 
 async function readBoundedJson<T>(response: Response): Promise<T> {
   const declaredLength = Number(response.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_OVERPASS_RESPONSE_BYTES) {
-    throw new Error("Overpass response exceeds the 8 MiB limit.");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_MAP_RESPONSE_BYTES) {
+    throw new Error("Map API response exceeds the 8 MiB limit.");
   }
-  if (!response.body) throw new Error("Overpass returned an empty response.");
+  if (!response.body) throw new Error("Map API returned an empty response.");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -86,7 +87,7 @@ async function readBoundedJson<T>(response: Response): Promise<T> {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_OVERPASS_RESPONSE_BYTES) {
+      if (total > MAX_MAP_RESPONSE_BYTES) {
         await reader.cancel("Response size limit exceeded");
         throw new Error("Overpass response exceeds the 8 MiB limit.");
       }
@@ -104,50 +105,68 @@ async function readBoundedJson<T>(response: Response): Promise<T> {
   try {
     return JSON.parse(new TextDecoder().decode(bytes)) as T;
   } catch {
-    throw new Error("Overpass returned invalid JSON.");
+    throw new Error("Map API returned invalid JSON.");
   }
 }
 
-type OverpassPayload = { elements: unknown[] };
+type OverpassPayload = {
+  elements: unknown[];
+  cache_hit?: boolean;
+  candidate_count?: number;
+  truncated?: boolean;
+};
 const overpassResponseCache = new OverpassResponseCache<OverpassPayload>({
   ttlMs: 5 * 60 * 1000,
   maxEntries: 8,
   maxBytes: 16 * 1024 * 1024,
 });
 
-async function fetchOverpass(
-  query: string,
+type OSMApiLayer =
+  | "industrial-sites"
+  | "government-institutions"
+  | "places-and-landmarks"
+  | "telephone-directory";
+
+async function fetchSatoryOsm(
+  layer: OSMApiLayer,
+  bbox: string,
   signal: AbortSignal,
 ): Promise<{ payload: OverpassPayload; cacheHit: boolean } | null> {
-  const cached = overpassResponseCache.get(query);
+  const cacheKey = layer + ":" + bbox;
+  const cached = overpassResponseCache.get(cacheKey);
   if (cached) return { payload: cached, cacheHit: true };
 
-  let lastError: unknown = null;
-  for (const endpoint of [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-  ]) {
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-        body: new URLSearchParams({ data: query }),
-        signal,
-      });
-      if (!response.ok) throw new Error("Overpass HTTP " + response.status);
-      const payload = await readBoundedJson<OverpassPayload>(response);
-      if (!payload || !Array.isArray(payload.elements)) {
-        throw new Error("Overpass returned an invalid element collection");
-      }
-      const byteSize = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
-      overpassResponseCache.set(query, payload, byteSize);
-      return { payload, cacheHit: false };
-    } catch (error) {
-      if (signal.aborted) return null;
-      lastError = error;
-    }
+  const token = getAccessToken();
+  if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satory.");
+  const [south, west, north, east] = bbox.split(",").map(Number);
+  const endpoint = new URL(API_BASE_URL + "/api/v1/map/osm", window.location.origin);
+  endpoint.search = new URLSearchParams({
+    layer, west: String(west), south: String(south), east: String(east), north: String(north),
+  }).toString();
+  const response = await fetch(endpoint, {
+    headers: { Accept: "application/json", Authorization: "Bearer " + token },
+    credentials: "omit",
+    signal,
+  });
+  if (response.status === 401) {
+    signOut();
+    const button = document.querySelector<HTMLButtonElement>("#sign-in");
+    if (button) { button.textContent = "Войти"; button.title = "Сессия истекла — войдите снова"; }
+    throw new Error("Сессия истекла или токен отклонён. Войдите снова.");
   }
-  throw lastError instanceof Error ? lastError : new Error("Overpass request failed");
+  if (response.status === 403) {
+    throw new Error("У этой учётной записи нет доступа к Satory.");
+  }
+  if (!response.ok) {
+    throw new Error("Satory API: HTTP " + response.status);
+  }
+  const payload = await readBoundedJson<OverpassPayload>(response);
+  if (!payload || !Array.isArray(payload.elements)) {
+    throw new Error("Satory API вернул некорректный список объектов.");
+  }
+  const byteSize = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
+  overpassResponseCache.set(cacheKey, payload, byteSize);
+  return { payload, cacheHit: false };
 }
 
 function status(message: string, error = false): void {
@@ -242,7 +261,7 @@ async function refreshIndustrial(): Promise<void> {
     'nwr["industrial"~"factory|oil|chemical|steel|cement|metal_processing|food|textile|electronics|machinery|paper|wood|brewery|refinery"](' + bbox + ');' +
     'nwr["man_made"~"works|petroleum_well"](' + bbox + ');' +
     'nwr["power"="plant"](' + bbox + '););out center tags;';
-  const fetched = await fetchOverpass(query, controller.signal);
+  const fetched = await fetchSatoryOsm("industrial-sites", bbox, controller.signal);
   if (!fetched) return;
   const { payload, cacheHit } = fetched;
   if (requestId !== industrialRequestId || !active["industrial-sites"]) return;
@@ -260,41 +279,13 @@ async function refreshIndustrial(): Promise<void> {
   lastBbox = bbox;
   status("Предприятий в области: " + (collection as { features: unknown[] }).features.length +
     (payload.elements.length > 5000 ? " (показаны первые 5 000)" : "") +
-    (cacheHit ? " · локальный кэш" : "") + ". OpenStreetMap.");
+    (cacheHit ? " · локальный кэш браузера" : payload.cache_hit ? " · кэш API" : "") + ". OpenStreetMap.");
 }
 
-const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string; title: string; max: number }>> = {
-  "government-institutions": {
-    title: "Государственные учреждения",
-    max: 8,
-    query: (bbox) => '[out:json][timeout:25];(' +
-      'nwr["office"="government"](' + bbox + ');' +
-      'nwr["government"](' + bbox + ');' +
-      'nwr["building"~"government|government_office"](' + bbox + ');' +
-      'nwr["amenity"~"townhall|courthouse|police|fire_station"](' + bbox + ');' +
-      'nwr["diplomatic"~"embassy|consulate"](' + bbox + ');' +
-      'nwr["office"="diplomatic"](' + bbox + '););out center tags;',
-  },
-  "telephone-directory": {
-    title: "Телефонные справочники",
-    max: 1.5,
-    query: (bbox) => '[out:json][timeout:25];(' +
-      'nwr["phone"]["name"](' + bbox + ');' +
-      'nwr["contact:phone"]["name"](' + bbox + '););out center tags;',
-  },
-  "places-and-landmarks": {
-    title: "Места и достопримечательности",
-    max: 3,
-    query: (bbox) => '[out:json][timeout:25];(' +
-      'nwr["tourism"~"attraction|museum|gallery|viewpoint|zoo|theme_park|artwork|information"](' + bbox + ');' +
-      'nwr["historic"](' + bbox + ');' +
-      'nwr["amenity"~"library|theatre|arts_centre|community_centre|place_of_worship|marketplace|university|college|school|hospital"](' + bbox + ');' +
-      'nwr["leisure"~"park|garden|nature_reserve|stadium"](' + bbox + ');' +
-      'nwr["natural"~"peak|volcano|waterfall|cave_entrance|spring"](' + bbox + ');' +
-      'nwr["aeroway"="aerodrome"](' + bbox + ');' +
-      'nwr["railway"="station"](' + bbox + ');' +
-      'nwr["man_made"~"lighthouse|tower|water_tower"](' + bbox + '););out center tags;',
-  },
+const overpassQueries: Partial<Record<LayerId, { title: string; max: number }>> = {
+  "government-institutions": { title: "Государственные учреждения", max: 8 },
+  "telephone-directory": { title: "Телефонные справочники", max: 1.5 },
+  "places-and-landmarks": { title: "Места и достопримечательности", max: 3 },
 };
 const thematicAbort = new Map<LayerId, AbortController>();
 const thematicIds = new Map<LayerId, number>();
@@ -324,19 +315,19 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   const requestId = (thematicIds.get(id) ?? 0) + 1;
   thematicIds.set(id, requestId);
   status("Загружаем: " + config.title + "…");
-  const fetched = await fetchOverpass(config.query(bbox), controller.signal);
+  const fetched = await fetchSatoryOsm(id as OSMApiLayer, bbox, controller.signal);
   if (!fetched) return;
   const { payload, cacheHit } = fetched;
   if (thematicIds.get(id) !== requestId || !active[id]) return;
   if (!Array.isArray(payload.elements)) throw new Error("Overpass returned invalid data");
   let elements = payload.elements;
-  let wasTruncated = false;
+  let wasTruncated = payload.truncated === true;
   if (id === "telephone-directory") {
     const selection = selectPublicPhoneDirectoryElements(elements);
     elements = selection.elements;
-    wasTruncated = selection.wasTruncated;
+    wasTruncated = wasTruncated || selection.wasTruncated;
   } else {
-    wasTruncated = elements.length > 5000;
+    wasTruncated = wasTruncated || elements.length > 5000;
     elements = elements.slice(0, 5000);
   }
   const collection = overpassCollection(elements) as {
