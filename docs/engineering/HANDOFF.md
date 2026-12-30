@@ -274,3 +274,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Confirmed `cap.py` and `geojson.py` already matched main; added `workflow_dispatch` to feature CI and retained the more complete feature handoff log to resolve the documentation add/add divergence.
 - GitHub compare now reports 169 commits ahead / 0 behind; PR #2 is open, Draft and `mergeable=true`. PR body is updated to the exact head.
 - No Actions run is associated with the merge head. The GitHub connection exposes no workflow-dispatch action, so a maintainer must start Actions → CI → Run workflow on this feature branch. Do not claim CI is green.
+
+## IMF SDMX annotation semantics correction — 30 December 2026
+
+- Rechecked the official SDMX-JSON data-message field guide. The annotation lookup table is stored on each `data.structures[]` object; component, component-value, dataset, series and observation annotation fields contain indexes into that structure-local table. The prior normalizer incorrectly looked for a top-level `data.annotations` table and treated `structure.annotations` as index references.
+- Corrected the normalizer to validate and preserve the structure-local annotation table, then resolve references from components, component values, datasets, series and observations against it. Updated normalizer and service fixtures to the documented shape.
+- Removed an overly restrictive observation-attribute slot check. SDMX allows an arbitrary number of trailing annotation indexes after all observation attribute slots; the old check incorrectly rejected a valid observation with multiple attributes and fewer annotations than attributes. Added a two-attribute/one-annotation regression fixture.
+- Fixed the regression fixture to use Python `None` for a missing attribute value.
+- Static verification: re-fetched all three touched Python files; no lines exceed 100 characters; confirmed no JSON `null` token remains in Python tests. No pytest/Ruff/PostgreSQL execution is claimed.
+- Latest feature head: `45321a6c4f2b67731151c27486eabd553acfe2dd`. No `pull_request`, `push` or `workflow_dispatch` Actions run is associated with this exact head. PR #2 remains Draft and mergeable.
+- Reference: https://docs.sdmx.org/latest/json/data_message/1_field_guide/ (structure annotations at lines 418–455; observation attribute and annotation slots at lines 869–871 and nearby observation details).
+- Next: run focused IMF tests and the batched full CI suite on this exact head; add an official IMF SDMX 3.0 response fixture before enabling production ingestion. Keep PR #2 Draft.
