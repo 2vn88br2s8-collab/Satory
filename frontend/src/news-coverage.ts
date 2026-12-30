@@ -27,6 +27,8 @@ export type CoveragePayload = {
   coverage_truncated: boolean;
   analysis_scope: "returned_subset" | "complete_event";
   analysis_is_complete: boolean;
+  page_offset: number;
+  next_offset: number | null;
   source_count: number;
   publisher_count: number;
   exact_duplicate_group_count: number;
@@ -154,5 +156,13 @@ export function renderEventCoverage(payload: CoveragePayload): string {
     '<div class="coverage-section"><h4>Публикации</h4>' + itemsMarkup + '</div>' +
     duplicateMarkup + headlineMarkup + lineageMarkup + lineageWarning +
     '<p class="coverage-muted">' + escapeHtml(payload.interpretation) +
-    ' Число источников не равно числу независимых подтверждений.</p>';
+    ' Число источников не равно числу независимых подтверждений.</p>' +
+    '<nav class="coverage-pagination" aria-label="Страницы источников">' +
+    (payload.page_offset > 0
+      ? '<button type="button" data-coverage-offset="' + Math.max(0, payload.page_offset - payload.item_limit) +
+        '">Предыдущая страница</button>' : '') +
+    (payload.next_offset !== null
+      ? '<button type="button" data-coverage-offset="' + payload.next_offset +
+        '">Следующая страница</button>' : '') +
+    '</nav>';
 }
