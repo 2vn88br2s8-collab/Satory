@@ -53,6 +53,10 @@ class FakeEngine:
         assert name in self.gateways
         self.started.append(("gateway", name))
 
+    async def wait_gateway_ready(self, name):
+        assert name in self.gateways
+        self.started.append(("gateway-ready", name))
+
     async def start_browser(self, name):
         assert name in self.browsers
         self.started.append(("browser", name))
@@ -105,7 +109,9 @@ async def test_runtime_creates_private_network_gateway_and_browser():
     assert engine.browsers[runtime.browser_name]["mounts"] == []
     assert engine.browsers[runtime.browser_name]["ports"] == []
     assert engine.started == [
-        ("gateway", runtime.gateway_name), ("browser", runtime.browser_name)
+        ("gateway", runtime.gateway_name),
+        ("gateway-ready", runtime.gateway_name),
+        ("browser", runtime.browser_name)
     ]
 
 
