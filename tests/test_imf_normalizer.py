@@ -208,7 +208,7 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
                 "series": {
                     "0": {
                         "annotations": [5],
-                        "observations": {"0": [12.5, 0, null, 6]},
+                        "observations": {"0": [12.5, 0, None, 6]},
                     }
                 },
             }],
