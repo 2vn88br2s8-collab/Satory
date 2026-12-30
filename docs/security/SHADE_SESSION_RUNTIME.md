@@ -33,6 +33,22 @@ tmpfs paths. Browser requests cannot supply Docker settings.
   scheduled or wired to Redis expiry events.
 - Docker Engine inventory is used to find active resources across API workers.
 
+## New identity and Tor transport foundation
+
+- `replace_identity(old_capability, new_capability, expires_at)` validates the
+  replacement capability, tears down the old browser and Tor gateway, then
+  provisions a fresh browser and Tor process. It does not reuse the old browser
+  profile or Tor data directory. If replacement provisioning fails, the old
+  runtime remains destroyed (fail closed).
+- The control plane must rotate/revoke the Redis capability as part of the same
+  user-visible operation. That transaction and the public "New identity" API
+  endpoint are not wired yet; the runtime method alone is not a usable product
+  feature.
+- Direct, obfs4 and Snowflake Tor modes have a bounded configuration builder.
+  Bridge directives are validated; arbitrary torrc fragments are rejected.
+- Bridge lines currently pass through Docker environment metadata. Private bridge
+  secret delivery is not approved until an ephemeral injection path is implemented.
+
 ## Explicitly incomplete
 
 - No browser image or remote rendering/control transport is implemented yet.
@@ -42,7 +58,7 @@ tmpfs paths. Browser requests cannot supply Docker settings.
   host Docker socket into the public API container; it is effectively a host
   administrative interface. A separately isolated runtime controller is still
   required.
-- Runtime creation has not been exercised against a real Docker daemon.
+- Runtime creation and identity replacement have not been exercised against a real Docker daemon.
 - Network-level DNS/WebRTC bypass verification, browser sandbox review, resource
   teardown under daemon failure, and independent security review remain gates.
 - The existing shade-infra Compose profile remains a development-only single
