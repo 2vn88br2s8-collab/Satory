@@ -109,3 +109,49 @@ def test_imf_data_client_caps_response_and_rejects_redirects() -> None:
 
     with pytest.raises(SourceFetchError, match="redirects are disabled"):
         asyncio.run(run_redirect())
+
+
+@pytest.mark.parametrize(
+    "start_period,end_period",
+    [
+        ("2020", "2024"),
+        ("2020-M1", "2020-M12"),
+        ("2020-M01", "2020-M12"),
+        ("2020-Q1", "2020-Q4"),
+        ("2020-01-01", "2020-12-31"),
+    ],
+)
+def test_imf_data_client_accepts_standard_sdmx_period_labels(start_period, end_period):
+    async def run():
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=MESSAGE, request=request)
+        )
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await IMFDataClient(client=client, pin_dns=False).fetch_data(
+                "IMF.STA",
+                "IFS",
+                series_key="*",
+                start_period=start_period,
+                end_period=end_period,
+            )
+
+    assert asyncio.run(run()).dataflow_id == "IFS"
+
+
+def test_imf_data_client_compares_months_chronologically():
+    async def run(start_period, end_period):
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, json=MESSAGE, request=request)
+        )
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await IMFDataClient(client=client, pin_dns=False).fetch_data(
+                "IMF.STA",
+                "IFS",
+                series_key="*",
+                start_period=start_period,
+                end_period=end_period,
+            )
+
+    assert asyncio.run(run("2024-M2", "2024-M12")).dataflow_id == "IFS"
+    with pytest.raises(ValueError, match="must not exceed"):
+        asyncio.run(run("2024-M12", "2024-M2"))
