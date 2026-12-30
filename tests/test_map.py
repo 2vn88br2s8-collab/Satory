@@ -312,3 +312,34 @@ def test_readiness_fails_when_shared_rate_limiter_is_unavailable(monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "shared rate-limit service unavailable"
+
+def test_osm_map_endpoint_rejects_excessive_viewport_before_upstream(monkeypatch):
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Allowed:
+        def check(self, subject):
+            assert subject == str(context.user_id)
+            return None
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("excessive viewport must be rejected before upstream access")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Allowed())
+    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 10,
+                "south": 20,
+                "east": 30,
+                "north": 21,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
+
