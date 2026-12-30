@@ -260,31 +260,44 @@ def event_source_coverage(
     if not rows:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
 
-    items = [
-        {
-            "document_version_id": str(row["document_version_id"]),
-            "title": row["article_title"],
-            "published_at": row["published_at"],
-            "collected_at": row["captured_at"],
-            "url": row["source_url"],
-            "source": {
-                "id": str(row["source_id"]),
-                "name": row["source_name"],
-                "publisher_id": str(row["publisher_id"]) if row["publisher_id"] else None,
-                "publisher_name": row["publisher_name"],
-                "country_code": row["country_code"],
-                "reliability_grade": row["reliability_grade"],
-            },
-            "relation_type": row["relation_type"],
-            "link_relevance": float(row["relevance"]) if row["relevance"] is not None else None,
-        }
-        for row in rows
-        if row["document_version_id"] is not None and row["source_id"] is not None
-    ]
+    items_by_document: dict[UUID, dict[str, Any]] = {}
+    for row in rows:
+        document_version_id = row["document_version_id"]
+        if document_version_id is None or row["source_id"] is None:
+            continue
+        item = items_by_document.get(document_version_id)
+        if item is None:
+            item = {
+                "document_version_id": str(document_version_id),
+                "title": row["article_title"],
+                "published_at": row["published_at"],
+                "collected_at": row["captured_at"],
+                "url": row["source_url"],
+                "source": {
+                    "id": str(row["source_id"]),
+                    "name": row["source_name"],
+                    "publisher_id": str(row["publisher_id"]) if row["publisher_id"] else None,
+                    "publisher_name": row["publisher_name"],
+                    "country_code": row["country_code"],
+                    "reliability_grade": row["reliability_grade"],
+                },
+                "relation_types": [],
+                "link_relevance": (
+                    float(row["relevance"]) if row["relevance"] is not None else None
+                ),
+            }
+            items_by_document[document_version_id] = item
+        relation_type = row["relation_type"]
+        if relation_type and relation_type not in item["relation_types"]:
+            item["relation_types"].append(relation_type)
+        if row["relevance"] is not None and (
+            item["link_relevance"] is None or float(row["relevance"]) > item["link_relevance"]
+        ):
+            item["link_relevance"] = float(row["relevance"])
+    items = list(items_by_document.values())
+    source_keys = {item["source"]["id"] for item in items}
     publisher_keys = {
-        row["publisher_id"] or row["source_id"]
-        for row in rows
-        if row["document_version_id"] is not None and row["source_id"] is not None
+        item["source"]["publisher_id"] or item["source"]["id"] for item in items
     }
     return {
         "event_id": str(event_id),
