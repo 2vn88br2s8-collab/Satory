@@ -1,6 +1,13 @@
+import httpx
+import pytest
 from pydantic import SecretStr
 
-from satory.ai_gateway import AIProviderRegistry
+from satory.ai_gateway import (
+    AIChatMessage,
+    AIChatRouter,
+    AIProviderError,
+    AIProviderRegistry,
+)
 from satory.core.config import AIModelConfig, AIProviderConfig
 
 
@@ -146,10 +153,6 @@ def test_provider_config_rejects_duplicate_model_ids_and_paid_local_models():
         )
 
 
-import httpx
-import pytest
-
-from satory.ai_gateway import AIChatMessage, AIChatRouter, AIProviderError
 
 
 @pytest.mark.asyncio
