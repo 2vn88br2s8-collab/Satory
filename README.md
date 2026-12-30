@@ -191,7 +191,7 @@ The default request uses `IMF.STA/CPI` and the `USA.CPI._T.IX.M` series key. Opt
 
 The authenticated `GET /api/v1/ai/providers` endpoint lists only configured, enabled models and never returns provider credentials. Configure providers with the `SATORY_AI_PROVIDERS` JSON environment variable and set `SATORY_AI_ZERO_COST=true` (the default) to hide every model marked `paid`. Models marked `free` or `local` remain eligible in zero-cost mode. Cloud provider base URLs must use HTTPS; local inference services may use internal HTTP URLs such as Ollama on the Compose network.
 
-Example provider configuration (replace placeholders; keep real keys in the uncommitted `.env` file):
+Example provider configuration (replace placeholders; keep real keys in the uncommitted `.env` file). The `api_key` in this example is an operator-managed shared credential; omit it when users should supply their own key:
 
 ```json
 [
