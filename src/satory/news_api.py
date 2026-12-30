@@ -229,7 +229,8 @@ def event_source_coverage(
                 s.country_code,
                 s.reliability_grade,
                 ed.relation_type,
-                ed.relevance
+                ed.relevance,
+                latest_fetch.content_sha256
             FROM osint.events AS e
             LEFT JOIN LATERAL (
                 SELECT ev.title
@@ -248,6 +249,13 @@ def event_source_coverage(
             LEFT JOIN osint.sources AS s
               ON s.id = d.source_id AND s.status = 'active'
             LEFT JOIN osint.source_publishers AS sp ON sp.id = s.publisher_id
+            LEFT JOIN LATERAL (
+                SELECT afr.content_sha256
+                FROM osint.article_fetch_results AS afr
+                WHERE afr.document_version_id = dv.id
+                ORDER BY afr.fetched_at DESC, afr.created_at DESC
+                LIMIT 1
+            ) AS latest_fetch ON true
             WHERE e.id = :event_id
             ORDER BY ed.relevance DESC NULLS LAST, dv.published_at DESC NULLS LAST,
                      dv.captured_at DESC NULLS LAST
@@ -285,6 +293,11 @@ def event_source_coverage(
                 "link_relevance": (
                     float(row["relevance"]) if row["relevance"] is not None else None
                 ),
+                "content_fingerprint": (
+                    bytes(row["content_sha256"]).hex()
+                    if row.get("content_sha256") is not None
+                    else None
+                ),
             }
             items_by_document[document_version_id] = item
         relation_type = row["relation_type"]
@@ -295,6 +308,41 @@ def event_source_coverage(
         ):
             item["link_relevance"] = float(row["relevance"])
     items = list(items_by_document.values())
+    exact_groups: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        fingerprint = item["content_fingerprint"]
+        if fingerprint:
+            exact_groups.setdefault(fingerprint, []).append(item)
+
+    duplicate_groups = []
+    for fingerprint, group_items in exact_groups.items():
+        if len(group_items) < 2:
+            continue
+        source_count = len({item["source"]["id"] for item in group_items})
+        publisher_count = len({
+            item["source"]["publisher_id"] or item["source"]["id"]
+            for item in group_items
+        })
+        group_id = f"sha256:{fingerprint[:16]}"
+        for item in group_items:
+            item["duplicate_group_id"] = group_id
+            item["duplicate_publication_count"] = len(group_items)
+            item["duplicate_source_count"] = source_count
+            item["duplicate_publisher_count"] = publisher_count
+            item["duplicate_method"] = "exact_extracted_content_sha256"
+            item["origin_status"] = "unknown"
+        duplicate_groups.append({
+            "group_id": group_id,
+            "method": "exact_extracted_content_sha256",
+            "publication_count": len(group_items),
+            "source_count": source_count,
+            "publisher_count": publisher_count,
+            "origin_status": "unknown",
+            "document_version_ids": [
+                item["document_version_id"] for item in group_items
+            ],
+        })
+
     source_keys = {item["source"]["id"] for item in items}
     publisher_keys = {
         item["source"]["publisher_id"] or item["source"]["id"] for item in items
@@ -305,6 +353,8 @@ def event_source_coverage(
         "publication_count": len(items),
         "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
+        "exact_duplicate_group_count": len(duplicate_groups),
+        "duplicate_groups": duplicate_groups,
         "items": items,
         "interpretation": (
             "Количество публикаций и издателей показывает охват источниками, "
