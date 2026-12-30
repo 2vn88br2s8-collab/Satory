@@ -89,6 +89,11 @@ export async function beginSignIn(): Promise<void> {
 export async function completeSignIn(): Promise<boolean> {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
+  const providerError = params.get("error");
+  if (providerError) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    throw new Error("OIDC authorization was rejected by the identity provider.");
+  }
   if (!code) return false;
   const state = params.get("state");
   const expectedState = sessionStorage.getItem(STATE_KEY);
@@ -115,12 +120,14 @@ export async function completeSignIn(): Promise<boolean> {
   });
   if (!response.ok) throw new Error("OIDC token exchange failed.");
   const token = await response.json() as Partial<TokenResponse>;
-  if (typeof token.access_token !== "string" || token.token_type?.toLowerCase() !== "bearer" ||
-      !Number.isFinite(token.expires_in) || Number(token.expires_in) <= 0) {
+  const expiresIn = Number(token.expires_in ?? 300);
+  if (typeof token.access_token !== "string" || !token.access_token ||
+      token.token_type?.toLowerCase() !== "bearer" ||
+      !Number.isFinite(expiresIn) || expiresIn <= 0) {
     throw new Error("OIDC provider returned an invalid bearer token response.");
   }
   accessToken = token.access_token;
-  expiresAt = Date.now() + Math.max(0, Number(token.expires_in ?? 300)) * 1000;
+  expiresAt = Date.now() + expiresIn * 1000;
   return true;
 }
 
