@@ -198,3 +198,21 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 - Industrial facilities are fetched from Overpass for the current regional viewport (maximum 18 degrees); two public instances are tried sequentially. Ways/relations are shown at centre points.
 - USGS mineral points and World Bank SEZ points are loaded only when enabled.
 - Frontend requests are a prototype. Production should use Satory ingestion, caching, PostGIS viewport queries and provider-specific freshness/licence metadata. Browser/CORS and performance validation remain required.
+
+## 10. Government institutions and Wikimapia-like place discovery
+
+| Layer | Provider | Access | Coverage / caveats |
+|---|---|---|---|
+| Government institutions | [OpenStreetMap](https://www.openstreetmap.org/) via [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | Viewport-bounded queries for `office=government`, `government=*`, `building=government`, `amenity=townhall/courthouse/police/fire_station`, `diplomatic=embassy/consulate` | Global community mapping; coverage and tagging vary by country. A mapped building or office is not proof that the institution is currently operating. |
+| Public places and landmarks | [OpenStreetMap](https://www.openstreetmap.org/) via Overpass | Viewport-bounded queries for tourism attractions, historic sites, museums, parks, libraries, theatres, public venues, natural landmarks, airports and railway stations | Named POIs and source object links; not exhaustive. Preserve OSM object ID and attribution. |
+| Entity enrichment | [Wikidata Query Service](https://query.wikidata.org/) | SPARQL endpoint, preferably queried from a cached backend | Multilingual labels, official websites, coordinates and linked identifiers where contributed. Coverage is uneven; not a substitute for official registers. |
+| Community place polygons and descriptions | [Wikimapia API](https://wikimapia.org/api) | Place.Getbyarea (bbox), Place.Getbyid, Place.Search; JSON/KML and geometry options; API key required | API docs describe contributor-created polygons/rectangles, place titles, categories, descriptions, photos and location. The same documentation says free access is for non-commercial use with source attribution. Review current terms and Satory's commercial status before enabling; keep key server-side. |
+
+### Implementation notes — 30 December 2026
+
+- Added independent Cesium layers for government institutions and places/landmarks.
+- Both query the current region using Overpass; government layer includes national/local government offices, government bodies, town halls, courts, police/fire and diplomatic missions.
+- Places layer includes tourism, historic, civic/cultural, park, selected natural, airport and railway POIs.
+- The current converter uses representative centre points for ways/relations. It exposes source object IDs/URLs and available descriptive metadata in feature properties.
+- Wikidata and Wikimapia are catalogued as follow-on enrichment/integration sources; neither is called from the browser. Wikimapia integration is blocked on API key and licence review.
+- Production follow-up: cache through backend ingestion, preserve tags/source timestamps/licences, add polygon geometry and entity deduplication, and enrich verified official names/URLs from national registers and Wikidata.
