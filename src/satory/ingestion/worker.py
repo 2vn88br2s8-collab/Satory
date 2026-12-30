@@ -20,6 +20,9 @@ from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
 from satory.search import BGE_M3_MODEL_KEY
+from satory.statistics import WorldBankIndicatorsClient
+from satory.statistics_repository import PostgresStatisticsRepository
+from satory.statistics_service import WorldBankIngestionService
 
 logger = logging.getLogger("satory.worker")
 
@@ -57,6 +60,12 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             repository,
             MultiSourceAdapter(client),
             object_store,
+        )
+        world_bank_service = WorldBankIngestionService(
+            repository,
+            PostgresStatisticsRepository(engine),
+            object_store,
+            WorldBankIndicatorsClient(client=client),
         )
         article_service = ArticleFetchService(
             repository, object_store, PolicyAwareArticleFetcher()
@@ -113,7 +122,11 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
             try:
                 if job.job_type == "fetch_source":
-                    await service.fetch_endpoint(job.object_id)
+                    endpoint = repository.get_enabled_endpoint(job.object_id)
+                    if endpoint.format == "worldbank_json":
+                        await world_bank_service.fetch_endpoint(job.object_id)
+                    else:
+                        await service.fetch_endpoint(job.object_id)
                 elif job.job_type == "extract_document":
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":
