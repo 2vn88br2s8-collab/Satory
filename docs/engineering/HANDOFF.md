@@ -444,3 +444,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commit: `3d9eb43fe9d0a7af0d46599a6bf0cde90a7e548e`. Exact-head CI is required; no test pass is claimed for this change yet.
 - CI #642 (run `52719769029`) passed all four jobs on the previous exact head `21172b5b57697fd34a53654edeffdc4619c7058b`: Ruff + pytest, frontend build, PostgreSQL 16/PostGIS + persistent RSS integration, and Chromium/Playwright browser smoke tests. This run does not validate the new phone-directory correction.
 - PR #2 remains Draft. Live official IMF SDMX 3.0 observation validation and cached backend ingestion for high-volume external sources remain open release gates.
+
+
+## Exact-head CI #643 — 30 December 2026
+
+- CI #643 (run `52720516844`) completed successfully on exact feature head `0d8819b489ca59d020f9f24626f0134ada0ad79e`.
+- All four jobs passed: Python (Ruff + pytest), frontend production build, Chromium/Playwright browser smoke, and PostgreSQL 16/PostGIS schema plus persistent RSS ingestion integration.
+- This is the first full CI run validating the public phone-directory result-cap correction from commit `3d9eb43fe9d0a7af0d46599a6bf0cde90a7e548e` and the accompanying handoff commit.
+- CI coverage still does not include a targeted assertion for the specific 5,000-record filtering edge case. Live official IMF SDMX 3.0 observation validation and cached backend delivery for high-volume globe layers remain open release gates.
+- PR #2 remains open, mergeable and Draft; do not merge until remaining release gates are addressed.
