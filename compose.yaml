@@ -85,7 +85,7 @@ services:
   worker:
     build: .
     profiles: ["tools"]
-    entrypoint: ["satory-worker"]
+    entrypoint: ["satori-worker"]
     environment:
       SATORY_DATABASE_URL: ${SATORY_INGESTION_DATABASE_URL:-postgresql+psycopg://satory_worker:change-this-worker-password@db:5432/satory}
       SATORY_RAW_STORAGE_ROOT: /var/lib/satory/raw
