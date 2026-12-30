@@ -1,9 +1,9 @@
+from collections.abc import Callable
+from dataclasses import dataclass, field
 import hashlib
 import secrets
-from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic
-from collections.abc import Callable
 
 from pydantic import SecretStr
 
