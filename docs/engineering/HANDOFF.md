@@ -10,3 +10,6 @@
 - Commits: migration `9daa32fae5038d672bc360549f4a8992bc247257`, moderation contracts `0bb49dd11d5f54b117885d6682eb9bf60e885f74`, API `7cba0379635da64ff4e6aadf9e3386c635866e1a`, tests `e8c61d1f0663bf3b3c8a935c8f6830db3f94435e`, environment config `a429e5b84455cdcfe30ab590e44803b3294ee6ce`.
 - No frontend moderator interface, CAPTCHA, feedback status lookup or upload support yet. Runtime migration/API tests and exact-head CI remain outstanding; do not claim validation.
 - PR #2 remains Draft/open/unmerged.
+
+
+- Follow-up hardening: split report and feedback moderation payloads into distinct action allowlists so reports cannot receive the feedback-only `close` action and feedback cannot receive report-only `dismiss`. Added regression tests. Commits: `8df4e87827164d99783d85356ca830cbc99821b2`, `f045cb58da5313264283bb3a647f4be33cbd26e0`, `4a329be25b33d5b074ca54634e8965f394856db8`.
