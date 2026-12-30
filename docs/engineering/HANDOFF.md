@@ -113,3 +113,5 @@
 - UI получил кнопки «Предыдущая страница» / «Следующая страница»; каждый переход сохраняет корректную маркировку полноты анализа. Добавлены API и Playwright проверки.
 - Коммиты: API 9ff3c383f2e9abf0834e35a0a6664205d84b56e2, UI renderer e56b2ddd22871dc1472d415e4aab2e41ce617bb6, UI wiring 9f81e96e28d2661f56a049514531e84d4bae1256, API tests dd55a7381c9e8ff3c51f1833cb724e8d5f9d40f9, browser tests 14d86939191644bff900fdd7a0e27bf4f5f7ab09, styles 519b91b78277079b58c4161d98c5108460f77abd, README 3e878ccda44def1e155663e99be508066b1a3143; follow-up CTE/signature/fake-test fixes 20b19b84e7212ab1d4343c65c7e2b3abf8c2016d, 803adc780fb903311ab472d7627fa29664aaf88b, 2b994692a45b41456030390174cd42acd8631f33.
 - Проверить exact-head CI на текущем SHA; пока не считать блок валидированным. PR #2 остаётся Draft/open/unmerged.
+
+- Финальная регрессия границы offset > 10 000 возвращает HTTP 422; commit dc269c654821c91c6a503a488e3ec72d28b4688b. Exact PR head на момент записи: dc269c654821c91c6a503a488e3ec72d28b4688b; GitHub не вернул workflow run для этого SHA, поэтому CI status остаётся unverified.
