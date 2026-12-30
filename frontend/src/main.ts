@@ -10,6 +10,7 @@ import { beginSignIn, completeSignIn, getAccessToken, isOidcConfigured, signOut 
 import { createSatoryMapRequest, type SatoryOsmLayer } from "./satory-map";
 import { overpassCollection } from "./osm-features";
 import { readMapPayload } from "./map-response";
+import { mountCommunityPanel } from "./community";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -35,6 +36,8 @@ app.innerHTML =
   '<div class="section-title">СКОРО В КАТАЛОГЕ</div><div class="catalog-row"><span class="catalog-dot"></span><span>Почвы и геология<small>ISRIC · FAO · OneGeology</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Спутниковые снимки<small>Copernicus · NASA · Landsat</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Пожары и катастрофы<small>NASA FIRMS · GDACS · EONET</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Гражданские тревоги<small>WMO CAP · национальные API</small></span><em>ПЛАН</em></div><div class="catalog-row"><span class="catalog-dot"></span><span>Авиация и море<small>NOTAM · AIS · порты</small></span><em>ПЛАН</em></div>' +
   '<div class="sidebar-foot"><b>ПРОИСХОЖДЕНИЕ ДАННЫХ</b><p>У объектов отображаются доступные сведения о поставщике, статусе и местоположении. Покрытие и точность различаются по странам.</p></div></aside>' +
   '<section class="globe-panel"><div id="globe" aria-label="Интерактивный трёхмерный глобус Земли"></div><div class="globe-label"><span class="live-dot"></span> EARTH / 3D</div><div class="coordinates" id="coordinates">WGS84 · GLOBAL VIEW</div><div class="timeline"><span>ИСТОРИЯ</span><input type="range" min="0" max="100" value="100" disabled /><span>СЕЙЧАС</span></div><div class="attribution">© OpenStreetMap contributors · USGS · World Bank</div></section></section></main>';
+
+mountCommunityPanel();
 
 const globeElement = document.querySelector<HTMLDivElement>("#globe");
 if (!globeElement) throw new Error("Globe container is missing");
