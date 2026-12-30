@@ -103,3 +103,39 @@ test("telephone directory filters public named contacts before applying the resu
   expect(result.completeWasTruncated).toBe(false);
   expect(result.completeCount).toBe(3);
 });
+
+
+test("Overpass response cache expires entries and enforces LRU and byte limits", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { OverpassResponseCache } = await import("/src/overpass-cache.ts");
+    const cache = new OverpassResponseCache<{ value: string }>({
+      ttlMs: 100,
+      maxEntries: 2,
+      maxBytes: 10,
+    });
+    cache.set("a", { value: "A" }, 4, 0);
+    cache.set("b", { value: "B" }, 4, 0);
+    const firstHit = cache.get("a", 1)?.value ?? null;
+    cache.set("c", { value: "C" }, 4, 2);
+    const evictedLeastRecentlyUsed = cache.get("b", 3) === undefined;
+    const retainedRecent = cache.get("a", 3)?.value ?? null;
+    cache.set("oversized", { value: "X" }, 11, 4);
+    const oversizedRejected = cache.get("oversized", 5) === undefined;
+    const expired = cache.get("a", 102) === undefined;
+    return {
+      firstHit,
+      evictedLeastRecentlyUsed,
+      retainedRecent,
+      oversizedRejected,
+      expired,
+    };
+  });
+  expect(result).toEqual({
+    firstHit: "A",
+    evictedLeastRecentlyUsed: true,
+    retainedRecent: "A",
+    oversizedRejected: true,
+    expired: true,
+  });
+});
