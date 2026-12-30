@@ -103,3 +103,10 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 - User-generated text is escaped before rendering. Uploads are not implemented and remain disabled.
 - Configure the API's community session secret, Redis, OIDC and verified platform-admin UUID allowlist before deployment. The admin allowlist is intentionally empty by default.
 - Browser coverage is in `tests/community.spec.ts`. Run `npm run build` and `npm run test:browser` from this directory.
+
+
+### Fact-check search
+
+- Authenticated read-only search via Google Fact Check Tools Claim Search API (`ClaimReview`). The API aggregates reviews from participating independent publishers; users can filter by publisher domain and language.
+- Configure `SATORY_GOOGLE_FACT_CHECK_API_KEY` in the server environment. The key is passed only to the API container and never to the browser. The endpoint returns each publisher's original rating and review URL; Satory does not synthesize a unified verdict. No matching review means only that none was found in this index.
+- Search endpoint: `GET /api/v1/fact-check/search`. ClaimReview coverage depends on participating publishers and their markup; it is not a complete index of every fact-check organization.
