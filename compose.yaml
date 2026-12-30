@@ -81,6 +81,28 @@ services:
       db:
         condition: service_healthy
 
+  shade-tor:
+    profiles: ["shade-infra"]
+    build:
+      context: .
+      dockerfile: infra/shade/tor/Dockerfile
+    environment:
+      SHADE_SESSION_CIDR: 172.30.80.0/28
+    expose:
+      - "9050"
+    networks:
+      - shade_session
+      - shade_egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+
   worker:
     build: .
     profiles: ["tools"]
@@ -110,3 +132,13 @@ services:
 volumes:
   satory_pgdata:
   satory_raw_data:
+  shade_session:
+    name: ${COMPOSE_PROJECT_NAME:-satori}_shade_session
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.80.0/28
+  shade_egress:
+    name: ${COMPOSE_PROJECT_NAME:-satori}_shade_egress
+    driver: bridge
