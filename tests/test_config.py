@@ -73,3 +73,31 @@ def test_faostat_bearer_token_is_secret_and_optional():
     configured = Settings(_env_file=None, faostat_api_token="sensitive-test-token")
     assert configured.faostat_api_token.get_secret_value() == "sensitive-test-token"
     assert "sensitive-test-token" not in repr(configured)
+
+
+
+def test_satori_environment_prefix_is_supported(monkeypatch):
+    monkeypatch.setenv("SATORI_REDIS_URL", "redis://satori:6379/0")
+    monkeypatch.delenv("SATORY_REDIS_URL", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.redis_url == "redis://satori:6379/0"
+
+
+def test_legacy_satory_environment_prefix_remains_supported(monkeypatch):
+    monkeypatch.delenv("SATORI_REDIS_URL", raising=False)
+    monkeypatch.setenv("SATORY_REDIS_URL", "redis://legacy:6379/0")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.redis_url == "redis://legacy:6379/0"
+
+
+def test_satori_environment_prefix_takes_precedence(monkeypatch):
+    monkeypatch.setenv("SATORI_REDIS_URL", "redis://new:6379/0")
+    monkeypatch.setenv("SATORY_REDIS_URL", "redis://old:6379/0")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.redis_url == "redis://new:6379/0"
