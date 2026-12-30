@@ -217,3 +217,11 @@
 - CI #1058 (`52829325104`) failed only in Python Ruff: `I001` remained in `tests/test_faostat.py`; the earlier correction had reversed the two project imports. Browser, frontend and database jobs passed. Python pytest was skipped after lint failure.
 - Corrected the import order to Ruff's exact requested order (`satory.faostat` before `satory.ingestion.models`). A fresh exact-head CI run is required; no Python test pass is claimed yet.
 - PR #2 remains open, Draft and unmerged. FAOSTAT remains candidate-only.
+
+
+## FAOSTAT Ruff import-block follow-up — 30 December 2026
+
+- CI #1059 (`52831477520`) passed database, browser and frontend jobs, but Python failed at Ruff I001 in `tests/test_faostat.py`; pytest was skipped.
+- Ruff's diagnostic only identified the import block, not a production-code issue. Reworked the test to import the FAOSTAT module through the package namespace, avoiding the prior two direct-import arrangement. Commit: `4eae17ddafe248e644d040c36a1d9e660b7af836`.
+- The new exact-head CI has not appeared yet. No Ruff or pytest pass is claimed for the latest correction.
+- FAOSTAT remains candidate-only; no endpoint activation or schedule was added. PR #2 remains open, Draft and unmerged.
