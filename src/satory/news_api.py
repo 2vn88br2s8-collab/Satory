@@ -202,3 +202,100 @@ def news_events(
             }
         )
     return {"count": len(items), "items": items}
+
+
+@router.get("/events/{event_id}/coverage")
+def event_source_coverage(
+    event_id: UUID,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict[str, Any]:
+    """Summarize linked publications and source diversity without scoring truth."""
+    rows = request.connection.execute(
+        text(
+            """
+            SELECT
+                e.id AS event_id,
+                current_event.title AS event_title,
+                dv.id AS document_version_id,
+                dv.title AS article_title,
+                dv.published_at,
+                dv.captured_at,
+                d.canonical_url AS source_url,
+                s.id AS source_id,
+                s.name AS source_name,
+                s.publisher_id,
+                COALESCE(sp.name, s.name) AS publisher_name,
+                s.country_code,
+                s.reliability_grade,
+                ed.relation_type,
+                ed.relevance
+            FROM osint.events AS e
+            LEFT JOIN LATERAL (
+                SELECT ev.title
+                FROM osint.event_versions AS ev
+                WHERE ev.event_id = e.id AND ev.recorded_to IS NULL
+                ORDER BY ev.recorded_from DESC
+                LIMIT 1
+            ) AS current_event ON true
+            LEFT JOIN osint.event_documents AS ed ON ed.event_id = e.id
+            LEFT JOIN osint.document_versions AS dv
+              ON dv.id = ed.document_version_id
+            LEFT JOIN osint.documents AS d
+              ON d.id = dv.document_id
+             AND d.current_version_id = dv.id
+             AND d.status = 'active'
+            LEFT JOIN osint.sources AS s
+              ON s.id = d.source_id AND s.status = 'active'
+            LEFT JOIN osint.source_publishers AS sp ON sp.id = s.publisher_id
+            WHERE e.id = :event_id
+            ORDER BY ed.relevance DESC NULLS LAST, dv.published_at DESC NULLS LAST,
+                     dv.captured_at DESC NULLS LAST
+            LIMIT :limit
+            """
+        ),
+        {"event_id": event_id, "limit": limit},
+    ).mappings().all()
+
+    if not rows:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Event not found")
+
+    items = [
+        {
+            "document_version_id": str(row["document_version_id"]),
+            "title": row["article_title"],
+            "published_at": row["published_at"],
+            "collected_at": row["captured_at"],
+            "url": row["source_url"],
+            "source": {
+                "id": str(row["source_id"]),
+                "name": row["source_name"],
+                "publisher_id": str(row["publisher_id"]) if row["publisher_id"] else None,
+                "publisher_name": row["publisher_name"],
+                "country_code": row["country_code"],
+                "reliability_grade": row["reliability_grade"],
+            },
+            "relation_type": row["relation_type"],
+            "link_relevance": float(row["relevance"]) if row["relevance"] is not None else None,
+        }
+        for row in rows
+        if row["document_version_id"] is not None and row["source_id"] is not None
+    ]
+    publisher_keys = {
+        row["publisher_id"] or row["source_id"]
+        for row in rows
+        if row["document_version_id"] is not None and row["source_id"] is not None
+    }
+    return {
+        "event_id": str(event_id),
+        "event_title": rows[0]["event_title"],
+        "publication_count": len(items),
+        "source_count": len({item["source"]["id"] for item in items}),
+        "publisher_count": len(publisher_keys),
+        "items": items,
+        "interpretation": (
+            "Количество публикаций и издателей показывает охват источниками, "
+            "но не подтверждает истинность события. Перепечатки могут зависеть "
+            "от одного первоисточника."
+        ),
+    }
