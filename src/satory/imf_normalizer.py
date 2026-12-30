@@ -95,10 +95,16 @@ def _decode_attributes(
         raise SourceFetchError("SDMX attributes must be an array")
     decoded: dict[str, Any] = {}
     for index, component in enumerate(components):
-        raw = raw_values[index] if index < len(raw_values) else component.get("default")
-        if raw is None:
-            continue
-        decoded[_component_id(component)] = _decode_value(component, raw)
+        if index < len(raw_values):
+            raw = raw_values[index]
+            if raw is None:
+                continue
+            value = _decode_value(component, raw)
+        else:
+            value = component.get("default")
+            if value is None:
+                continue
+        decoded[_component_id(component)] = value
     return decoded
 
 
