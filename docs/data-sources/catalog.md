@@ -256,9 +256,10 @@ Ukraine-specific note: the Law on Personal Data Protection treats collection/pro
 Official/legal references: [Ukraine Law 2297-VI, Personal Data Protection](https://zakon.rada.gov.ua/laws/show/2297-17#Text); [Ukraine Law 2939-VI, Access to Public Information](https://zakon.rada.gov.ua/laws/show/2939-17#Text); [GDPR Articles 5–6](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/); [OSM privacy guidance](https://wiki.openstreetmap.org/wiki/Mapping_private_information); [OSMF Terms of Use](https://osmfoundation.org/wiki/Terms_of_Use).
 
 
-### IMF SDMX 3.0 version selector correction — 30 December 2026
+### IMF SDMX 3.0 endpoint and CI fixture — 30 December 2026
 
-- Corrected observation requests to use the latest dataflow version segment `~`: `/data/dataflow/{agency}/{dataflow}/~/{key}`. The `+` wildcard in a datastructure link is a different context. The request test now asserts `~/`.
-- Published response example confirms the SDMX 3.0 `meta` + `data` envelope and index-based observation arrays. It is a reference fixture, not a live response fetched directly from IMF.
-- References: https://apis.io/examples/imf/get-data-response/ ; https://bd-econ.com/imfapi2.html ; https://pedrobtz.github.io/imf.data/articles/getting-started.html .
+- Correct version selector: `+` for the latest dataflow version, yielding `/data/dataflow/{agency}/{dataflow}/+/{key}`. A current, reproducible IMF SDMX 3.0 client constructs the observation path with `version="+"`; the earlier `~` change was incorrect and has been reverted.
+- Replaced the retired legacy `IFS` CI fixture with the current `IMF.STA/CPI` dataflow and documented sample key `USA.CPI._T.IX.M`. Its dimensions are `COUNTRY`, `INDEX_TYPE`, `COICOP_1999`, `TYPE_OF_TRANSFORMATION`, and `FREQUENCY`; the CI config maps country and indicator dimensions explicitly.
+- IMF API documentation confirms SDMX 2.1/3.0 access. The current example client documents the CPI key and raw data request. These references establish request construction, not a live IMF payload received by Satory.
+- References: [IMF API](https://data.imf.org/en/Resource-Pages/IMF-API); [IMF CPI data example and dimensions](https://github.com/pedrobtz/imf.data/blob/main/vignettes/getting-started.Rmd); [client request construction](https://github.com/pedrobtz/imf.data/blob/main/R/sdmx_api.R).
 - A bounded live request to the official IMF endpoint and normalization of its actual response remain required before production activation.
