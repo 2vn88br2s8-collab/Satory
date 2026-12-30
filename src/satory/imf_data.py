@@ -39,21 +39,21 @@ def _period_order(value: str) -> tuple[int, int, int]:
     """Return a chronological key for standard SDMX annual/monthly/quarterly/daily periods."""
     from datetime import date
 
-    if re.fullmatch(r"\\d{4}", value):
+    if re.fullmatch(r"\d{4}", value):
         return int(value), 1, 1
-    annual = re.fullmatch(r"(\\d{4})-A[1-9]\\d*", value)
+    annual = re.fullmatch(r"(\d{4})-A[1-9]\d*", value)
     if annual:
         return int(annual.group(1)), 1, 1
-    quarter = re.fullmatch(r"(\\d{4})-Q([1-4])", value)
+    quarter = re.fullmatch(r"(\d{4})-Q([1-4])", value)
     if quarter:
         return int(quarter.group(1)), (int(quarter.group(2)) - 1) * 3 + 1, 1
-    monthly = re.fullmatch(r"(\\d{4})-M(0[1-9]|1[0-2]|[1-9])", value)
+    monthly = re.fullmatch(r"(\d{4})-M(0[1-9]|1[0-2]|[1-9])", value)
     if monthly:
         return int(monthly.group(1)), int(monthly.group(2)), 1
-    iso_month = re.fullmatch(r"(\\d{4})-(0[1-9]|1[0-2])", value)
+    iso_month = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])", value)
     if iso_month:
         return int(iso_month.group(1)), int(iso_month.group(2)), 1
-    daily = re.fullmatch(r"(\\d{4})-(\\d{2})-(\\d{2})", value)
+    daily = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", value)
     if daily:
         parsed = date(int(daily.group(1)), int(daily.group(2)), int(daily.group(3)))
         return parsed.year, parsed.month, parsed.day
