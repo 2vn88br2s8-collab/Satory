@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
 
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
@@ -103,6 +104,58 @@ async def _search_google_claims(
         )
     payload = response.json()
     return payload if isinstance(payload, dict) else {}
+
+
+@router.get("/sources")
+def list_fact_check_sources(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, Any]:
+    """List registered fact-check publishers and their ingestion-policy state."""
+    rows = request.connection.execute(
+        text(
+            """
+            SELECT
+                s.name,
+                s.status AS source_status,
+                s.country_code,
+                s.default_language,
+                se.endpoint_url AS feed_url,
+                se.is_enabled AS ingestion_enabled,
+                spv.reviewed_at AS policy_reviewed_at,
+                COALESCE(
+                    spv.retention_policy->>'allow_raw_feed_storage',
+                    'false'
+                ) = 'true' AS raw_feed_storage_allowed
+            FROM osint.sources AS s
+            LEFT JOIN osint.source_endpoints AS se ON se.source_id = s.id
+            LEFT JOIN LATERAL (
+                SELECT reviewed_at, retention_policy
+                FROM osint.source_policy_versions
+                WHERE source_id = s.id AND recorded_to IS NULL
+                ORDER BY valid_from DESC, recorded_from DESC
+                LIMIT 1
+            ) AS spv ON true
+            WHERE s.source_type = 'fact_check'
+            ORDER BY s.name, se.endpoint_url
+            """
+        )
+    ).mappings().all()
+    return {
+        "count": len(rows),
+        "items": [
+            {
+                "name": row["name"],
+                "source_status": row["source_status"],
+                "country_code": row["country_code"],
+                "language": row["default_language"],
+                "feed_url": row["feed_url"],
+                "ingestion_enabled": row["ingestion_enabled"],
+                "policy_reviewed": row["policy_reviewed_at"] is not None,
+                "raw_feed_storage_allowed": row["raw_feed_storage_allowed"],
+            }
+            for row in rows
+        ],
+    }
 
 
 @router.get("/search")
