@@ -384,3 +384,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - When the view exceeds the layer's configured limit, the frontend now aborts the in-flight Overpass request, invalidates its request ID, clears the cached bbox and removes the previous data source. The user sees the existing zoom-in guidance instead of stale regional points.
 - CI #621 completed successfully on the previous head: Python, PostgreSQL and frontend all passed. This does not validate the current commit; a fresh exact-head CI is required.
 - Commit: `dfe83c055f1e7a630ddf7adafa7e92e2db5c5e76`. No browser/CORS test is claimed.
+
+
+## IMF SDMX 3.0 latest-version selector — 30 December 2026
+
+- Rechecked the observation endpoint against published SDMX 3.0 examples. Observation paths use `~` for latest dataflow version (`/data/dataflow/{agency}/{dataflow}/~/{key}`). The `+` wildcard in a datastructure link is a different context and was incorrectly reused in the observation URL.
+- Updated `src/satory/imf_data.py` to request `~/` and `tests/test_imf_data.py` to assert that path. Period filters, DNS pinning, redirect rejection and response-size bounds are unchanged.
+- The published sample confirms the expected envelope and indexed observations, but is not a live IMF response. A bounded official fetch and normalization remain outstanding.
+- Sources: https://apis.io/examples/imf/get-data-response/ ; https://bd-econ.com/imfapi2.html ; https://pedrobtz.github.io/imf.data/articles/getting-started.html .
+- Commit pending CI. PR #2 remains Draft; browser/CORS checks for the globe layers remain outstanding.
