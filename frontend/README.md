@@ -78,3 +78,15 @@ The browser sign-in uses Authorization Code + PKCE (S256); it does not embed a c
 - `VITE_OIDC_REDIRECT_URI`: optional exact callback URI; defaults to the current origin and path.
 
 Register the exact redirect URI and enable Authorization Code with PKCE (S256) for a public client at the identity provider. Configure the API with `SATORY_OIDC_ISSUER`, `SATORY_OIDC_AUDIENCE` and `SATORY_OIDC_JWKS_URL`; issuer and audience must match the frontend/provider token. The API verifies signature, issuer, audience and required claims, then checks that the subject is provisioned and active in Satory. For a separate frontend/API origin, set `SATORY_CORS_ALLOWED_ORIGINS` to a JSON array of exact origins (for example `["https://app.example.com"]`); wildcard origins are rejected. The API allows only GET and the `Accept`/`Authorization` headers. Prefer same-origin reverse proxying. In local development, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`; start the backend on that address. `VITE_SATORY_API_BASE_URL` is optional and should be used only with an explicitly configured API CORS origin. Tokens stay in memory and are not persisted. A 401 clears the local token and prompts sign-in again; a 403 indicates the identity is not provisioned/authorized. Do not expose the OSM API without bearer authentication.
+
+
+## Anonymous community and product feedback
+
+- Open **Сообщество** in the top bar to view approved public threads, post anonymously, comment, or report a thread.
+- New threads and comments are submitted as pending and are not shown publicly until approved by a platform moderator.
+- The feedback tab accepts bug reports, ideas and general feedback. It returns a submission reference in the UI; no contact details are required.
+- The moderation tab calls the authenticated platform-admin API and remains fail-closed for ordinary users and workspace administrators. It provides queues and approve/hide/remove, report triage and feedback triage actions.
+- Guest session tokens are kept in the current page's memory and sent only to Satory API endpoints. They are not persisted in local or session storage.
+- User-generated text is escaped before rendering. Uploads are not implemented and remain disabled.
+- Configure the API's community session secret, Redis, OIDC and verified platform-admin UUID allowlist before deployment. The admin allowlist is intentionally empty by default.
+- Browser coverage is in `tests/community.spec.ts`. Run `npm run build` and `npm run test:browser` from this directory.
