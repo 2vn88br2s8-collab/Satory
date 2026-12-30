@@ -513,9 +513,12 @@ def event_source_coverage(
         "item_limit": limit,
         "items_truncated": items_truncated,
         "coverage_truncated": offset > 0 or items_truncated,
-        "analysis_scope": "complete_event" if offset == 0 and not items_truncated else "returned_subset",
+        "analysis_scope": (
+            "complete_event" if offset == 0 and not items_truncated else "returned_subset"
+        ),
         "analysis_is_complete": offset == 0 and not items_truncated,
         "page_offset": offset,
+        "previous_offset": max(0, offset - limit) if offset > 0 else None,
         "next_offset": offset + limit if items_truncated else None,
         "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
