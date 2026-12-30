@@ -762,14 +762,26 @@ class PostgresStatisticsRepository:
         publisher = {
             "OECD": "Organisation for Economic Co-operation and Development",
             "FRED": "Federal Reserve Bank of St. Louis",
+            "IMF": "International Monetary Fund",
         }.get(provider, "United Nations Statistics Division")
-        media_type = "application/x-ndjson" if provider == "FRED" else "text/csv"
+        media_type = (
+            "application/x-ndjson" if provider == "FRED"
+            else "application/json" if provider == "IMF"
+            else "text/csv"
+        )
         provider_format = (
             str(result.provider_metadata.get("format") or "FRED API v2 JSON")
             if provider == "FRED"
+            else str(result.provider_metadata.get("format") or "IMF SDMX 3.0 JSON")
+            if provider == "IMF"
             else "SDMX CSV"
         )
-        dataset_external_code = result.dataflow_id
+        dataset_external_code = (
+            f"{result.provider_metadata.get('agency', 'IMF')}:"
+            f"{result.dataflow_id}"
+            if provider == "IMF"
+            else result.dataflow_id
+        )
         dataset_name = str(
             endpoint.config.get("dataset_name")
             or result.provider_metadata.get("release_name")
@@ -899,7 +911,9 @@ class PostgresStatisticsRepository:
                 "series_key": result.series_key,
                 "filters": result.filters,
                 "provider_metadata": result.provider_metadata,
-                "dimensions": result.provider_metadata.get("headers", []),
+                "dimensions": result.provider_metadata.get(
+                    "dimensions", result.provider_metadata.get("headers", [])
+                ),
                 "source_policy_version_id": str(policy["id"]),
                 "redistribution_policy": policy["redistribution_policy"],
             }
