@@ -166,6 +166,7 @@ def test_event_source_coverage_counts_distinct_publishers_and_keeps_provenance()
             "relevance": 0.8,
         },
     ]
+    rows.append({**rows[0], "relation_type": "corrects", "relevance": 0.95})
     client, connection = _client(rows)
     try:
         response = client.get(f"/api/v1/news/events/{event_id}/coverage")
@@ -178,7 +179,7 @@ def test_event_source_coverage_counts_distinct_publishers_and_keeps_provenance()
     assert payload["source_count"] == 2
     assert payload["publisher_count"] == 2
     assert payload["items"][0]["source"]["publisher_name"] == "Publisher A"
-    assert payload["items"][0]["relation_type"] == "reports"
+    assert set(payload["items"][0]["relation_types"]) == {"reports", "corrects"}
     assert "event_documents" in connection.statement
     assert "current_version_id" in connection.statement
     assert "не подтверждает истинность" in payload["interpretation"]
