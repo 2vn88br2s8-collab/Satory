@@ -756,3 +756,8 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Closing a browser tab cannot be reliably detected by the server. The future UI must call explicit revocation on logout/close where possible, while server TTL remains the authoritative cleanup guarantee.
 - No tests or CI have been executed for these commits in this environment. Exact-head GitHub Actions verification is required; do not claim this increment is validated or enable guest BYO execution.
 - PR #2 remains Draft/open/unmerged.
+
+
+- Anonymous community API increment: HMAC-signed 30-day guest sessions, public visible-only thread/comment reads, pending-only writes for threads/comments, reports and separate product feedback. Added per-action Redis sliding-window limits and duplicate-report/thread checks. Required config: `SATORY_COMMUNITY_SESSION_SECRET` (32+ chars) and Redis URL. Missing Redis/secret fails closed.
+- New API module: `src/satory/community_api.py`; main app includes the router and CORS allows POST plus the guest-session header.
+- Not launch-ready: moderator approval/review actions, CAPTCHA, frontend, attachment pipeline, and runtime/CI verification remain outstanding. Pending posts remain invisible until a moderator workflow exists.
