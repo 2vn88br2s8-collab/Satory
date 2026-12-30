@@ -567,3 +567,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Re-fetched `tests/test_map.py` from the feature branch and verified the updated fixture is present.
 - The fix commit currently has no check-runs returned yet. The failed run belongs to the parent SHA; do not report the new head as CI-green until a fresh exact-head run passes all four jobs.
 - Next: obtain fresh CI for `ffbe80b399b9114c88e59b2e5aaed09013413fc7`; if Actions does not trigger, investigate a supported workflow-dispatch or rerun path that checks out the new head. Keep PR #2 Draft.
+## OIDC deployment wiring follow-up — 30 December 2026
+
+- CI #721 (`52731246760`) passed all four jobs (Python, frontend, browser, PostgreSQL) on exact head `9bec7ca0784158fe82f12580c8189cc34ff5a46f`; the earlier OSM test-fixture failure is resolved.
+- Reviewed `compose.yaml` and found the API container did not receive OIDC issuer/audience/JWKS, CORS allowlist, or configurable OSM rate-limit environment values from the host `.env` file. Added explicit Compose pass-through for all six settings.
+- Added `SATORY_CORS_ALLOWED_ORIGINS=[]` to `.env.example` and corrected the frontend README, which incorrectly described the authenticated OSM API as not yet connected.
+- Commits: `964a25bc548a16d8b233b4a89a00c7b548f91dc2`, `13b3b6f6f536898b33f0860e360b33920e3cb825`, `afbbe1b54980f9849809f6fa3c4541f1ffd59f0e`.
+- A real OIDC round-trip is still not testable without the deployment's actual issuer, public SPA client ID, registered redirect URI, matching API audience/JWKS URL, and an active provisioned Satory subject. No secrets or identity-provider configuration were available in the repository. Do not claim live login validated.
+- Next: validate Compose environment rendering in CI, then perform live provider login and authenticated `/api/v1/me` plus `/api/v1/map/osm` requests once the real provider configuration and test identity are supplied.
