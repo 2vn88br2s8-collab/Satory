@@ -89,7 +89,11 @@ def normalize_faostat_result(result: FAOSTATResult) -> UNDataResult:
         for code, raw_value in row.items():
             if not raw_value:
                 continue
-            if code in _METADATA_COLUMNS or code.endswith(" DESCRIPTION") or code.startswith("NOTE"):
+            if (
+                code in _METADATA_COLUMNS
+                or code.endswith(" DESCRIPTION")
+                or code.startswith("NOTE")
+            ):
                 attributes[code] = raw_value
                 continue
             label = row.get(f"{code} NAME") or row.get(f"{code} LABEL") or None
