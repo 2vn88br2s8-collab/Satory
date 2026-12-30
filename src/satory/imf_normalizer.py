@@ -285,6 +285,8 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         raise SourceFetchError("IMF SDMX message has no structures or data sets")
 
     annotation_table = data.get("annotations", [])
+    if annotation_table is None:
+        annotation_table = []
     if not isinstance(annotation_table, list) or any(
         not isinstance(item, dict) for item in annotation_table
     ):
