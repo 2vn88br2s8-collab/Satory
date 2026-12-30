@@ -20,6 +20,7 @@ class IMFObservation:
     series_attributes: dict[str, Any]
     observation_attributes: dict[str, Any]
     dimension_group_attributes: dict[str, Any]
+    dimension_group_attributes_raw: dict[str, Any]
     dataset_index: int
     series_key: str | None
     observation_key: str
@@ -69,18 +70,22 @@ def _decode_value(component: dict[str, Any], raw: Any) -> Any:
 def _decode_level_values(
     components: list[dict[str, Any]],
     indexes: list[str],
-) -> dict[str, str]:
+) -> tuple[dict[str, str], dict[str, int]]:
     if len(indexes) != len(components):
         raise SourceFetchError("SDMX dimension key does not match its component count")
     result: dict[str, str] = {}
+    index_map: dict[str, int] = {}
     for component, raw_index in zip(components, indexes, strict=True):
         if not raw_index.isdigit():
             raise SourceFetchError("SDMX dimension index is not a non-negative integer")
-        value = _decode_value(component, int(raw_index))
+        index = int(raw_index)
+        value = _decode_value(component, index)
         if not isinstance(value, (str, int, float, bool)):
             raise SourceFetchError("SDMX dimension value is not scalar")
-        result[_component_id(component)] = str(value)
-    return result
+        identifier = _component_id(component)
+        result[identifier] = str(value)
+        index_map[identifier] = index
+    return result, index_map
 
 
 def _decode_attributes(
@@ -118,9 +123,12 @@ def _ordered_dimensions(structure: dict[str, Any], level: str) -> list[dict[str,
     return sorted(components, key=lambda item: item["keyPosition"])
 
 
-def _dataset_dimensions(structure: dict[str, Any]) -> dict[str, str]:
+def _dataset_dimensions(
+    structure: dict[str, Any],
+) -> tuple[dict[str, str], dict[str, int]]:
     components = _components(structure, "dimensions", "dataSet")
     result: dict[str, str] = {}
+    index_map: dict[str, int] = {}
     for component in components:
         position = component.get("keyPosition")
         if not isinstance(position, int) or isinstance(position, bool):
@@ -128,8 +136,42 @@ def _dataset_dimensions(structure: dict[str, Any]) -> dict[str, str]:
         values = component.get("values")
         if not isinstance(values, list) or len(values) != 1:
             raise SourceFetchError("Dataset-level SDMX dimensions must have one value")
-        result[_component_id(component)] = str(_decode_value(component, 0))
-    return result
+        identifier = _component_id(component)
+        result[identifier] = str(_decode_value(component, 0))
+        index_map[identifier] = 0
+    return result, index_map
+
+
+def _dimension_group_values(
+    raw_groups: dict[str, Any],
+    components: list[dict[str, Any]],
+    dimensions: list[dict[str, Any]],
+    indexes: dict[str, int],
+) -> dict[str, Any]:
+    if not components:
+        return {}
+    resolved: dict[str, Any] = {}
+    for group_key, raw_values in raw_groups.items():
+        if not isinstance(group_key, str):
+            raise SourceFetchError("SDMX dimension-group key must be a string")
+        key_parts = group_key.split(":")
+        if len(key_parts) != len(dimensions):
+            raise SourceFetchError("SDMX dimension-group key has an invalid length")
+        matches = all(
+            not part or indexes.get(_component_id(dimension)) == int(part)
+            for dimension, part in zip(dimensions, key_parts, strict=True)
+            if part
+        )
+        if not matches:
+            continue
+        if not isinstance(raw_values, list):
+            raise SourceFetchError("SDMX dimension-group attributes must be an array")
+        values = _decode_attributes(components, raw_values[: len(components)])
+        for identifier, value in values.items():
+            if identifier in resolved and resolved[identifier] != value:
+                raise SourceFetchError("Conflicting SDMX dimension-group attribute values")
+            resolved[identifier] = value
+    return resolved
 
 
 def _measure_components(structure: dict[str, Any]) -> list[dict[str, Any]]:
@@ -180,7 +222,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         if not isinstance(structure, dict):
             raise SourceFetchError("IMF SDMX structure must be an object")
 
-        dataset_dims = _dataset_dimensions(structure)
+        dataset_dims, dataset_indexes = _dataset_dimensions(structure)
         dataset_dim_defs = _components(structure, "dimensions", "dataSet")
         series_dims = _ordered_dimensions(structure, "series")
         observation_dims = _ordered_dimensions(structure, "observation")
@@ -194,6 +236,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
         dataset_attr_defs = _components(structure, "attributes", "dataSet")
         series_attr_defs = _components(structure, "attributes", "series")
         observation_attr_defs = _components(structure, "attributes", "observation")
+        dimension_group_attr_defs = _components(structure, "attributes", "dimensionGroup")
         measure_defs = _measure_components(structure)
         dataset_attrs = _decode_attributes(dataset_attr_defs, dataset.get("attributes"))
         group_attrs_raw = dataset.get("dimensionGroupAttributes", {})
@@ -207,6 +250,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             *,
             series_key: str | None,
             base_dimensions: dict[str, str],
+            base_dimension_indexes: dict[str, int],
             series_attrs: dict[str, Any],
         ) -> None:
             if not isinstance(observation_map, dict):
@@ -215,8 +259,21 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                 if not isinstance(observation_key, str):
                     raise SourceFetchError("SDMX observation key must be a string")
                 indexes = observation_key.split(":") if observation_key else []
-                observation_values = _decode_level_values(observation_dims, indexes)
+                observation_values, observation_indexes = _decode_level_values(
+                    observation_dims, indexes
+                )
                 dimensions = {**dataset_dims, **base_dimensions, **observation_values}
+                dimension_indexes = {
+                    **dataset_indexes,
+                    **base_dimension_indexes,
+                    **observation_indexes,
+                }
+                group_attrs = _dimension_group_values(
+                    group_attrs_raw,
+                    dimension_group_attr_defs,
+                    sorted(all_dimensions, key=lambda item: item["keyPosition"]),
+                    dimension_indexes,
+                )
                 if not isinstance(values, list):
                     raise SourceFetchError("SDMX observation values must be an array")
                 if len(values) < len(measure_defs):
@@ -232,6 +289,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                     value = _measure_value(measure, raw_value)
                     combined_attrs = {
                         **dataset_attrs,
+                        **group_attrs,
                         **series_attrs,
                         **observation_attrs,
                     }
@@ -245,7 +303,8 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                             dataset_attributes=dataset_attrs,
                             series_attributes=series_attrs,
                             observation_attributes=observation_attrs,
-                            dimension_group_attributes={"raw": group_attrs_raw},
+                            dimension_group_attributes=group_attrs,
+                            dimension_group_attributes_raw=group_attrs_raw,
                             dataset_index=dataset_index,
                             series_key=series_key,
                             observation_key=observation_key,
@@ -260,12 +319,15 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                 if not isinstance(series_key, str) or not isinstance(series, dict):
                     raise SourceFetchError("SDMX series entry has an invalid shape")
                 series_indexes = series_key.split(":") if series_key else []
-                series_values = _decode_level_values(series_dims, series_indexes)
+                series_values, series_indexes_map = _decode_level_values(
+                    series_dims, series_indexes
+                )
                 series_attrs = _decode_attributes(series_attr_defs, series.get("attributes"))
                 append_observations(
                     series.get("observations", {}),
                     series_key=series_key,
                     base_dimensions=series_values,
+                    base_dimension_indexes=series_indexes_map,
                     series_attrs=series_attrs,
                 )
         elif "observations" in dataset:
@@ -273,6 +335,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
                 dataset.get("observations"),
                 series_key=None,
                 base_dimensions={},
+                base_dimension_indexes={},
                 series_attrs={},
             )
         else:
