@@ -202,3 +202,35 @@ def test_ckan_client_caps_responses_and_rejects_redirects() -> None:
 
     with pytest.raises(SourceFetchError, match="redirects are disabled"):
         asyncio.run(run_redirect())
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://data.gov.uk/api/3/action/package_search",
+        "https://open.canada.ca/data/en/api/3/action/package_search",
+        "https://catalogue.data.govt.nz/api/3/action/package_search",
+        "https://data.gov.au/data/api/3/action/package_search",
+        "https://catalog.data.gov/api/3/action/package_search",
+    ],
+)
+def test_ckan_client_accepts_curated_national_catalog_hosts(endpoint: str) -> None:
+    host, normalized = CKANCatalogClient._validate_endpoint(endpoint)
+    assert host in {
+        "data.gov.uk",
+        "open.canada.ca",
+        "catalogue.data.govt.nz",
+        "data.gov.au",
+        "catalog.data.gov",
+    }
+    assert normalized == endpoint
+
+
+def test_ckan_client_rejects_credentials_query_and_unapproved_path() -> None:
+    for endpoint in (
+        "https://user:password@data.gov.uk/api/3/action/package_search",
+        "https://data.gov.uk/api/3/action/package_search?redirect=https://evil.example",
+        "https://data.gov.uk/api/3/action/package_create",
+    ):
+        with pytest.raises(ValueError, match="approved HTTPS"):
+            CKANCatalogClient._validate_endpoint(endpoint)
