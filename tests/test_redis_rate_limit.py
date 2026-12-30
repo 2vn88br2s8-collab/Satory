@@ -24,6 +24,7 @@ def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
     assert len(fake.calls) == 1
     call = fake.calls[0]
     assert "redis.call('TIME')" in call[0]
+    assert "local cutoff = now - window_ms" in call[0]
     assert call[1] == 1
     assert call[2].startswith("satory:rate:osm:")
     assert "user-secret-id" not in call[2]
