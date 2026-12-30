@@ -63,6 +63,18 @@ def parse_cap_alert(payload: bytes) -> dict:
         "message_type": _text(root, "msgType"),
         "scope": _text(root, "scope"),
     }
+    references_raw = _text(root, "references")
+    if references_raw:
+        result_references = []
+        for reference in references_raw.split():
+            parts = reference.split(",")
+            if len(parts) == 3:
+                result_references.append(
+                    {"sender": parts[0], "identifier": parts[1], "sent": parts[2]}
+                )
+        result["references_raw"] = references_raw
+        result["references"] = result_references
+
     info = next((child for child in root if _local_name(child.tag) == "info"), None)
     result = {
         "cap_version": "1.2",
@@ -100,6 +112,28 @@ def parse_cap_alert(payload: bytes) -> dict:
         if description:
             result["alert_area_description"] = description
         polygon_text = _text(area, "polygon")
+        circles = []
+        for node in area:
+            if _local_name(node.tag) != "circle":
+                continue
+            parts = node.text.strip().split() if node.text else []
+            if len(parts) != 2:
+                raise ValueError("CAP circle must contain a center and radius")
+            coordinates = parts[0].split(",")
+            if len(coordinates) != 2:
+                raise ValueError("CAP circle center must be latitude,longitude")
+            try:
+                latitude, longitude = (float(part) for part in coordinates)
+                radius_m = float(parts[1])
+            except ValueError as exc:
+                raise ValueError("CAP circle contains invalid numeric values") from exc
+            if not -90 <= latitude <= 90 or not -180 <= longitude <= 180 or radius_m <= 0:
+                raise ValueError("CAP circle values are outside valid bounds")
+            circles.append(
+                {"center": [longitude, latitude], "radius_m": radius_m}
+            )
+        if circles:
+            result["circles"] = circles
         if polygon_text:
             result["geometry"] = _polygon(polygon_text)
         geocodes = []
