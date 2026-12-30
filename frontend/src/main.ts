@@ -6,6 +6,7 @@ import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
 import { selectPublicPhoneDirectoryElements } from "./phone-directory";
 import { OverpassResponseCache } from "./overpass-cache";
+import { beginSignIn, completeSignIn, getAccessToken, isOidcConfigured, signOut } from "./oidc";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -19,7 +20,7 @@ const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root is missing");
 
 app.innerHTML =
-  '<main class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SATORY</strong><small>GLOBAL INTELLIGENCE</small></div></div><div class="top-status"><span class="live-dot"></span> DATA PLATFORM <span class="status-muted">/ GLOBE PREVIEW</span></div><button class="icon-button" id="home-view" aria-label="Вернуться к глобусу">◎</button></header>' +
+  '<main class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SATORY</strong><small>GLOBAL INTELLIGENCE</small></div></div><div class="top-status"><span class="live-dot"></span> DATA PLATFORM <span class="status-muted">/ GLOBE PREVIEW</span></div><button class="auth-button" id="sign-in" type="button">Войти</button><button class="icon-button" id="home-view" aria-label="Вернуться к глобусу">◎</button></header>' +
   '<section class="workspace"><aside class="sidebar"><div class="eyebrow">GLOBAL MONITORING</div><h1>Слои планеты</h1><p class="intro">Независимые тематические слои. Источник, дата и точность данных сохраняются отдельно.</p>' +
   '<div class="section-title">ПРИРОДНЫЕ ЯВЛЕНИЯ</div>' +
   '<label class="layer-row"><span class="layer-icon quake">⌁</span><span><b>Землетрясения</b><small>USGS · GeoJSON · Global</small></span><input type="checkbox" data-layer="earthquakes"></label>' +
@@ -405,6 +406,25 @@ document.querySelectorAll<HTMLInputElement>("[data-layer]").forEach((input) => {
       status("Не удалось загрузить слой: " + (error instanceof Error ? error.message : "Unknown error"), true);
     });
   });
+});
+const signInButton = document.querySelector<HTMLButtonElement>("#sign-in");
+if (signInButton) {
+  signInButton.disabled = !isOidcConfigured();
+  signInButton.title = isOidcConfigured()
+    ? "Войти через OpenID Connect"
+    : "Настройте VITE_OIDC_ISSUER и VITE_OIDC_CLIENT_ID";
+  signInButton.addEventListener("click", () => {
+    void beginSignIn().catch((error: unknown) =>
+      status("Ошибка входа: " + (error instanceof Error ? error.message : "OIDC error"), true));
+  });
+}
+void completeSignIn().then((signedIn) => {
+  if (signedIn && signInButton) {
+    signInButton.textContent = "Сессия активна";
+    signInButton.title = "OIDC bearer token получен";
+  }
+}).catch((error: unknown) => {
+  status("Ошибка OIDC callback: " + (error instanceof Error ? error.message : "Unknown error"), true);
 });
 document.querySelector<HTMLButtonElement>("#home-view")?.addEventListener("click", () => viewer.camera.flyHome(1.2));
 viewer.camera.moveEnd.addEventListener(() => {
