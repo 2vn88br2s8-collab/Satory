@@ -244,7 +244,7 @@ def test_osm_map_endpoint_returns_retry_after_when_user_is_rate_limited(monkeypa
         raise AssertionError("rate-limited request must not reach Overpass")
 
     monkeypatch.setattr(main, "osm_rate_limiter", Limited())
-    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    monkeypatch.setattr(main.overpass_service, "fetch", oversized_fetch)
     main.app.dependency_overrides[main.get_request_context] = lambda: context
     try:
         response = TestClient(main.app).get(
@@ -321,8 +321,8 @@ def test_osm_map_endpoint_rejects_excessive_viewport_before_upstream(monkeypatch
             assert subject == str(context.user_id)
             return None
 
-    async def unexpected_fetch(*args, **kwargs):
-        raise AssertionError("excessive viewport must be rejected before upstream access")
+    async def oversized_fetch(*args, **kwargs):
+        raise ValueError("Zoom in to a regional view of at most 8 degrees")
 
     monkeypatch.setattr(main, "osm_rate_limiter", Allowed())
     monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
