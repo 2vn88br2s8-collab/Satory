@@ -145,3 +145,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: `44f833a3b1ee7938a52f3f7c1cf2239f6a701665`, `edebab0b66b2337e8899d7e494eecbd7f8dd61b9`, `43a8c4f19930131ae9ef57f53f842e5ddd63182e`, `2ac05a4a9e98351008a5f5d4060e1d95f410073d`.
 - Static source inspection: both new files have no lines over 100 characters. Tests have been authored but not executed; no CI run is associated with the current feature head. Keep PR #2 draft and do not merge.
 - Next: add relationship-aware dimension-group attribute resolution and canonical statistics persistence with a batched PostgreSQL fixture, then worker dispatch and full CI.
+
+
+## IMF normalizer follow-up — 30 December 2026
+
+- Corrected SDMX coded-attribute default handling: a component's declared default is already a semantic value, not an index into its values array. Added a regression assertion for this case.
+- Rechecked both new normalizer files: no source lines exceed 100 characters. This is static inspection only; Ruff and pytest have not been executed.
+- Latest feature head before this handoff update: `33cc2da8674a4330abd096c985f5a3fd4d68a818`. GitHub Actions returned no `pull_request` or `push` workflow run for the prior handoff head; verify again after this commit. Keep PR #2 draft.
+- Follow-up commits: `cbe48bd0b210e01bc18f32958749e7d83fdb4864`, `33cc2da8674a4330abd096c985f5a3fd4d68a818`.
