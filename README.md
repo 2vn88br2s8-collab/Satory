@@ -218,4 +218,15 @@ Example provider configuration (replace placeholders; keep real keys in the unco
 ]
 ```
 
-This is the first registry/configuration slice, not yet a chat-completion integration or a user-facing BYO-key manager. Per-user paid credentials must be added later through encrypted, user/workspace-scoped secret storage and explicit spending controls; do not put user keys in shared environment configuration.
+The initial provider registry and internal OpenAI-compatible router are implemented. The router targets one explicitly selected provider/model and never silently falls back; paid models remain blocked in ZERO-COST mode and otherwise require explicit trusted server authorization.
+
+User/workspace BYO credentials can now be stored through authenticated API routes:
+- `PUT /api/v1/ai/credentials` with JSON `{"provider_id":"nvidia-nim","api_key":"..." }` creates or replaces the caller's key.
+- `GET /api/v1/ai/credentials` lists provider IDs and only the last four key characters; plaintext and ciphertext are never returned.
+- `DELETE /api/v1/ai/credentials/{provider_id}` removes the credential.
+- Without `X-Workspace-ID`, credentials belong to the authenticated user. With that header, the credential belongs to the selected workspace; only workspace owners/admins may create, replace or delete shared keys. Members may view the shared key's masked metadata.
+- Only enabled cloud providers already defined in `SATORY_AI_PROVIDERS` can receive user keys. Arbitrary user-supplied provider URLs are not accepted.
+
+Set `SATORY_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte key (generate with `openssl rand -base64 32`). The API encrypts keys with AES-256-GCM, random 96-bit nonces and additional authenticated data bound to provider and tenant scope. PostgreSQL applies forced row-level security to the credential table. Keep the master key stable, secret and backed up; key rotation is not yet automated. Never commit this value.
+
+Important limitation: stored BYO keys are not yet connected to chat execution. The router still uses operator-configured provider credentials; user-key resolution, user consent, usage/cost ledger, quotas and spending caps are the next security gates. No user-paid request is made by merely saving a key.
