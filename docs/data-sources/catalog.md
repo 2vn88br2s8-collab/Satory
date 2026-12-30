@@ -235,3 +235,22 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 - Deduplicate by normalized number + entity + source, not phone number alone (switchboards can be shared).
 - Keep provenance and licence per record; support corrections/takedown and source-specific retention.
 - Do not scrape Google Maps, Yelp or other services unless their terms and licences explicitly allow this data reuse.
+
+
+### Individual personal phone numbers — conditional, source-gated
+
+Personal numbers are not categorically excluded from the architecture. They may be ingested only when the record is explicitly published for this type of reuse with a documented lawful basis (for example, informed opt-in consent covering Satory's directory and stated purpose, or a specific statutory/public-register disclosure rule permitting the reuse). Public accessibility alone is insufficient.
+
+| Source class | Candidate data | Admission rule |
+|---|---|---|
+| Opt-in personal/professional directory | A person's submitted public work or contact number | Verify identity/control of number, explicit documented consent, exact purpose, display scope, retention period and withdrawal route. Default to professional context; do not infer home location. |
+| Statutory public registers | Licensed professionals, elected/appointed public roles, sole traders where the register lawfully publishes contact details | Record exact statute/register terms, fields legally open, reuse permissions, jurisdiction and source update policy; do not assume every field is reusable. |
+| Official public records with mandated disclosure | Public contact details of named officials or representatives | Include only fields whose publication and downstream reuse are legally permitted; distinguish official duty numbers from personal numbers. |
+| General web/social pages | Numbers visible in profiles, posts, PDFs or cached pages | Not admitted solely because they are publicly viewable. Require an explicit reuse grant or documented lawful basis and compatible source terms. |
+| Leaks, breach data, private subscriber lists, scraped messaging/contact books | Private/personal numbers | Excluded. No import, enrichment, matching or redistribution. |
+
+Every personal-number record must carry: data-subject type; source URL and record ID; jurisdiction; collection time; source licence/terms; lawful-basis code; consent evidence reference or exact legal provision; purpose; allowed display/reuse scope; retention/review date; notice status; correction/objection/withdrawal status. Keep access controls and audit logs. Do not store the full consent document in a public record; keep a restricted evidence reference. Build removal and anti-reimport handling before the first personal-number source is enabled.
+
+Ukraine-specific note: the Law on Personal Data Protection treats collection/processing and dissemination as regulated operations; dissemination generally requires the subject's consent unless a statutory exception applies. Ukraine's Open Data Law permits reuse of open data containing personal data only under specified conditions, including anonymisation, consent, publication required by law, or where restriction is prohibited by law. Verify the current official consolidated law and source-specific terms for each feed. GDPR/other national regimes may also apply. Non-commercial status alone is not sufficient.
+
+Official/legal references: [Ukraine Law 2297-VI, Personal Data Protection](https://zakon.rada.gov.ua/laws/show/2297-17#Text); [Ukraine Law 2939-VI, Access to Public Information](https://zakon.rada.gov.ua/laws/show/2939-17#Text); [GDPR Articles 5–6](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/); [OSM privacy guidance](https://wiki.openstreetmap.org/wiki/Mapping_private_information); [OSMF Terms of Use](https://osmfoundation.org/wiki/Terms_of_Use).
