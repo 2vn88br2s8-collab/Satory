@@ -591,3 +591,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added a Redis ping method and focused tests for connectivity plus readiness fail-closed behavior.
 - Commits: `50ef3df1c2f3dfb2d718e411cc43bd611efabda2`, `4cd66ba57f7f496ac827656be49d8d4251f451bb`, `4027cb82d26f9a361acccef338a99153be23ab9d`, `56c582b6d3cf4f0c7796a4360da9750add586193`.
 - CI for the latest head has not yet been returned. Do not mark the Redis increment validated until exact-head CI passes.
+
+
+## Redis readiness CI lint correction — 30 December 2026
+
+- CI run #732 (`52732904118`) passed PostgreSQL, browser smoke and frontend build, but Python stopped at Ruff before shell syntax and pytest.
+- Ruff reported one overlong HTTPException line in `src/satory/main.py` and import-order issues in `src/satory/redis_rate_limit.py` and `tests/test_map.py`.
+- Applied formatting and import-order corrections in commits `82e774f66a039515b784d35d4a5a57fa567df1ae`, `329f9a2bc0b576a49253205cc279afcd99140aea`, and `f9447d3162ba2792d19eec773d35c3b5bf372815`.
+- A fresh exact-head CI run has not yet been returned. Redis readiness remains implemented but not CI-validated until Python/Ruff/pytest and the other jobs pass on the latest head.
