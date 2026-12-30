@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test";
+
+test("community board loads approved threads and escapes untrusted content", async ({ page }) => {
+  await page.route("**/api/v1/community/threads?limit=30", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [{
+          id: "thread-1",
+          title: "<img src=x onerror=alert(1)>",
+          body: "Community body",
+          created_at: "2026-12-30T10:00:00Z",
+        }],
+      }),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Сообщество" }).click();
+  await expect(page.getByRole("heading", { name: "Сообщество" })).toBeVisible();
+  await expect(page.locator(".community-post")).toContainText("<img src=x onerror=alert(1)>");
+  await expect(page.locator(".community-post img")).toHaveCount(0);
+});
+
+test("anonymous thread and feedback submissions use a short-lived guest session", async ({ page }) => {
+  const calls: Array<{ path: string; token: string | null; body: string }> = [];
+  await page.route("**/api/v1/community/session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ token: "opaque-test-guest-token", expires_in: 2592000 }),
+    });
+  });
+  await page.route("**/api/v1/community/threads", async (route) => {
+    calls.push({
+      path: new URL(route.request().url()).pathname,
+      token: route.request().headers()["x-satory-guest-session"] ?? null,
+      body: route.request().postData() ?? "",
+    });
+    await route.fulfill({
+      status: 202,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "pending-1", status: "pending" }),
+    });
+  });
+  await page.route("**/api/v1/feedback", async (route) => {
+    calls.push({
+      path: new URL(route.request().url()).pathname,
+      token: route.request().headers()["x-satory-guest-session"] ?? null,
+      body: route.request().postData() ?? "",
+    });
+    await route.fulfill({
+      status: 202,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "feedback-1", status: "new" }),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Сообщество" }).click();
+  await page.locator('[data-thread-form] input[name="title"]').fill("Test title");
+  await page.locator('[data-thread-form] textarea[name="body"]').fill("Test body");
+  await page.locator('[data-thread-form] button[type="submit"]').click();
+  await expect(page.getByRole("status")).toContainText("ожидает модерации");
+
+  await page.getByRole("tab", { name: "Обратная связь" }).click();
+  await page.locator('[data-feedback-form] textarea[name="message"]').fill("Feedback text");
+  await page.locator('[data-feedback-form] button[type="submit"]').click();
+  await expect(page.getByRole("status")).toContainText("feedback-1");
+  expect(calls).toHaveLength(2);
+  expect(calls.every((call) => call.token === "opaque-test-guest-token")).toBe(true);
+  expect(JSON.parse(calls[0].body)).toEqual({ title: "Test title", body: "Test body" });
+  expect(JSON.parse(calls[1].body)).toMatchObject({ category: "bug", message: "Feedback text" });
+});
+
+test("moderation tab fails closed for a non-admin identity", async ({ page }) => {
+  await page.route("**/api/v1/community/moderation/**", async (route) => {
+    await route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "platform administrator required" }),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Сообщество" }).click();
+  await page.getByRole("tab", { name: "Модерация" }).click();
+  await expect(page.locator("[data-moderation]")).toContainText("Доступ к очереди модерации закрыт");
+  await expect(page.getByRole("status")).toContainText("platform administrator required");
+});
