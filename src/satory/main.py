@@ -10,11 +10,14 @@ from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.map import PostgresMapService
+from satory.overpass import OverpassService
+from satory.ingestion.models import SourceFetchError
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
+overpass_service = OverpassService()
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
@@ -98,6 +101,52 @@ def map_events(
         event_type=event_type,
         limit=limit,
     )
+
+
+@app.get("/api/v1/map/osm", tags=["map"])
+async def osm_map_layer(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    layer: Annotated[
+        Literal[
+            "industrial-sites",
+            "government-institutions",
+            "places-and-landmarks",
+            "telephone-directory",
+        ],
+        Query(),
+    ],
+    west: Annotated[float, Query(ge=-180, le=180)],
+    south: Annotated[float, Query(ge=-90, le=90)],
+    east: Annotated[float, Query(ge=-180, le=180)],
+    north: Annotated[float, Query(ge=-90, le=90)],
+) -> dict[str, object]:
+    if west >= east or south >= north:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid map bounding box",
+        )
+    try:
+        result = await overpass_service.fetch(
+            layer, west=west, south=south, east=east, north=north
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except SourceFetchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="OpenStreetMap data source unavailable",
+        ) from exc
+    return {
+        "type": "FeatureCollection",
+        "source": "OpenStreetMap",
+        "layer": layer,
+        "cache_hit": result.cache_hit,
+        "candidate_count": result.candidate_count,
+        "truncated": result.truncated,
+        "elements": result.elements,
+    }
 
 
 @app.get("/api/v1/search", tags=["search"])
