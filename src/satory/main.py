@@ -27,7 +27,7 @@ from satory.overpass import OverpassService, RedisOverpassResponseCache
 from satory.rate_limit import SlidingWindowRateLimiter
 from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
-from satory.shadow_api import create_shadow_router
+from satory.shadow_api import create_shade_router
 from satory.shadow_redis import RedisShadowSessionBroker
 
 settings = get_settings()
