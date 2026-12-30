@@ -216,3 +216,22 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 - The current converter uses representative centre points for ways/relations. It exposes source object IDs/URLs and available descriptive metadata in feature properties.
 - Wikidata and Wikimapia are catalogued as follow-on enrichment/integration sources; neither is called from the browser. Wikimapia integration is blocked on API key and licence review.
 - Production follow-up: cache through backend ingestion, preserve tags/source timestamps/licences, add polygon geometry and entity deduplication, and enrich verified official names/URLs from national registers and Wikidata.
+
+## 11. Global telephone directories and public contact points
+
+| Source | Data | Access / integration | Scope and caveats |
+|---|---|---|---|
+| [OpenStreetMap](https://www.openstreetmap.org/) `phone`, `contact:phone` | Public POI phone numbers, business/institution names, categories, coordinates and addresses | Overpass API for bounded map queries; regional extracts/replication for production | Community contributed, uneven by country. OSM guidance recommends international phone format and says contact data should be attached to POIs, not private addresses. ODbL attribution and database-reuse terms apply. |
+| [Wikidata P1329](https://www.wikidata.org/wiki/Property:P1329) | Phone number statements on organizations, facilities, places and other entities | WDQS for bounded lookups; dumps for bulk processing; join by Wikidata QID/coordinates | Around 305k statements were shown in property statistics at research time; not a comprehensive directory. Property guidance asks for RFC3966-like international format and references. It can contain personal numbers; filter to organizations/facilities and require source references. |
+| National/local official directories | Ministries, municipalities, courts, public agencies, emergency services, public hospitals, schools/universities, public utilities | Country-by-country adapters for official APIs, open-data portals, bulk files or public web directories | No universal global API. Record licence, attribution, country, last updated, source URL, source record ID, category and whether a number is an organization switchboard or direct public contact. |
+| Public business registers and chambers | Public company switchboards and business contact numbers | Official open registers where published; optional chamber datasets with explicit reuse terms | Company registers do not always publish telephone numbers. Exclude private/residential subscriber data and personal mobile numbers. |
+| Commercial business-contact aggregators | Cross-border company phone records | Optional only if licence explicitly permits non-commercial reuse and redistribution | Not included in the free baseline. Validate provenance, privacy rights, coverage and export/redistribution terms before ingestion. |
+
+### Telephone data rules
+
+- Preserve original phone string, country context, extension and source. Normalize to E.164 only when country/region context makes it unambiguous; never invent a country code.
+- Keep organization switchboards, public service lines and business contact numbers distinct from personal/mobile numbers.
+- Do not ingest private residential subscriber directories or bulk personal phone lists, even if discoverable online. Non-commercial project status does not remove privacy obligations.
+- Deduplicate by normalized number + entity + source, not phone number alone (switchboards can be shared).
+- Keep provenance and licence per record; support corrections/takedown and source-specific retention.
+- Do not scrape Google Maps, Yelp or other services unless their terms and licences explicitly allow this data reuse.
