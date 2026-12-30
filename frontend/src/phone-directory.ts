@@ -33,7 +33,11 @@ export function selectPublicPhoneDirectoryElements(
     const isPublicPoi = PUBLIC_POI_TAGS.some((key) => Boolean(tags[key]));
     const isResidential = RESIDENTIAL_BUILDING_TYPES.has(tags.building) ||
       RESIDENTIAL_BUILDING_TYPES.has(tags["building:part"]);
-    return hasName && hasPhone && isPublicPoi && !isResidential;
+    const isPrivateAccess = tags.access === "private" || tags.access === "no";
+    const isInactive = ["disused", "abandoned", "demolished", "removed"]
+      .some((key) => ["yes", "1", "true"].includes(tags[key]));
+    return hasName && hasPhone && isPublicPoi && !isResidential &&
+      !isPrivateAccess && !isInactive;
   });
   return {
     elements: candidates.slice(0, limit),
