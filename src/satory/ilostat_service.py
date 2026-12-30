@@ -63,7 +63,12 @@ def _period_bounds(label: str | None) -> tuple[date | None, date | None]:
     return period, period
 
 
-def normalize_ilostat_result(result: ILOSTATResult) -> UNDataResult:
+def normalize_ilostat_result(
+    result: ILOSTATResult,
+    *,
+    start_period: str | None = None,
+    end_period: str | None = None,
+) -> UNDataResult:
     """Map provider CSV rows to the canonical SDMX observation representation."""
     if not result.observations:
         raise SourceFetchError("ILOSTAT response contains no observations", retryable=False)
@@ -156,8 +161,8 @@ def normalize_ilostat_result(result: ILOSTATResult) -> UNDataResult:
         series_key=result.series_key,
         filters={
             "provider_ref": result.provider_ref,
-            "start_period": "",
-            "end_period": "",
+            "start_period": start_period or "",
+            "end_period": end_period or "",
         },
         provider_metadata={
             "provider": "ILOSTAT",
@@ -219,7 +224,9 @@ class ILOSTATIngestionService:
                 start_period=start_period,
                 end_period=end_period,
             )
-            normalized = normalize_ilostat_result(fetched)
+            normalized = normalize_ilostat_result(
+                fetched, start_period=start_period, end_period=end_period
+            )
             digest = hashlib.sha256(fetched.raw_payload).hexdigest()
             storage_uri = self._object_store.put(
                 f"{endpoint.source_id}/statistics/{digest}.csv",
