@@ -171,3 +171,79 @@ def test_rejects_explicit_empty_measure_structure():
     }
     with pytest.raises(SourceFetchError, match="no observation measures"):
         normalize_imf_data_message(message)
+
+
+
+def test_resolves_annotations_at_structure_component_value_dataset_series_and_observation_levels():
+    annotations = [
+        {"id": "a0", "title": "Structure note"},
+        {"id": "a1", "title": "Dimension note"},
+        {"id": "a2", "title": "Country code note"},
+        {"id": "a3", "title": "Measure note"},
+        {"id": "a4", "title": "Dataset note"},
+        {"id": "a5", "title": "Series note"},
+        {"id": "a6", "title": "Observation note"},
+    ]
+    time = _component("TIME_PERIOD", ["2024-M01"], position=0)
+    time["values"][0]["annotations"] = [2]
+    time["annotations"] = [1]
+    measure = {"id": "OBS_VALUE", "annotations": [3]}
+    message = {
+        "data": {
+            "annotations": annotations,
+            "structures": [{
+                "annotations": [0],
+                "dimensions": {
+                    "dataSet": [],
+                    "series": [_component("COUNTRY", ["USA"], position=0)],
+                    "observation": [time],
+                },
+                "measures": {"observation": [measure]},
+                "attributes": {"observation": []},
+            }],
+            "dataSets": [{
+                "annotations": [4],
+                "series": {
+                    "0": {
+                        "annotations": [5],
+                        "observations": {"0": [12.5, 6]},
+                    }
+                },
+            }],
+        }
+    }
+
+    observation = normalize_imf_data_message(message)[0]
+
+    assert observation.structure_annotations == (annotations[0],)
+    assert observation.component_annotations == {
+        "TIME_PERIOD": (annotations[1],),
+        "OBS_VALUE": (annotations[3],),
+    }
+    assert observation.component_value_annotations == {
+        "TIME_PERIOD": {"0": (annotations[2],)}
+    }
+    assert observation.dataset_annotations == (annotations[4],)
+    assert observation.series_annotations == (annotations[5],)
+    assert observation.observation_annotations == (annotations[6],)
+
+
+def test_rejects_out_of_range_annotation_reference():
+    message = {
+        "data": {
+            "annotations": [{"id": "only"}],
+            "structures": [{
+                "dimensions": {"dataSet": [], "series": [], "observation": [
+                    _component("TIME_PERIOD", ["2024"], position=0)
+                ]},
+                "measures": {"observation": [{"id": "OBS_VALUE"}]},
+            }],
+            "dataSets": [{
+                "annotations": [1],
+                "observations": {"0": [1]},
+            }],
+        }
+    }
+
+    with pytest.raises(SourceFetchError, match="annotation index is out of range"):
+        normalize_imf_data_message(message)
