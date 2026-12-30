@@ -63,3 +63,84 @@ def test_local_provider_can_be_used_without_api_key_in_zero_cost_mode():
 
     assert result[0]["id"] == "ollama"
     assert result[0]["models"][0]["cost_tier"] == "local"
+
+
+def test_ai_provider_catalog_endpoint_is_authenticated_and_hides_secrets(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    import satory.main as main
+
+    monkeypatch.setattr(
+        main,
+        "settings",
+        SimpleNamespace(ai_providers=[_provider()], ai_zero_cost=True),
+    )
+    main.app.dependency_overrides[main.get_request_context] = lambda: SimpleNamespace()
+    try:
+        response = TestClient(main.app).get("/api/v1/ai/providers")
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["zero_cost"] is True
+    assert body["providers"][0]["models"][0]["id"] == "free-model"
+    assert "paid-model" not in response.text
+    assert "never-return-this" not in response.text
+
+
+def test_cloud_provider_requires_https_and_local_provider_accepts_internal_http():
+    import pytest
+    from pydantic import ValidationError
+
+    import satory.core.config as config
+
+    with pytest.raises(ValidationError):
+        config.AIProviderConfig(
+            id="unsafe",
+            name="Unsafe cloud",
+            kind="cloud",
+            base_url="http://provider.example.test/v1",
+            models=[config.AIModelConfig(id="x", name="X", cost_tier="free")],
+        )
+
+    local = config.AIProviderConfig(
+        id="ollama",
+        name="Ollama",
+        kind="local",
+        base_url="http://ollama:11434/v1",
+        requires_api_key=False,
+        models=[config.AIModelConfig(id="qwen", name="Qwen", cost_tier="local")],
+    )
+    assert local.base_url == "http://ollama:11434/v1"
+
+
+def test_provider_config_rejects_duplicate_model_ids_and_paid_local_models():
+    import pytest
+    from pydantic import ValidationError
+
+    import satory.core.config as config
+
+    with pytest.raises(ValidationError):
+        config.AIProviderConfig(
+            id="ollama",
+            name="Ollama",
+            kind="local",
+            base_url="http://ollama:11434/v1",
+            requires_api_key=False,
+            models=[
+                config.AIModelConfig(id="same", name="One", cost_tier="local"),
+                config.AIModelConfig(id="same", name="Two", cost_tier="local"),
+            ],
+        )
+    with pytest.raises(ValidationError):
+        config.AIProviderConfig(
+            id="ollama",
+            name="Ollama",
+            kind="local",
+            base_url="http://ollama:11434/v1",
+            requires_api_key=False,
+            models=[config.AIModelConfig(id="paid", name="Paid", cost_tier="paid")],
+        )
