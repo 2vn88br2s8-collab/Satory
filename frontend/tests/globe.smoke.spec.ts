@@ -45,33 +45,60 @@ test("regional OSM layers enforce zoom bounds and can be disabled cleanly", asyn
   }
 });
 
-test("Overpass endpoint exposes a browser-readable CORS response", async ({ page }) => {
+test("OSM map requests use the authenticated Satory API, not public Overpass", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const query = '[out:json][timeout:8];node(51.50,-0.13,51.51,-0.12);out 1;';
-    const endpoints = [
-      "https://overpass-api.de/api/interpreter",
-      "https://overpass.kumi.systems/api/interpreter",
-    ];
-    let lastError = "No endpoint attempted";
-    for (const endpoint of endpoints) {
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-          body: new URLSearchParams({ data: query }),
-          signal: AbortSignal.timeout(15000),
-        });
-        return { type: response.type, status: response.status, opaque: response.type === "opaque" };
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error);
-      }
+    const { createSatoryMapRequest } = await import("/src/satory-map.ts");
+    const request = createSatoryMapRequest(
+      "https://api.satory.example/",
+      window.location.origin,
+      "government-institutions",
+      "46.40,30.60,46.50,30.80",
+      "test-access-token",
+    );
+    const url = new URL(request.url);
+    const headers = new Headers(request.init.headers);
+    let missingTokenRejected = false;
+    let invalidBoundsRejected = false;
+    try {
+      createSatoryMapRequest("", window.location.origin, "industrial-sites", "0,0,1,1", "");
+    } catch {
+      missingTokenRejected = true;
     }
-    return { type: "error", status: 0, opaque: true, error: lastError };
+    try {
+      createSatoryMapRequest("", window.location.origin, "industrial-sites", "91,0,92,1", "token");
+    } catch {
+      invalidBoundsRejected = true;
+    }
+    return {
+      origin: url.origin,
+      pathname: url.pathname,
+      layer: url.searchParams.get("layer"),
+      west: url.searchParams.get("west"),
+      south: url.searchParams.get("south"),
+      east: url.searchParams.get("east"),
+      north: url.searchParams.get("north"),
+      authorization: headers.get("authorization"),
+      credentials: request.init.credentials,
+      method: request.init.method,
+      missingTokenRejected,
+      invalidBoundsRejected,
+    };
   });
-  expect(result.opaque, JSON.stringify(result)).toBe(false);
-  expect(result.type).toBe("cors");
-  expect(result.status).toBeGreaterThanOrEqual(200);
+  expect(result).toEqual({
+    origin: "https://api.satory.example",
+    pathname: "/api/v1/map/osm",
+    layer: "government-institutions",
+    west: "30.6",
+    south: "46.4",
+    east: "30.8",
+    north: "46.5",
+    authorization: "Bearer test-access-token",
+    credentials: "omit",
+    method: "GET",
+    missingTokenRejected: true,
+    invalidBoundsRejected: true,
+  });
 });
 
 
