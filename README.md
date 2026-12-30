@@ -50,6 +50,8 @@ This repository is an initial project foundation. The draft DDL has been applied
 
 Project requirements and architecture decisions are being developed alongside this repository. Implementation should follow reviewed specifications and preserve traceability from analytical outputs to their underlying evidence.
 
+Environment configuration now uses the `SATORI_*` prefix. Existing `SATORY_*` variables remain supported during migration; see [the environment migration guide](docs/engineering/ENVIRONMENT_VARIABLE_MIGRATION.md) for precedence and compatibility details.
+
 ## License
 
 No license has been selected yet. Until a license is added, default copyright applies; do not assume the code is licensed for reuse.
@@ -66,9 +68,9 @@ Requirements: Docker Compose and Python 3.12+.
 
 The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
 
-Authenticated `GET /api/v1/map/osm` requests use a shared Redis-backed per-user sliding-window rate limiter when `SATORY_REDIS_URL` is configured (defaults: 60 requests per 60 seconds); configure `SATORY_OSM_RATE_LIMIT_REQUESTS` and `SATORY_OSM_RATE_LIMIT_WINDOW_SECONDS` within their validated ranges. Excess requests return HTTP 429 and `Retry-After`. Without Redis, the bounded in-memory limiter is intended only for single-process development.
+Authenticated `GET /api/v1/map/osm` requests use a shared Redis-backed per-user sliding-window rate limiter when `SATORI_REDIS_URL` is configured (defaults: 60 requests per 60 seconds); configure `SATORI_OSM_RATE_LIMIT_REQUESTS` and `SATORI_OSM_RATE_LIMIT_WINDOW_SECONDS` within their validated ranges. Excess requests return HTTP 429 and `Retry-After`. Without Redis, the bounded in-memory limiter is intended only for single-process development.
 
-The API exposes liveness/readiness plus authenticated `/api/v1/me`, `/api/v1/workspace-context`, and `/api/v1/search` endpoints. Search supports lexical PostgreSQL full-text search without an embedding service, plus optional semantic and hybrid retrieval through a separately hosted Text Embeddings Inference endpoint using the pinned BGE-M3 1024-dimensional model. Search results include source/document/version provenance and only return excerpts when the recorded source redistribution policy permits them. The RSS/Atom path persists fetch runs, raw feed objects, document versions, and extraction jobs. A continuously running worker schedules only enabled sources with reviewed retention and robots policies; the PostgreSQL queue supports SKIP LOCKED claims, retry, lease renewal/recovery, and dead-letter handling. CI verifies the end-to-end ingestion path against PostgreSQL 16. Raw objects default to a persistent local Docker volume. An S3-compatible backend can be enabled with `SATORY_OBJECT_STORAGE_BACKEND=s3` and the `SATORY_S3_*` settings; configure provider lifecycle/retention policies separately. The API now validates OIDC bearer tokens and sets transaction-scoped workspace context. Configure `SATORY_OIDC_ISSUER`, `SATORY_OIDC_AUDIENCE`, and `SATORY_OIDC_JWKS_URL` (RS256), and provision each validated token subject in `osint.app_users.external_subject` before using authenticated routes. Workspace selection is supplied through `X-Workspace-ID` and verified against `workspace_members`; RLS context is set inside the same request transaction. No user is auto-provisioned, and workspace data is not exposed when OIDC is unconfigured.
+The API exposes liveness/readiness plus authenticated `/api/v1/me`, `/api/v1/workspace-context`, and `/api/v1/search` endpoints. Search supports lexical PostgreSQL full-text search without an embedding service, plus optional semantic and hybrid retrieval through a separately hosted Text Embeddings Inference endpoint using the pinned BGE-M3 1024-dimensional model. Search results include source/document/version provenance and only return excerpts when the recorded source redistribution policy permits them. The RSS/Atom path persists fetch runs, raw feed objects, document versions, and extraction jobs. A continuously running worker schedules only enabled sources with reviewed retention and robots policies; the PostgreSQL queue supports SKIP LOCKED claims, retry, lease renewal/recovery, and dead-letter handling. CI verifies the end-to-end ingestion path against PostgreSQL 16. Raw objects default to a persistent local Docker volume. An S3-compatible backend can be enabled with `SATORI_OBJECT_STORAGE_BACKEND=s3` and the `SATORI_S3_*` settings; configure provider lifecycle/retention policies separately. The API now validates OIDC bearer tokens and sets transaction-scoped workspace context. Configure `SATORI_OIDC_ISSUER`, `SATORI_OIDC_AUDIENCE`, and `SATORI_OIDC_JWKS_URL` (RS256), and provision each validated token subject in `osint.app_users.external_subject` before using authenticated routes. Workspace selection is supplied through `X-Workspace-ID` and verified against `workspace_members`; RLS context is set inside the same request transaction. No user is auto-provisioned, and workspace data is not exposed when OIDC is unconfigured.
 
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
 
@@ -126,12 +128,12 @@ Create and verify a custom-format PostgreSQL backup:
 make backup
 ```
 
-Optionally set `SATORY_BACKUP_S3_URI` to upload the verified backup to an S3-compatible destination using the AWS CLI. Local backup retention defaults to 14 files and can be changed with `SATORY_BACKUP_KEEP`.
+Optionally set `SATORI_BACKUP_S3_URI` to upload the verified backup to an S3-compatible destination using the AWS CLI. Local backup retention defaults to 14 files and can be changed with `SATORI_BACKUP_KEEP`.
 
 Restore is destructive and requires an explicit confirmation:
 
 ```bash
-SATORY_CONFIRM_RESTORE=YES make restore BACKUP=./backups/satory_satory_YYYYMMDDTHHMMSSZ.dump
+SATORI_CONFIRM_RESTORE=YES make restore BACKUP=./backups/satory_satory_YYYYMMDDTHHMMSSZ.dump
 ```
 
 Test restores in an isolated environment before relying on backups for production recovery.
@@ -148,7 +150,7 @@ The authenticated \`GET /api/v1/search\` endpoint supports:
 
 Excerpt visibility is controlled by the source's redistribution policy: article-body excerpts require \`republish_full_text=true\`; feed-summary excerpts require \`republish_summary=true\`. Search can still return source metadata and canonical links when excerpts are not permitted.
 
-The selected baseline embedding model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), pinned by revision in \`SATORY_EMBEDDING_MODEL_KEY\` (MIT, 1024 dimensions). Semantic indexing and semantic/hybrid query modes remain disabled until \`SATORY_EMBEDDING_ENDPOINT\` points to a controlled Text Embeddings Inference \`/embed\` service. The endpoint should be self-hosted or otherwise explicitly approved for the source data being processed. The worker batches chunk jobs (default batch size 16); the core API and worker do not download or load model weights themselves.
+The selected baseline embedding model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), pinned by revision in \`SATORI_EMBEDDING_MODEL_KEY\` (MIT, 1024 dimensions). Semantic indexing and semantic/hybrid query modes remain disabled until \`SATORI_EMBEDDING_ENDPOINT\` points to a controlled Text Embeddings Inference \`/embed\` service. The endpoint should be self-hosted or otherwise explicitly approved for the source data being processed. The worker batches chunk jobs (default batch size 16); the core API and worker do not download or load model weights themselves.
 
 
 ### Multilingual retrieval smoke evaluation
@@ -174,7 +176,7 @@ The first materialized layer supports point-based GeoJSON source events. Each ev
 
 ### Shared API rate limiting
 
-The authenticated OSM map endpoint uses an atomic Redis-backed sliding window when `SATORY_REDIS_URL` is configured. Docker Compose starts an ephemeral Redis 7 service for local deployments with a 256 MiB memory ceiling and `volatile-lru` eviction; all limiter and cache keys have expirations, so eviction removes only disposable state. Production replicas should point the setting at a managed or separately operated Redis service with an explicit memory budget and an eviction policy compatible with expiring keys. Redis stores only short-lived hashed subject keys and request timestamps, not user identifiers or canonical Satori data. If the shared limiter is unavailable, the API returns 503 rather than silently falling back to per-process limits. Leaving `SATORY_REDIS_URL` unset enables bounded process-local rate limiting and response caching for single-process development only. The OSM response cache also uses Redis in multi-replica deployments: normalized query keys are SHA-256 hashed, entries expire after five minutes, and each serialized payload is capped at 16 MiB. Redis cache failures are fail-open to the approved Overpass upstreams; the shared rate limiter remains fail-closed. Cache contents are disposable and are not canonical data.
+The authenticated OSM map endpoint uses an atomic Redis-backed sliding window when `SATORI_REDIS_URL` is configured. Docker Compose starts an ephemeral Redis 7 service for local deployments with a 256 MiB memory ceiling and `volatile-lru` eviction; all limiter and cache keys have expirations, so eviction removes only disposable state. Production replicas should point the setting at a managed or separately operated Redis service with an explicit memory budget and an eviction policy compatible with expiring keys. Redis stores only short-lived hashed subject keys and request timestamps, not user identifiers or canonical Satori data. If the shared limiter is unavailable, the API returns 503 rather than silently falling back to per-process limits. Leaving `SATORI_REDIS_URL` unset enables bounded process-local rate limiting and response caching for single-process development only. The OSM response cache also uses Redis in multi-replica deployments: normalized query keys are SHA-256 hashed, entries expire after five minutes, and each serialized payload is capped at 16 MiB. Redis cache failures are fail-open to the approved Overpass upstreams; the shared rate limiter remains fail-closed. Cache contents are disposable and are not canonical data.
 
 ### Live IMF SDMX 3.0 smoke test (read-only)
 
@@ -189,7 +191,7 @@ The default request uses `IMF.STA/CPI` and the `USA.CPI._T.IX.M` series key. Opt
 
 ### AI Gateway (initial provider registry)
 
-The authenticated `GET /api/v1/ai/providers` endpoint lists only configured, enabled models and never returns provider credentials. Configure providers with the `SATORY_AI_PROVIDERS` JSON environment variable and set `SATORY_AI_ZERO_COST=true` (the default) to hide every model marked `paid`. Models marked `free` or `local` remain eligible in zero-cost mode. Cloud provider base URLs must use HTTPS; local inference services may use internal HTTP URLs such as Ollama on the Compose network.
+The authenticated `GET /api/v1/ai/providers` endpoint lists only configured, enabled models and never returns provider credentials. Configure providers with the `SATORI_AI_PROVIDERS` JSON environment variable and set `SATORI_AI_ZERO_COST=true` (the default) to hide every model marked `paid`. Models marked `free` or `local` remain eligible in zero-cost mode. Cloud provider base URLs must use HTTPS; local inference services may use internal HTTP URLs such as Ollama on the Compose network.
 
 Example provider configuration (replace placeholders; keep real keys in the uncommitted `.env` file). The `api_key` in this example is an operator-managed shared credential; omit it when users should supply their own key:
 
@@ -225,9 +227,9 @@ User/workspace BYO credentials can now be stored through authenticated API route
 - `GET /api/v1/ai/credentials` lists provider IDs and only the last four key characters; plaintext and ciphertext are never returned.
 - `DELETE /api/v1/ai/credentials/{provider_id}` removes the credential.
 - Without `X-Workspace-ID`, credentials belong to the authenticated user. With that header, the credential belongs to the selected workspace; only workspace owners/admins may create, replace or delete shared keys. Members may view the shared key's masked metadata.
-- Only enabled cloud providers already defined in `SATORY_AI_PROVIDERS` can receive user keys. Arbitrary user-supplied provider URLs are not accepted.
+- Only enabled cloud providers already defined in `SATORI_AI_PROVIDERS` can receive user keys. Arbitrary user-supplied provider URLs are not accepted.
 
-Set `SATORY_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte key (generate with `openssl rand -base64 32`). The API encrypts keys with AES-256-GCM, random 96-bit nonces and additional authenticated data bound to provider and tenant scope. PostgreSQL applies forced row-level security to the credential table. Keep the master key stable, secret and backed up; key rotation is not yet automated. Never commit this value.
+Set `SATORI_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte key (generate with `openssl rand -base64 32`). The API encrypts keys with AES-256-GCM, random 96-bit nonces and additional authenticated data bound to provider and tenant scope. PostgreSQL applies forced row-level security to the credential table. Keep the master key stable, secret and backed up; key rotation is not yet automated. Never commit this value.
 
 Important limitation: stored BYO keys are not yet connected to chat execution. The router still uses operator-configured provider credentials; user-key resolution, user consent, usage/cost ledger, quotas and spending caps are the next security gates. No user-paid request is made by merely saving a key.
 
@@ -239,7 +241,7 @@ The authenticated read-only endpoints provide two distinct operations:
 - `GET /api/v1/fact-check/search?q=...` returns publisher-authored ClaimReview records from Google Fact Check Tools.
 - `GET /api/v1/fact-check/match?q=...` searches ClaimReview and ranks candidate records by normalized token overlap with the submitted claim or news headline. Each candidate includes a similarity score, algorithm identifier and explicit explanation that text similarity is not fact confirmation.
 
-Both operations preserve each publisher's own rating, review date and source URL. Satori does not create a unified truth verdict. A missing match does not prove a claim true or false. The matcher is intentionally lexical and language-agnostic; it is a candidate-discovery aid, not semantic entailment, event identity resolution or evidence corroboration. The Google API key is configured through `SATORY_GOOGLE_FACT_CHECK_API_KEY`; without it, requests fail closed with HTTP 503.
+Both operations preserve each publisher's own rating, review date and source URL. Satori does not create a unified truth verdict. A missing match does not prove a claim true or false. The matcher is intentionally lexical and language-agnostic; it is a candidate-discovery aid, not semantic entailment, event identity resolution or evidence corroboration. The Google API key is configured through `SATORI_GOOGLE_FACT_CHECK_API_KEY`; without it, requests fail closed with HTTP 503.
 
 The source catalog is deliberately conservative:
 
@@ -304,9 +306,9 @@ A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. 
 
 ### FAOSTAT normalization and ingestion
 
-FAOSTAT domain CSV responses are normalized into the shared statistical observation model. Area, item, element, year, unit, flags, notes and other returned dimensions/attributes are retained. The worker supports the `faostat_csv` endpoint format; a worker-only `SATORY_FAOSTAT_API_TOKEN` supplies the bearer token and is never placed in endpoint configuration. The service checks the current reviewed source policy before any provider request or raw object write. FAOSTAT remains candidate-only: do not enable an endpoint until its source policy and dataset-specific reuse rights have been reviewed.
+FAOSTAT domain CSV responses are normalized into the shared statistical observation model. Area, item, element, year, unit, flags, notes and other returned dimensions/attributes are retained. The worker supports the `faostat_csv` endpoint format; a worker-only `SATORI_FAOSTAT_API_TOKEN` supplies the bearer token and is never placed in endpoint configuration. The service checks the current reviewed source policy before any provider request or raw object write. FAOSTAT remains candidate-only: do not enable an endpoint until its source policy and dataset-specific reuse rights have been reviewed.
 
 
 ### Python namespace migration
 
-The canonical distribution and command namespace is `satori`. The historical source directory `src/satory` remains temporarily available as a compatibility implementation while imports are migrated in controlled batches. Existing deployment variables still use the legacy `SATORY_*` prefix for backward compatibility; changing them to `SATORI_*` is a separate configuration migration and is not implied by the package rename.
+The canonical distribution and command namespace is `satori`. The historical source directory `src/satory` remains temporarily available as a compatibility implementation while imports are migrated in controlled batches. Existing deployment variables still use the legacy `SATORI_*` prefix for backward compatibility; changing them to `SATORI_*` is a separate configuration migration and is not implied by the package rename.
