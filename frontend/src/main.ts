@@ -140,6 +140,11 @@ async function refreshIndustrial(): Promise<void> {
   const width = east - west;
   const height = north - south;
   if (width <= 0 || width > 18 || height > 18) {
+    industrialAbort?.abort();
+    industrialRequestId += 1;
+    lastBbox = "";
+    const previous = sources.get("industrial-sites");
+    if (previous) { await viewer.dataSources.remove(previous, true); sources.delete("industrial-sites"); }
     status("Для слоя предприятий приблизьте глобус до региона (область обзора до 18°).");
     return;
   }
@@ -236,6 +241,11 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   const east = rect.east * 180 / Math.PI, north = rect.north * 180 / Math.PI;
   const width = east - west, height = north - south;
   if (width <= 0 || width > config.max || height > config.max) {
+    thematicAbort.get(id)?.abort();
+    thematicIds.set(id, (thematicIds.get(id) ?? 0) + 1);
+    thematicBboxes.delete(id);
+    const previous = sources.get(id);
+    if (previous) { await viewer.dataSources.remove(previous, true); sources.delete(id); }
     status("Приблизьте глобус до региона (область обзора до " + config.max + "°).");
     return;
   }
