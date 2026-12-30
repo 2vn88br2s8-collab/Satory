@@ -15,7 +15,7 @@ class TorTransport(StrEnum):
 _MAX_BRIDGES = 8
 _MAX_BRIDGE_LINE = 1024
 _FINGERPRINT = re.compile(r"^[A-Fa-f0-9]{40}$")
-_TOKEN = re.compile(r"^[A-Za-z0-9._:/=+,-]+$")
+_TOKEN = re.compile(r"^[A-Za-z0-9._:/=+,-?&@\\[\\]]+$")
 
 
 class TorTransportConfigError(ValueError):
