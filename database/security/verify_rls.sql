@@ -123,13 +123,17 @@ BEGIN
         RAISE EXCEPTION 'Expected two visible workspace members, found %', visible_member_count;
     END IF;
     IF visible_research_count <> 0 THEN
-        RAISE EXCEPTION 'Analyst must not see another member research run; found %', visible_research_count;
+        RAISE EXCEPTION
+            'Analyst must not see another member research run; found %',
+            visible_research_count;
     END IF;
     IF visible_alert_count <> 1 OR NOT EXISTS (
         SELECT 1 FROM osint.alerts
         WHERE id = '00000000-0000-4000-8000-000000000031'
     ) THEN
-        RAISE EXCEPTION 'Analyst should see only their own delivered alert; found %', visible_alert_count;
+        RAISE EXCEPTION
+            'Analyst should see only their own delivered alert; found %',
+            visible_alert_count;
     END IF;
 
     IF visible_credential_count <> 2 OR EXISTS (
@@ -191,7 +195,9 @@ BEGIN
         SELECT 1 FROM osint.alerts
         WHERE id = '00000000-0000-4000-8000-000000000030'
     ) THEN
-        RAISE EXCEPTION 'Research owner should see only their own delivered alert; found %', visible_alert_count;
+        RAISE EXCEPTION
+            'Research owner should see only their own delivered alert; found %',
+            visible_alert_count;
     END IF;
 
     IF visible_credential_count <> 2 OR EXISTS (
