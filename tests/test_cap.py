@@ -92,3 +92,24 @@ def test_rss_adapter_extracts_embedded_cap_alert() -> None:
     assert item.title == "Test warning"
     assert item.metadata["provider"] == "Common Alerting Protocol"
     assert item.metadata["geometry"]["type"] == "Polygon"
+
+
+def test_cap_parser_preserves_references_and_circles_without_polygonizing() -> None:
+    payload = CAP.replace(
+        b"  <scope>Public</scope>",
+        b"  <scope>Public</scope>\n"
+        b"  <references>issuer.example,previous-1,2026-12-29T09:00:00Z</references>",
+    ).replace(
+        b"<polygon>50.0,30.0 50.0,31.0 51.0,31.0 50.0,30.0</polygon>",
+        b"<circle>50.0,30.0 2500</circle>",
+    )
+    result = parse_cap_alert(payload)
+    assert result["references"] == [
+        {
+            "sender": "issuer.example",
+            "identifier": "previous-1",
+            "sent": "2026-12-29T09:00:00Z",
+        }
+    ]
+    assert result["circles"] == [{"center": [30.0, 50.0], "radius_m": 2500.0}]
+    assert "geometry" not in result
