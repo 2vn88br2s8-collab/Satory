@@ -55,7 +55,7 @@ VALUES
 
 
 INSERT INTO osint.ai_provider_credentials (
-    id, user_id, provider_id, ciphertext, nonce, key_last_four, created_by
+    id, user_id, workspace_id, provider_id, ciphertext, nonce, key_last_four, created_by
 )
 VALUES
     (
@@ -79,6 +79,7 @@ VALUES
     (
         '00000000-0000-4000-8000-000000000042',
         NULL,
+        '00000000-0000-4000-8000-000000000010',
         'openai',
         decode(repeat('a5', 16), 'hex'),
         decode(repeat('03', 12), 'hex'),
