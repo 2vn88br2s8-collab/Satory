@@ -121,6 +121,7 @@ test("analytics filters observations before calculating standard indicators", as
   await expect(panel).toBeVisible();
   await panel.locator("details.analytics-data summary").click();
   await panel.locator('[data-filter="from"]').fill("2025");
+  await panel.locator(".analytics-formula").selectOption("mean");
   await panel.locator(".analytics-calculate").click();
   await expect(panel.locator(".analytics-result strong")).toHaveText("111");
   await expect(panel.locator(".analytics-result small")).toContainText("Наблюдений после фильтрации: 2");
