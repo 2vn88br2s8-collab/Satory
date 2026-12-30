@@ -10,6 +10,8 @@ from satory.ckan import CKANCatalogClient
 from satory.ckan_service import CKANCatalogIngestionService
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.eurostat import EurostatStatisticsClient
+from satory.eurostat_service import EurostatIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -65,6 +67,12 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             object_store,
         )
         statistics_repository = PostgresStatisticsRepository(engine)
+        eurostat_service = EurostatIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            EurostatStatisticsClient(client=client),
+        )
         world_bank_service = WorldBankIngestionService(
             repository,
             statistics_repository,
@@ -133,7 +141,9 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             try:
                 if job.job_type == "fetch_source":
                     endpoint = repository.get_enabled_endpoint(job.object_id)
-                    if endpoint.format == "worldbank_json":
+                    if endpoint.format == "eurostat_json":
+                        await eurostat_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "worldbank_json":
                         await world_bank_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "ckan_catalog_json":
                         await ckan_service.fetch_endpoint(job.object_id)
