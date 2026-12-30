@@ -4,6 +4,7 @@ import {
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./style.css";
+import { selectPublicPhoneDirectoryElements } from "./phone-directory";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -318,19 +319,15 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
     throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
   }
   let elements = payload.elements;
+  let wasTruncated = false;
   if (id === "telephone-directory") {
-    elements = elements.filter((raw) => {
-      if (!raw || typeof raw !== "object") return false;
-      const tags = (raw as OSMElement).tags ?? {};
-      const hasPhone = Boolean(tags.phone || tags["contact:phone"]);
-      const isPublicPoi = Boolean(tags.amenity || tags.shop || tags.office || tags.tourism ||
-        tags.healthcare || tags.craft || tags.public_transport || tags.government ||
-        tags.diplomatic || tags.industrial || tags.power || tags.aeroway || tags.railway);
-      return hasPhone && isPublicPoi && tags.building !== "house" && tags.building !== "residential";
-    });
+    const selection = selectPublicPhoneDirectoryElements(elements);
+    elements = selection.elements;
+    wasTruncated = selection.wasTruncated;
+  } else {
+    wasTruncated = elements.length > 5000;
+    elements = elements.slice(0, 5000);
   }
-  const wasTruncated = elements.length > 5000;
-  elements = elements.slice(0, 5000);
   const collection = overpassCollection(elements) as {
     features: Array<{ properties: Record<string, unknown> }>;
   };
