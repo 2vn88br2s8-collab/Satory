@@ -107,7 +107,7 @@ async function readBoundedJson<T>(response: Response): Promise<T> {
   }
 }
 
-type OverpassPayload = { elements?: unknown[] };
+type OverpassPayload = { elements: unknown[] };
 const overpassResponseCache = new OverpassResponseCache<OverpassPayload>({
   ttlMs: 5 * 60 * 1000,
   maxEntries: 8,
