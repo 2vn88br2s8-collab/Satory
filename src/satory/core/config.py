@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     )
     embedding_dimension: int = 1024
     embedding_batch_size: int = 16
+    fred_api_token: str | None = None
 
 
 @lru_cache
