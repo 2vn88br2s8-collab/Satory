@@ -474,6 +474,8 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert payload["coverage_truncated"] is True
     assert payload["analysis_scope"] == "returned_subset"
     assert payload["analysis_is_complete"] is False
+    assert payload["page_offset"] == 0
+    assert payload["next_offset"] == 2
     assert len(payload["items"]) == 2
     assert any(
         parameters.get("fetch_limit") == 3 for parameters in connection.parameter_history
@@ -481,6 +483,8 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert "WITH linked_documents AS" in connection.statement
     assert "GROUP BY ed.document_version_id" in connection.statement
     assert "array_agg(DISTINCT ed.relation_type)" in connection.statement
+    assert "OFFSET :offset" in connection.statement
+    assert any(parameters.get("offset") == 0 for parameters in connection.parameter_history)
     assert "linked_d.current_version_id = linked_dv.id" in connection.statement
     assert "linked_d.status = 'active'" in connection.statement
     assert "linked_s.status = 'active'" in connection.statement
@@ -519,5 +523,45 @@ def test_event_source_coverage_marks_complete_result_when_within_limit():
     assert payload["coverage_truncated"] is False
     assert payload["analysis_scope"] == "complete_event"
     assert payload["analysis_is_complete"] is True
+    assert payload["page_offset"] == 0
+    assert payload["next_offset"] is None
     assert set(payload["items"][0]["relation_types"]) == {"reports", "updates"}
 
+
+
+def test_event_source_coverage_later_page_is_not_marked_complete():
+    event_id = uuid4()
+    row = {
+        "event_id": event_id,
+        "event_title": "Reported incident",
+        "document_version_id": uuid4(),
+        "article_title": "Later report",
+        "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+        "captured_at": datetime(2026, 12, 30, 1, tzinfo=UTC),
+        "source_url": "https://later.example/report",
+        "source_id": uuid4(),
+        "source_name": "Later outlet",
+        "publisher_id": uuid4(),
+        "publisher_name": "Later publisher",
+        "country_code": "UA",
+        "reliability_grade": "B",
+        "relation_types": ["reports"],
+        "relevance": 0.8,
+        "content_sha256": None,
+    }
+    client, connection = _client([row])
+    try:
+        response = client.get(
+            f"/api/v1/news/events/{event_id}/coverage?limit=2&offset=2"
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["page_offset"] == 2
+    assert payload["next_offset"] is None
+    assert payload["coverage_truncated"] is True
+    assert payload["analysis_scope"] == "returned_subset"
+    assert payload["analysis_is_complete"] is False
+    assert any(parameters.get("offset") == 2 for parameters in connection.parameter_history)
