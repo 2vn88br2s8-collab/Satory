@@ -303,7 +303,7 @@ def event_source_coverage(
         "event_id": str(event_id),
         "event_title": rows[0]["event_title"],
         "publication_count": len(items),
-        "source_count": len({item["source"]["id"] for item in items}),
+        "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
         "items": items,
         "interpretation": (
