@@ -5,42 +5,42 @@ from uuid import uuid4
 
 import httpx
 
-from satory.catalog_repository import PostgresCatalogRepository
-from satory.ckan import CKANCatalogClient
-from satory.ckan_service import CKANCatalogIngestionService
-from satory.core.config import get_settings
-from satory.db import get_ingestion_engine
-from satory.eurostat import EurostatStatisticsClient
-from satory.eurostat_service import EurostatIngestionService
-from satory.faostat import FAOSTATDataClient
-from satory.faostat_service import FAOSTATIngestionService
-from satory.fred import FREDClient
-from satory.fred_service import FREDIngestionService
-from satory.ilostat import ILOSTATDataClient
-from satory.ilostat_service import ILOSTATIngestionService
-from satory.imf_service import IMFIngestionService
-from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
-from satory.ingestion.article_processing import ArticleFetchService
-from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
-from satory.ingestion.extraction import DocumentExtractionService
-from satory.ingestion.geo_events import GeoEventMaterializer
-from satory.ingestion.geojson import MultiSourceAdapter
-from satory.ingestion.jobs import ProcessingJobQueue
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.scheduler import SourceScheduler
-from satory.ingestion.service import RSSIngestionService
-from satory.ingestion.storage import create_object_store
-from satory.oecd import OECDStatisticsClient
-from satory.oecd_service import OECDIngestionService
-from satory.search import BGE_M3_MODEL_KEY
-from satory.statistics import WorldBankIndicatorsClient
-from satory.statistics_repository import PostgresStatisticsRepository
-from satory.statistics_service import WorldBankIngestionService
-from satory.undata import UNDataClient
-from satory.undata_service import UNDataIngestionService
+from satori.catalog_repository import PostgresCatalogRepository
+from satori.ckan import CKANCatalogClient
+from satori.ckan_service import CKANCatalogIngestionService
+from satori.core.config import get_settings
+from satori.db import get_ingestion_engine
+from satori.eurostat import EurostatStatisticsClient
+from satori.eurostat_service import EurostatIngestionService
+from satori.faostat import FAOSTATDataClient
+from satori.faostat_service import FAOSTATIngestionService
+from satori.fred import FREDClient
+from satori.fred_service import FREDIngestionService
+from satori.ilostat import ILOSTATDataClient
+from satori.ilostat_service import ILOSTATIngestionService
+from satori.imf_service import IMFIngestionService
+from satori.ingestion.article_fetcher import PolicyAwareArticleFetcher
+from satori.ingestion.article_processing import ArticleFetchService
+from satori.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
+from satori.ingestion.extraction import DocumentExtractionService
+from satori.ingestion.geo_events import GeoEventMaterializer
+from satori.ingestion.geojson import MultiSourceAdapter
+from satori.ingestion.jobs import ProcessingJobQueue
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.scheduler import SourceScheduler
+from satori.ingestion.service import RSSIngestionService
+from satori.ingestion.storage import create_object_store
+from satori.oecd import OECDStatisticsClient
+from satori.oecd_service import OECDIngestionService
+from satori.search import BGE_M3_MODEL_KEY
+from satori.statistics import WorldBankIndicatorsClient
+from satori.statistics_repository import PostgresStatisticsRepository
+from satori.statistics_service import WorldBankIngestionService
+from satori.undata import UNDataClient
+from satori.undata_service import UNDataIngestionService
 
-logger = logging.getLogger("satory.worker")
+logger = logging.getLogger("satori.worker")
 
 
 async def dispatch_source_endpoint(
