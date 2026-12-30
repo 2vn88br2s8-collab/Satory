@@ -20,19 +20,22 @@ class _Result:
 
 
 class _Connection:
-    def __init__(self, rows):
+    def __init__(self, rows, lineage_rows=None):
         self.rows = rows
+        self.lineage_rows = lineage_rows or []
         self.statement = None
         self.parameters = None
 
     def execute(self, statement, parameters):
         self.statement = str(statement)
         self.parameters = parameters
+        if "osint.source_lineage" in str(statement):
+            return _Result(self.lineage_rows)
         return _Result(self.rows)
 
 
-def _client(rows=None):
-    connection = _Connection(rows or [])
+def _client(rows=None, lineage_rows=None):
+    connection = _Connection(rows or [], lineage_rows)
     app.dependency_overrides[get_request_context] = lambda: SimpleNamespace(
         connection=connection
     )
@@ -184,6 +187,60 @@ def test_event_source_coverage_counts_distinct_publishers_and_keeps_provenance()
     assert "current_version_id" in connection.statement
     assert "не подтверждает истинность" in payload["interpretation"]
 
+
+def test_event_source_coverage_returns_recorded_lineage_edges_without_inference():
+    event_id = uuid4()
+    child_id = uuid4()
+    parent_id = uuid4()
+    rows = [{
+        "event_id": event_id,
+        "event_title": "Reported incident",
+        "document_version_id": child_id,
+        "article_title": "Republished report",
+        "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+        "captured_at": datetime(2026, 12, 30, 1, tzinfo=UTC),
+        "source_url": "https://child.example/report",
+        "source_id": uuid4(),
+        "source_name": "Child outlet",
+        "publisher_id": uuid4(),
+        "publisher_name": "Child publisher",
+        "country_code": "UA",
+        "reliability_grade": "B",
+        "relation_type": "reports",
+        "relevance": 0.9,
+        "content_sha256": None,
+    }]
+    lineage_rows = [{
+        "child_document_version_id": child_id,
+        "child_title": "Republished report",
+        "child_url": "https://child.example/report",
+        "child_source_name": "Child outlet",
+        "parent_document_version_id": parent_id,
+        "parent_title": "Original statement",
+        "parent_url": "https://parent.example/original",
+        "parent_source_name": "Original publisher",
+        "lineage_type": "republication",
+        "confidence": 0.98,
+        "method": "publisher_attribution",
+        "created_at": datetime(2026, 12, 30, 2, tzinfo=UTC),
+    }]
+    client, connection = _client(rows, lineage_rows)
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    edge = payload["provenance_edges"][0]
+    assert edge["child_document_version_id"] == str(child_id)
+    assert edge["parent_document_version_id"] == str(parent_id)
+    assert edge["relation_type"] == "republication"
+    assert edge["method"] == "publisher_attribution"
+    assert edge["origin_status"] == "unknown"
+    assert payload["provenance_edge_limit"] == 200
+    assert connection.parameters["document_version_ids"] == [child_id]
+    assert "osint.source_lineage" in connection.statement
 
 def test_event_source_coverage_returns_404_for_unknown_event():
     event_id = uuid4()
