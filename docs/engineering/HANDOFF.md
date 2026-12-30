@@ -471,3 +471,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - All four jobs passed: frontend production build, Python Ruff/pytest, Chromium/Playwright browser smoke (including the new filter-before-cap regression), and PostgreSQL 16/PostGIS schema plus persistent RSS ingestion.
 - The phone-directory selector regression now has an exact-head green CI result. This closes the specific 5,000-record filter-order test gap noted above.
 - PR #2 remains open, mergeable and Draft. Outstanding release gates remain live official IMF SDMX 3.0 observation validation, cached backend delivery for high-volume globe sources, and broader viewport/feature-detail integration coverage.
+
+
+## Bounded Overpass browser cache — 30 December 2026
+
+- Added `frontend/src/overpass-cache.ts`: process-local/browser-memory LRU cache for successful Overpass responses, with a 5-minute TTL, at most 8 entries and a 16 MiB serialized-payload byte budget. No disk persistence or personal data storage is introduced.
+- Routed industrial, government, places/landmarks and public phone-directory viewport queries through one fallback-aware fetch helper. Exact repeated queries in the same browser tab reuse cached responses; failed and aborted requests are not cached. The existing 8 MiB per-response streaming cap remains in place.
+- Cache hits are identified in the layer status. Added Playwright coverage for TTL expiry, LRU eviction and oversized-entry rejection.
+- Exact-head CI #654 (run `52722404541`) passed all four jobs on `97e4a069f8990ea9f92109636069ba7a2cf3b8b7`: frontend TypeScript/Vite build, Python Ruff/pytest, Chromium/Playwright browser smoke (including cache tests), and PostgreSQL 16/PostGIS schema plus persistent RSS ingestion.
+- Scope limitation: this is a per-tab client cache, not a shared backend cache. It reduces repeated requests from the same browser session only; cross-user caching, durable refresh scheduling and production source ingestion remain open.
+- PR #2 remains open, mergeable and Draft. Next priorities: shared backend cache/ingestion for high-volume OSM layers and live official IMF SDMX 3.0 observation validation.
