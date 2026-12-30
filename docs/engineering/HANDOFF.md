@@ -575,3 +575,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: `964a25bc548a16d8b233b4a89a00c7b548f91dc2`, `13b3b6f6f536898b33f0860e360b33920e3cb825`, `afbbe1b54980f9849809f6fa3c4541f1ffd59f0e`.
 - A real OIDC round-trip is still not testable without the deployment's actual issuer, public SPA client ID, registered redirect URI, matching API audience/JWKS URL, and an active provisioned Satory subject. No secrets or identity-provider configuration were available in the repository. Do not claim live login validated.
 - Next: validate Compose environment rendering in CI, then perform live provider login and authenticated `/api/v1/me` plus `/api/v1/map/osm` requests once the real provider configuration and test identity are supplied.
+
+## Shared Redis rate limiting — 30 December 2026
+
+- Added `src/satory/redis_rate_limit.py`: atomic Redis Lua sliding-window enforcement shared across API replicas. Per-user Redis keys use SHA-256 subject hashes; raw user IDs are not written to Redis keys.
+- The authenticated OSM route runs the synchronous Redis operation in FastAPI's thread pool. A Redis outage returns HTTP 503 (fail closed); it does not silently downgrade to per-process limiting when Redis is configured.
+- Docker Compose adds ephemeral Redis 7, API dependency/health gating and `SATORY_REDIS_URL`; README and `.env.example` document local and production configuration. Redis is a transient service, not canonical data storage.
+- Added focused unit tests for Lua invocation, hashed subject keys and Retry-After propagation.
+- Latest docs/code head: `cc3f356e5a97f546ce86aa80a7ed624fafe06e47`. CI run #727 (`52732227020`) has been created for this head; jobs were not yet available at last poll. Do not mark this increment CI-validated until all jobs pass.
+- Remaining separate gates: live OIDC provider round-trip and live official IMF SDMX 3.0 observation normalization/persistence.
