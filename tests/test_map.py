@@ -261,3 +261,36 @@ def test_osm_map_endpoint_returns_retry_after_when_user_is_rate_limited(monkeypa
     assert response.status_code == 429
     assert response.headers["retry-after"] == "17"
     assert response.json()["detail"] == "OSM map request rate limit exceeded"
+
+
+def test_osm_map_endpoint_fails_closed_when_shared_limiter_is_unavailable(monkeypatch):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Unavailable:
+        def check(self, subject):
+            raise RedisConnectionError("redis unavailable")
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("request must not reach Overpass without shared limiter")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Unavailable())
+    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "shared rate-limit service unavailable"
