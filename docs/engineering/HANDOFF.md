@@ -66,3 +66,11 @@
 - Commits: API `761d89c66f618dd66f42319fd7b3bf012dc5bbe9`; test `55db2dddc422984d6a6391a0af728f4fb1797ed1`; documentation commit follows.
 - Exact-head CI is running separately; do not claim validation until all required jobs pass.
 - PR #2 remains Draft/open/unmerged.
+
+## CI regression follow-up — 30 December 2026
+
+- CI #972 (`52819209330`) found two failures in `tests/test_news_api.py`: the fake DB connection retained only the last SQL statement, while coverage tests assert details from both the publication query and the subsequent lineage query.
+- Production code and query execution passed Ruff; the failing assertions were test-harness bookkeeping, not API behavior. The browser and frontend jobs passed; database verification was still running when the Python failure was inspected.
+- Updated the fake connection to retain the complete SQL statement history, preserving existing assertions and allowing both queries to be inspected. Commit: `74996f16705da313f9d09387afe86a0ef12439c5`.
+- A fresh exact-head CI run has not yet appeared; verify it before claiming the fix is green.
+- PR #2 remains Draft/open/unmerged.
