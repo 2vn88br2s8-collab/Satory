@@ -101,6 +101,8 @@ test("event coverage explains partial results, duplicates and recorded provenanc
   await expect(coverage.getByText(/только часть публикаций/i)).toBeVisible();
   await expect(coverage.getByText("Анализ только показанной части")).toBeVisible();
   await expect(coverage.getByRole("button", { name: "Следующая страница" })).toBeVisible();
+  await expect(coverage.getByText("Показаны публикации 1–1")).toBeVisible();
+  await expect(coverage.getByText("страница 1")).toBeVisible();
   await expect(coverage.getByText(/Список связей ограничен/i)).toBeVisible();
   await expect(coverage.getByText(/Точные совпадения содержимого/i)).toBeVisible();
   await expect(coverage.getByText(/Похожие заголовки/i)).toBeVisible();
