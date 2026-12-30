@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
-from satory import faostat
-from satory.ingestion.models import SourceFetchError
+import satory.faostat as faostat
+import satory.ingestion.models as ingestion_models
 
 
 CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\n"
@@ -19,8 +19,8 @@ def test_parse_faostat_csv_preserves_domain_dimensions():
 
 
 def test_parse_faostat_csv_rejects_duplicate_headers_and_row_overflow():
-    with pytest.raises(SourceFetchError, match="duplicate"):
-        parse_faostat_csv(b"Area,Area\nUS,United States\n")
+    with pytest.raises(ingestion_models.SourceFetchError, match="duplicate"):
+        faostat.parse_faostat_csv(b"Area,Area\nUS,United States\n")
     with pytest.raises(SourceFetchError, match="row limit"):
         parse_faostat_csv(CSV, max_rows=0)
 
@@ -34,7 +34,7 @@ def test_faostat_request_is_authenticated_and_dimension_bounded():
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
+            return await faostat.faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
                 "QCL",
                 bearer_token="opaque-test-token",
                 area=("USA",),
