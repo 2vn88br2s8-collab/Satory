@@ -32,7 +32,10 @@ def test_parse_imf_sdmx_data_message_preserves_payload_and_metadata() -> None:
     assert result.raw_payload == raw
 
 
-@pytest.mark.parametrize("payload", [b"{", b"[]", b'{"data":{}}', b'{"data":{"dataSets":[],"structures":[]}}'])
+@pytest.mark.parametrize(
+    "payload",
+    [b"{", b"[]", b'{"data":{}}', b'{"data":{"dataSets":[],"structures":[]}}'],
+)
 def test_parse_imf_sdmx_data_message_rejects_incomplete_payload(payload: bytes) -> None:
     with pytest.raises(SourceFetchError):
         parse_imf_data_message(
@@ -70,7 +73,8 @@ def test_imf_data_client_builds_sdmx_30_data_request() -> None:
 
 def test_imf_data_client_rejects_unsafe_selectors_before_request() -> None:
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200))) as client:
+        transport = httpx.MockTransport(lambda request: httpx.Response(200))
+        async with httpx.AsyncClient(transport=transport) as client:
             return await IMFDataClient(client=client, pin_dns=False).fetch_data(
                 "IMF.STA/../../internal",
                 "IFS",
