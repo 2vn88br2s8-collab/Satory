@@ -10,10 +10,8 @@ import ipaddress
 import os
 import re
 import signal
-import socket
-from collections.abc import Awaitable, Callable
 
-_ONION_V3 = re.compile(r"[a-z2-7]{56}\\.onion\\Z")
+_ONION_V3 = re.compile(r"[a-z2-7]{56}\.onion\Z")
 _ALLOWED_PORTS = {80, 443}
 _TOR_HOST = "127.0.0.1"
 _TOR_PORT = 9051
@@ -110,36 +108,37 @@ async def handle_client(
             version, method_count = greeting
             methods = await reader.readexactly(method_count)
             if version != 5 or 0 not in methods:
-                writer.write(b"\\x05\\xff")
+                writer.write(b"\x05\xff")
                 await writer.drain()
                 return
-            writer.write(b"\\x05\\x00")
+            writer.write(b"\x05\x00")
             await writer.drain()
 
             request = await reader.readexactly(4)
             version, command, reserved, address_type = request
             if version != 5 or reserved != 0 or command != 1 or address_type != 3:
-                writer.write(b"\\x05\\x08\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00")
+                writer.write(b"\x05\x08\x00\x01\x00\x00\x00\x00\x00\x00")
                 await writer.drain()
                 return
 
             host_length = (await reader.readexactly(1))[0]
-            host = (await reader.readexactly(host_length)).decode("ascii", "strict").lower()
+            host_bytes = await reader.readexactly(host_length)
+            host = host_bytes.decode("ascii", "strict").lower()
             port = int.from_bytes(await reader.readexactly(2), "big")
             if not valid_onion_target(host, port):
-                writer.write(b"\\x05\\x02\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00")
+                writer.write(b"\x05\x02\x00\x01\x00\x00\x00\x00\x00\x00")
                 await writer.drain()
                 return
 
             tor_reader, tor_writer = await asyncio.open_connection(_TOR_HOST, _TOR_PORT)
-            tor_writer.write(b"\\x05\\x01\\x00")
+            tor_writer.write(b"\x05\x01\x00")
             await tor_writer.drain()
-            if await tor_reader.readexactly(2) != b"\\x05\\x00":
+            if await tor_reader.readexactly(2) != b"\x05\x00":
                 raise ConnectionError("Tor SOCKS authentication negotiation failed")
 
             encoded_host = host.encode("ascii")
             tor_writer.write(
-                b"\\x05\\x01\\x00\\x03"
+                b"\x05\x01\x00\x03"
                 + bytes([len(encoded_host)])
                 + encoded_host
                 + port.to_bytes(2, "big")
@@ -152,7 +151,13 @@ async def handle_client(
                 return
             await _tunnel(reader, writer, tor_reader, tor_writer)
             tor_writer = None
-    except (asyncio.IncompleteReadError, asyncio.TimeoutError, UnicodeError, OSError, ValueError):
+    except (
+        asyncio.IncompleteReadError,
+        asyncio.TimeoutError,
+        UnicodeError,
+        OSError,
+        ValueError,
+    ):
         # Deliberately do not log peer addresses, destinations, or protocol payloads.
         pass
     finally:
