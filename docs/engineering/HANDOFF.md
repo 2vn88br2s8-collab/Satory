@@ -10,35 +10,38 @@ Base branch: `main`
 
 - PR #2 restores seven public-data clients: World Bank, Eurostat, FRED, IMF SDMX, OECD, UNdata, and CKAN.
 - Six focused test modules were restored; `defusedxml>=0.7.1,<1.0` was added for safe IMF SDMX XML parsing.
-- The change is intentionally isolated from `main`; do not merge until CI is green and the integration contract is reviewed.
+- Added migration `0013_statistical_dimensions` on the feature branch. It adds provider dataset identifiers, observation idempotency keys and metadata, queryable observation dimensions, and a unique country-place key.
+- Extended `database/ddl/verify_schema.sql` to assert the statistical persistence schema, idempotency indexes, and worker write permissions.
+- The change is intentionally isolated from `main`; do not merge until CI is green and persistence compatibility tests pass.
 - Snapshot recovery branch remains preserved: `recovery/statistics-snapshot-2026-12-30`. Do not merge its old history wholesale; selectively port compatible code.
 - The CAP parser and RSS/Atom embedded-CAP extraction are on main.
 
 ## CI record
 
-- PR run #549 (run ID `52688087593`, merge ref `74058b9b7bb166dc454dfcaf75308a233b74c41c`): frontend 3D globe build passed; PostgreSQL schema/RSS integration passed; Python Ruff failed on two import-order issues.
-- Ruff findings: `src/satory/ingestion/cap.py` had an unnecessary blank line between standard-library imports; `tests/test_fred.py` had the `fred_service` import in the wrong group.
-- Fix commits:
-  - main CAP import: `f81ca69f1451d74bc2b1b9f18ebb29519e34d5c8`
-  - feature CAP import: `083ffdfc523c8405d67f03118054677fe70cb85e`
-  - feature FRED test imports: `548ad628e937ab613eb34c3f1ab20dccc17fce0f`
-- PR run #550 (run ID `52688328725`) started for main push at time of this log; Python, database and frontend jobs were still in progress. Recheck Actions before proceeding.
+- PR run #549 (run ID `52688087593`): frontend 3D globe build passed; PostgreSQL schema/RSS integration passed; Python Ruff failed on two import-order issues.
+- Main run #550 (run ID `52688328725`) was cancelled after the first import fix; its Python job showed the CAP module-spacing issue still needed correction.
+- Corrected CAP module spacing on both main and feature branch. Main latest commit: `b1a6617280d250995b58b5b453ef991490c7e7ae`; feature latest CAP fix: `29738ac6ccb23957a0bf61a6183a1f16fd5c51e2`.
+- Corrected the FRED test import grouping on feature branch: `548ad628e937ab613eb34c3f1ab20dccc17fce0f`.
+- Main CI run #554 (run ID `52688429303`) was still in progress when logged.
+- PR run #557 (run ID `52688520661`) was queued for feature head `37b22d37097ea40f8e329bf90abc0eb254f4e363`; recheck Actions before merge.
+- Persistence migration commit: `0a6363b8e00136bea68517f9917a8e293fb07eb4`.
+- Statistical schema verification commit: `37b22d37097ea40f8e329bf90abc0eb254f4e363`.
 
 ## Architecture findings
 
-- Current DDL already defines `datasets`, `dataset_versions`, `indicators`, and `observations` in `database/ddl/001_initial_schema.sql` (around lines 776–836).
+- Current DDL defines `datasets`, `dataset_versions`, `indicators`, and `observations` in `database/ddl/001_initial_schema.sql` (around lines 776–836).
 - `observations.dataset_version_id` is required; each observation must reference an immutable dataset version and raw object.
-- `observations` currently has indicator/place/entity/time/value/unit/quality/revision fields. No `observation_dimensions` table was found in the initial DDL.
-- Current ingestion contracts live in `src/satory/ingestion/models.py`, `repository.py`, `service.py`, `storage.py`, and `worker.py`. The existing source registry/policy gate should be reused; do not create a parallel registry.
+- The recovered statistics repository expects `datasets.external_code`, `observations.external_key`, `observations.metadata`, and `observation_dimensions`; these were absent from current main. Migration 0013 adds them.
+- Existing ingestion contracts live in `src/satory/ingestion/models.py`, `repository.py`, `service.py`, `storage.py`, and `worker.py`. Reuse the current source registry/policy gate; do not create a parallel registry.
 - Statistical client modules alone do not persist data and are not wired into the worker.
 
 ## Next implementation sequence
 
-1. Recheck PR #2 and main CI after the import fixes. Fix any fresh failures; do not merge while red.
-2. Inspect the restored snapshot's statistical repository/service code and compare each query against current DDL and current source-policy/worker contracts.
-3. Implement persistence against existing `datasets`, `dataset_versions`, `indicators`, and `observations`. Add a minimal migration for dimension storage only if required; preserve source/dataset provenance, raw payload hashes, idempotency and immutable revisions.
-4. Add PostgreSQL integration coverage using synthetic fixtures: dataset/version creation, repeated ingest idempotency, null observations, dimension persistence, and revision/supersession behavior.
-5. Wire one provider end-to-end first (World Bank), then generalize the adapter/service contract and wire Eurostat, FRED, IMF, OECD, UNdata and CKAN.
+1. Recheck PR #2 and main CI. Fix any fresh failures; do not merge while red.
+2. Compare the recovered statistical repository/service SQL with migration 0013 and current source-policy/worker contracts. Check the remaining providers' data shape and generic persistence mapping.
+3. Add PostgreSQL integration coverage for dataset/version creation, duplicate snapshot idempotency, null observations, dimension persistence, and observation revisions/supersession.
+4. Wire one provider end-to-end first (World Bank), then generalize the service contract and wire Eurostat, FRED, IMF, OECD, UNdata and CKAN.
+5. Add registry bootstrap candidates only with reviewed source terms, storage and retention policies; keep new providers disabled until approval.
 6. Update README/operator instructions only after the end-to-end path is runnable.
 
 ## Safety and quality constraints
@@ -52,4 +55,4 @@ Base branch: `main`
 
 ## Progress reporting
 
-The restored clients are a bounded subsystem, not a completed application. Do not invent a whole-program percentage. Report completion per subsystem and state the evidence (commit/CI run) behind each claim.
+The restored clients and schema extension are a bounded subsystem, not a completed application. Do not invent a whole-program percentage. Report completion per subsystem and state the evidence (commit/CI run) behind each claim.
