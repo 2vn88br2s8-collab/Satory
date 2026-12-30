@@ -86,6 +86,7 @@ def news_events(
     north: Annotated[float | None, Query(ge=-90, le=90)] = None,
     geolocated_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> dict[str, Any]:
     """List ingested news articles; attach event analysis and coordinates when available."""
     if start_at is not None and end_at is not None and start_at > end_at:
@@ -331,11 +332,12 @@ def event_source_coverage(
             ) AS latest_fetch ON true
             WHERE e.id = :event_id
             ORDER BY linked_documents.relevance DESC NULLS LAST,
-                     dv.published_at DESC NULLS LAST, dv.captured_at DESC NULLS LAST
-            LIMIT :fetch_limit
+                     dv.published_at DESC NULLS LAST, dv.captured_at DESC NULLS LAST,
+                     dv.id ASC NULLS LAST
+            LIMIT :fetch_limit OFFSET :offset
             """
         ),
-        {"event_id": event_id, "fetch_limit": limit + 1},
+        {"event_id": event_id, "fetch_limit": limit + 1, "offset": offset},
     ).mappings().all()
 
     if not rows:
@@ -506,9 +508,11 @@ def event_source_coverage(
         "publication_count": len(items),
         "item_limit": limit,
         "items_truncated": items_truncated,
-        "coverage_truncated": items_truncated,
-        "analysis_scope": "returned_subset" if items_truncated else "complete_event",
-        "analysis_is_complete": not items_truncated,
+        "coverage_truncated": offset > 0 or items_truncated,
+        "analysis_scope": "complete_event" if offset == 0 and not items_truncated else "returned_subset",
+        "analysis_is_complete": offset == 0 and not items_truncated,
+        "page_offset": offset,
+        "next_offset": offset + limit if items_truncated else None,
         "source_count": len(source_keys),
         "publisher_count": len(publisher_keys),
         "exact_duplicate_group_count": len(duplicate_groups),
