@@ -25,7 +25,7 @@ jobs:
       - name: Verify canonical package and compatibility namespace
         run: python -c "import satori, satori.main, satory; assert satori.__version__ == \"0.1.0\""
       - run: python -m compileall -q scripts/verify_imf_live.py
-      - run: ruff check src tests
+      - run: ruff check src tests infra/shade/tor/socks_guard.py
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
       - run: pytest
 
@@ -51,6 +51,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
+      - name: Validate optional Shade network profile
+        run: docker compose --profile shade-infra config --quiet
+      - name: Build isolated Shade Tor gateway
+        run: docker compose --profile shade-infra build shade-tor
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
       - name: Start database
