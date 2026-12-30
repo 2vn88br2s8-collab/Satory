@@ -66,3 +66,15 @@ The directory architecture may include individual personal numbers, but not mere
 - Provide notice, access/correction/deletion/objection and withdrawal workflows where applicable; suppress promptly when consent is withdrawn or the source/legal basis expires. Keep an auditable minimal suppression token so removed records are not reimported.
 - Do not scrape social profiles, leaked datasets, breach dumps, messaging apps, private directories or data broker lists without explicit reuse rights and a valid legal basis. Never seek or ingest minors' personal numbers absent legally valid guardian authorization and a clear necessity.
 - Non-commercial purpose is not a blanket lawful basis. Apply jurisdiction-specific review before activating each national personal-directory source.
+
+
+## Browser OIDC configuration
+
+The browser sign-in foundation uses Authorization Code + PKCE (S256); it does not embed a client secret or persist bearer tokens in local storage. Configure these Vite build-time variables for the deployment:
+
+- `VITE_OIDC_ISSUER`: exact issuer identifier from the provider's discovery document.
+- `VITE_OIDC_CLIENT_ID`: public SPA client ID.
+- `VITE_OIDC_AUDIENCE`: optional API resource/audience sent as the OAuth `resource` parameter.
+- `VITE_OIDC_REDIRECT_URI`: optional exact callback URI; defaults to the current origin and path.
+
+Register the redirect URI and enable Authorization Code with PKCE (S256) for a public client at the identity provider. The provider must allow the frontend origin for discovery and token-endpoint CORS. The API independently validates access-token signature, issuer and audience. The frontend currently obtains a short-lived in-memory bearer token; the next integration step connects it to authenticated map requests. Do not enable public unauthenticated access to the server-side OSM API.
