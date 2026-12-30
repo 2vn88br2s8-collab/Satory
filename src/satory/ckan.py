@@ -12,7 +12,15 @@ import httpx
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 from satory.ingestion.models import SourceFetchError
 
-CKAN_ALLOWED_HOSTS = frozenset({"data.gov.uk", "open.canada.ca"})
+CKAN_ALLOWED_HOSTS = frozenset(
+    {
+        "data.gov.uk",
+        "open.canada.ca",
+        "catalogue.data.govt.nz",
+        "data.gov.au",
+        "catalog.data.gov",
+    }
+)
 MAX_PAGE_BYTES = 10 * 1024 * 1024
 MAX_TOTAL_BYTES = 50 * 1024 * 1024
 MAX_ROWS = 100
