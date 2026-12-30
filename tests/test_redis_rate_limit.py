@@ -14,7 +14,7 @@ class FakeRedis:
 def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(
-        "satory.redis_rate_limit.Redis.from_url", lambda *args, **kwargs: fake
+        "redis.Redis.from_url", lambda *args, **kwargs: fake
     )
     limiter = RedisSlidingWindowRateLimiter(
         "redis://localhost:6379/0", limit=5, window_seconds=30
@@ -34,7 +34,7 @@ def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
 def test_redis_limiter_returns_retry_after(monkeypatch):
     fake = FakeRedis(result=17)
     monkeypatch.setattr(
-        "satory.redis_rate_limit.Redis.from_url", lambda *args, **kwargs: fake
+        "redis.Redis.from_url", lambda *args, **kwargs: fake
     )
     limiter = RedisSlidingWindowRateLimiter(
         "redis://localhost:6379/0", limit=1, window_seconds=60
@@ -47,7 +47,7 @@ def test_ping_checks_redis_connectivity(monkeypatch):
     fake = FakeRedis()
     fake.ping = lambda: True
     monkeypatch.setattr(
-        "satory.redis_rate_limit.Redis.from_url", lambda *args, **kwargs: fake
+        "redis.Redis.from_url", lambda *args, **kwargs: fake
     )
     limiter = RedisSlidingWindowRateLimiter("redis://localhost:6379/0")
 
