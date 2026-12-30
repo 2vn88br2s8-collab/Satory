@@ -23,16 +23,12 @@ Base branch: `main`
 
 ## CI record
 
-- PR run #549 (run ID `52688087593`): frontend 3D globe build passed; PostgreSQL schema/RSS integration passed; Python Ruff failed on two import-order issues.
-- Main run #550 (run ID `52688328725`) was cancelled after the first import fix; its Python job showed the CAP module-spacing issue still needed correction.
-- Main run #560 (run ID `52688631237`) failed Ruff on CAP import spacing; latest main fix normalized the standard-library imports: `32c4c813e24ca175a66699270596bf17997cb673`.
-- Main run #568 (run ID `52688842376`) passed Ruff but pytest found two regressions: CAP UTC timestamp normalization and NASA EONET canonical URL selection. Fixed on main in `0f62318d379736f2a3bc54d6eaa8288c9472a30c` and `dd709493612bcf2c19bbbada66465dd67d53806e`. Fresh main run #574 is pending/in progress.
-- Corrected CAP module spacing on both main and feature branch. Main latest commit: `b1a6617280d250995b58b5b453ef991490c7e7ae`; feature latest CAP fix: `29738ac6ccb23957a0bf61a6183a1f16fd5c51e2`.
-- Corrected the FRED test import grouping on feature branch: `548ad628e937ab613eb34c3f1ab20dccc17fce0f`.
-- Main CI run #554 (run ID `52688429303`) was still in progress when logged.
-- PR runs #557–#565 were superseded/cancelled as follow-up commits landed. The latest feature CAP spacing fix is `dbbb9fa58083971728a7d034c6abbd36274d118d`; recheck the new run after this commit.
-- Persistence migration commit: `0a6363b8e00136bea68517f9917a8e293fb07eb4`.
-- Statistical schema verification commit: `37b22d37097ea40f8e329bf90abc0eb254f4e363`.
+- Main CI run #576 (run ID `52689090116`, commit `bdcd24efe7aaed77bb129f2c20e49e5cf8a882bc`) passed all three jobs: Python tests, frontend 3D globe build, and PostgreSQL integration.
+- The two regressions found in main run #568 were fixed: CAP timestamps are normalized to UTC ISO format; NASA EONET canonical URLs prefer provider links. The green #576 run includes both fixes.
+- Feature PR runs #549–#580 were superseded/cancelled as additional fixes and integration checks landed. No feature-branch green result is claimed yet.
+- Latest feature head: `c0329b68a1613147e2ad141814e44efbd90ab4c7`; PR CI run #582 (run ID `52689344385`) is queued. This run includes World Bank and CKAN persistence integration checks.
+- Latest main handoff-doc commit: `353b2877d5b1e80c68adf622e5e534a600e6e144`; main CI run #581 is queued for documentation-only changes.
+- PR #2 remains draft/open and must not be merged until the latest Python, frontend and database jobs pass.
 
 ## Architecture findings
 
@@ -40,7 +36,7 @@ Base branch: `main`
 - `observations.dataset_version_id` is required; each observation must reference an immutable dataset version and raw object.
 - The recovered statistics repository expects `datasets.external_code`, `observations.external_key`, `observations.metadata`, and `observation_dimensions`; these were absent from current main. Migration 0013 adds them.
 - Existing ingestion contracts live in `src/satory/ingestion/models.py`, `repository.py`, `service.py`, `storage.py`, and `worker.py`. Reuse the current source registry/policy gate; do not create a parallel registry.
-- Statistical client modules alone do not persist data and are not wired into the worker.
+- World Bank observations and CKAN catalog packages are wired through the current worker and policy gate. Eurostat, FRED, OECD and UNdata service modules are restored but not yet dispatched by the worker; IMF currently has structure discovery only.
 
 ## Next implementation sequence
 
