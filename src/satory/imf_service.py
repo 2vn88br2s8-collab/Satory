@@ -39,7 +39,7 @@ def _imf_period_bounds(label: str | None) -> tuple[date | None, date | None]:
             else (date(year, last_month + 1, 1) - date.resolution).day
         )
         return date(year, month, 1), date(year, last_month, end_day)
-    monthly = re.fullmatch(r"(\\d{4})-M0?(1[0-2]|[1-9])", label)
+    monthly = re.fullmatch(r"(\\d{4})-M(0[1-9]|1[0-2]|[1-9])", label)
     iso_month = re.fullmatch(r"(\\d{4})-(0[1-9]|1[0-2])", label)
     if monthly or iso_month:
         match = monthly or iso_month
