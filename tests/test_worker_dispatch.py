@@ -5,7 +5,6 @@ import pytest
 
 from satory.ingestion.worker import dispatch_source_endpoint
 
-
 ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000129")
 
 
