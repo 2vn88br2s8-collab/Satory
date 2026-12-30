@@ -22,6 +22,7 @@ from satory.ingestion.geo_events import GeoEventMaterializer
 from satory.ingestion.geojson import MultiSourceAdapter
 from satory.ingestion.jobs import ProcessingJobQueue
 from satory.ingestion.models import SourceFetchError
+from satory.imf_service import IMFIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
@@ -110,6 +111,11 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             object_store,
             UNDataClient(client=client),
         )
+        imf_service = IMFIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
         world_bank_service = WorldBankIngestionService(
             repository,
             statistics_repository,
@@ -186,6 +192,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                             "fred_v2_release_json": fred_service,
                             "oecd_sdmx_csv": oecd_service,
                             "undata_sdmx_csv": undata_service,
+            "imf_sdmx3_json": imf_service,
                             "worldbank_json": world_bank_service,
                             "ckan_catalog_json": ckan_service,
                         },
