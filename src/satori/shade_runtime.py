@@ -134,7 +134,7 @@ class ShadeSessionOrchestrator:
             _MANAGED: "true", _SESSION: digest, _EXPIRY: str(int(expires_at))
         }
         last_error: Exception | None = None
-        for attempt in range(64):
+        for attempt in range(4096):
             subnet = self._subnet(digest, attempt)
             try:
                 await self._engine.create_network(
