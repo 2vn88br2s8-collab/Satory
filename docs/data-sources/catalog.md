@@ -254,3 +254,11 @@ Every personal-number record must carry: data-subject type; source URL and recor
 Ukraine-specific note: the Law on Personal Data Protection treats collection/processing and dissemination as regulated operations; dissemination generally requires the subject's consent unless a statutory exception applies. Ukraine's Open Data Law permits reuse of open data containing personal data only under specified conditions, including anonymisation, consent, publication required by law, or where restriction is prohibited by law. Verify the current official consolidated law and source-specific terms for each feed. GDPR/other national regimes may also apply. Non-commercial status alone is not sufficient.
 
 Official/legal references: [Ukraine Law 2297-VI, Personal Data Protection](https://zakon.rada.gov.ua/laws/show/2297-17#Text); [Ukraine Law 2939-VI, Access to Public Information](https://zakon.rada.gov.ua/laws/show/2939-17#Text); [GDPR Articles 5–6](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/); [OSM privacy guidance](https://wiki.openstreetmap.org/wiki/Mapping_private_information); [OSMF Terms of Use](https://osmfoundation.org/wiki/Terms_of_Use).
+
+
+### IMF SDMX 3.0 version selector correction — 30 December 2026
+
+- Corrected observation requests to use the latest dataflow version segment `~`: `/data/dataflow/{agency}/{dataflow}/~/{key}`. The `+` wildcard in a datastructure link is a different context. The request test now asserts `~/`.
+- Published response example confirms the SDMX 3.0 `meta` + `data` envelope and index-based observation arrays. It is a reference fixture, not a live response fetched directly from IMF.
+- References: https://apis.io/examples/imf/get-data-response/ ; https://bd-econ.com/imfapi2.html ; https://pedrobtz.github.io/imf.data/articles/getting-started.html .
+- A bounded live request to the official IMF endpoint and normalization of its actual response remain required before production activation.
