@@ -330,3 +330,47 @@ def test_phone_directory_excludes_residential_building_parts():
         },
     }
     assert _is_public_phone_poi(element) is False
+
+@pytest.mark.parametrize(
+    "restriction",
+    [
+        {"access": "private"},
+        {"access": "no"},
+        {"disused": "yes"},
+        {"abandoned": "1"},
+        {"demolished": "true"},
+        {"removed": "yes"},
+    ],
+)
+def test_phone_directory_excludes_private_and_inactive_contacts(restriction):
+    from satory.overpass import _is_public_phone_poi
+
+    element = {
+        "id": 100,
+        "tags": {
+            "name": "Restricted or inactive contact",
+            "amenity": "cafe",
+            "phone": "+100",
+            **restriction,
+        },
+    }
+    assert _is_public_phone_poi(element) is False
+
+
+def test_phone_directory_keeps_explicitly_public_active_contacts():
+    from satory.overpass import _is_public_phone_poi
+
+    element = {
+        "id": 101,
+        "tags": {
+            "name": "Open public contact",
+            "amenity": "cafe",
+            "phone": "+101",
+            "access": "yes",
+            "disused": "no",
+            "abandoned": "no",
+            "demolished": "no",
+            "removed": "no",
+        },
+    }
+    assert _is_public_phone_poi(element) is True
