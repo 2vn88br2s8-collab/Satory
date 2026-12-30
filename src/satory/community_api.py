@@ -5,16 +5,29 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from satory.community import AnonymousSessionError, AnonymousSessionTokens, CommentCreate, CommunityReportCreate, FeedbackCreate, ThreadCreate
+from satory.community import (
+    AnonymousSessionError,
+    AnonymousSessionTokens,
+    CommentCreate,
+    CommunityReportCreate,
+    FeedbackCreate,
+    ThreadCreate,
+)
 from satory.core.config import get_settings
 from satory.db import get_engine
 from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 
 settings = get_settings()
 router = APIRouter()
-tokens = AnonymousSessionTokens(settings.community_session_secret) if settings.community_session_secret else None
+tokens = (
+    AnonymousSessionTokens(settings.community_session_secret)
+    if settings.community_session_secret
+    else None
+)
 limiters = {
-    name: RedisSlidingWindowRateLimiter(settings.redis_url, limit=limit, window_seconds=window, namespace="community-" + name)
+    name: RedisSlidingWindowRateLimiter(
+        settings.redis_url, limit=limit, window_seconds=window, namespace="community-" + name
+    )
     for name, limit, window in (
         ("session", 10, 3600), ("thread", 3, 300), ("comment", 20, 300),
         ("report", 10, 3600), ("feedback", 5, 3600),
