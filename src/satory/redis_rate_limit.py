@@ -3,7 +3,6 @@ from time import time
 from uuid import uuid4
 
 
-
 _CHECK_SCRIPT = """
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
@@ -34,6 +33,8 @@ class RedisSlidingWindowRateLimiter:
         limit: int = 60,
         window_seconds: float = 60.0,
     ) -> None:
+        from redis import Redis
+
         if not redis_url or limit < 1 or window_seconds <= 0:
             raise ValueError("Redis URL and positive rate-limit settings are required")
         self.limit = limit
