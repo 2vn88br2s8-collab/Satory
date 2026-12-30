@@ -32,7 +32,9 @@ class IMFObservation:
     observation_key: str
 
 
-def _decode_annotations(raw_indexes: Any, annotations: list[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
+def _decode_annotations(
+    raw_indexes: Any, annotations: list[dict[str, Any]]
+) -> tuple[dict[str, Any], ...]:
     if raw_indexes is None:
         return ()
     if not isinstance(raw_indexes, list):
