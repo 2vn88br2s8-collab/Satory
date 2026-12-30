@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 from collections import OrderedDict
@@ -110,8 +109,6 @@ def _bbox_text(west: float, south: float, east: float, north: float) -> str:
         raise ValueError("Bounding box coordinates must be finite")
     if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
         raise ValueError("Invalid bounding box")
-    layer_width = east - west
-    layer_height = north - south
     return ",".join(f"{value:.2f}" for value in (south, west, north, east))
 
 
