@@ -1,0 +1,170 @@
+"""Read-only integration with the Google Fact Check Tools Claim Search API.
+
+Google aggregates ClaimReview records from independent fact-check publishers. Returned
+ratings are publisher-authored labels and are deliberately not converted into a Satory
+truth verdict.
+"""
+
+import re
+from typing import Annotated, Any
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from satory.auth import AuthenticatedRequest, get_request_context
+from satory.core.config import get_settings
+
+router = APIRouter(prefix="/api/v1/fact-check", tags=["fact-check"])
+_GOOGLE_CLAIM_SEARCH = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
+_DOMAIN_PATTERN = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$")
+
+
+def _normalize_claims(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    for claim in payload.get("claims", []):
+        if not isinstance(claim, dict):
+            continue
+        reviews = claim.get("claimReview") or []
+        for review in reviews:
+            if not isinstance(review, dict):
+                continue
+            publisher = review.get("publisher") or {}
+            if not isinstance(publisher, dict):
+                publisher = {}
+            results.append(
+                {
+                    "claim_text": claim.get("text"),
+                    "claimant": claim.get("claimant"),
+                    "claim_date": claim.get("claimDate"),
+                    "review_title": review.get("title"),
+                    "review_url": review.get("url"),
+                    "review_date": review.get("reviewDate"),
+                    "publisher_name": publisher.get("name"),
+                    "publisher_site": publisher.get("site"),
+                    "rating_text": (review.get("textualRating") or "").strip() or None,
+                    "language_code": review.get("languageCode"),
+                    "source_platform": "Google Fact Check Tools / ClaimReview",
+                }
+            )
+    return results
+
+
+async def _search_google_claims(
+    *,
+    api_key: str,
+    query: str | None,
+    publisher_site: str | None,
+    language_code: str | None,
+    max_age_days: int | None,
+    page_size: int,
+    page_token: str | None,
+) -> dict[str, Any]:
+    params: dict[str, str | int] = {"key": api_key, "pageSize": page_size}
+    if query:
+        params["query"] = query
+    if publisher_site:
+        params["reviewPublisherSiteFilter"] = publisher_site
+    if language_code:
+        params["languageCode"] = language_code
+    if max_age_days is not None:
+        params["maxAgeDays"] = max_age_days
+    if page_token:
+        params["pageToken"] = page_token
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=4.0), follow_redirects=False
+        ) as client:
+            response = await client.get(_GOOGLE_CLAIM_SEARCH, params=params)
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Fact-check provider timed out",
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Fact-check provider is unavailable",
+        ) from exc
+    if response.status_code == 429:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Fact-check provider quota is temporarily exhausted",
+            headers={"Retry-After": response.headers.get("Retry-After", "60")},
+        )
+    if response.status_code >= 500:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Fact-check provider returned a server error",
+        )
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Fact-check provider rejected the configured API request",
+        )
+    payload = response.json()
+    return payload if isinstance(payload, dict) else {}
+
+
+@router.get("/search")
+async def search_fact_checks(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    q: Annotated[str | None, Query(min_length=3, max_length=300)] = None,
+    publisher_site: Annotated[str | None, Query(max_length=253)] = None,
+    language_code: Annotated[str | None, Query(min_length=2, max_length=35)] = None,
+    max_age_days: Annotated[int | None, Query(ge=1, le=3650)] = 365,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
+    page_token: Annotated[str | None, Query(max_length=500)] = None,
+) -> dict[str, Any]:
+    """Search independent ClaimReview publications; does not issue a Satory verdict."""
+    del request  # Authentication is required; the endpoint is read-only.
+    query = q.strip() if q and q.strip() else None
+    site = publisher_site.strip().lower() if publisher_site else None
+    if not query and not site:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="q or publisher_site is required",
+        )
+    if site and not _DOMAIN_PATTERN.fullmatch(site):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="publisher_site must be a hostname, not a URL",
+        )
+    language = language_code.strip() if language_code else None
+    if language and not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="language_code must be a BCP-47 language tag",
+        )
+
+    settings = get_settings()
+    api_key = settings.google_fact_check_api_key
+    if api_key is None or not api_key.get_secret_value():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Fact Check Tools API is not configured",
+        )
+    payload = await _search_google_claims(
+        api_key=api_key.get_secret_value(),
+        query=query,
+        publisher_site=site,
+        language_code=language,
+        max_age_days=max_age_days,
+        page_size=page_size,
+        page_token=page_token,
+    )
+    items = _normalize_claims(payload)
+    return {
+        "provider": "Google Fact Check Tools",
+        "aggregation": "ClaimReview",
+        "query": query,
+        "publisher_site": site,
+        "count": len(items),
+        "items": items,
+        "next_page_token": payload.get("nextPageToken"),
+        "verdict": None,
+        "notice": (
+            "Оценки принадлежат указанным фактчекинговым организациям. "
+            "Satory не объединяет их в единый вердикт; отсутствие проверки не означает "
+            "подтверждение утверждения."
+        ),
+    }
