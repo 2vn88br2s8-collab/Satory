@@ -193,3 +193,45 @@ def test_event_source_coverage_returns_404_for_unknown_event():
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 404
+
+
+def test_event_source_coverage_groups_exact_content_hashes_without_claiming_origin():
+    event_id = uuid4()
+    content_hash = bytes.fromhex("ab" * 32)
+    rows = []
+    for suffix in ("a", "b"):
+        rows.append({
+            "event_id": event_id,
+            "event_title": "Shared event",
+            "document_version_id": uuid4(),
+            "article_title": f"Report {suffix}",
+            "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+            "captured_at": datetime(2026, 12, 30, 1, tzinfo=UTC),
+            "source_url": f"https://{suffix}.example/report",
+            "source_id": uuid4(),
+            "source_name": f"Feed {suffix}",
+            "publisher_id": uuid4(),
+            "publisher_name": f"Publisher {suffix}",
+            "country_code": "UA",
+            "reliability_grade": "B",
+            "relation_type": "reports",
+            "relevance": 0.9,
+            "content_sha256": content_hash,
+        })
+    client, connection = _client(rows)
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["exact_duplicate_group_count"] == 1
+    group = payload["duplicate_groups"][0]
+    assert group["method"] == "exact_extracted_content_sha256"
+    assert group["publication_count"] == 2
+    assert group["source_count"] == 2
+    assert group["publisher_count"] == 2
+    assert group["origin_status"] == "unknown"
+    assert all(item["origin_status"] == "unknown" for item in payload["items"])
+    assert "article_fetch_results" in connection.statement
