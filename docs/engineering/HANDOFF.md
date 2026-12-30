@@ -694,3 +694,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Follow-up cleanup removed unused imports from `src/satory/ai_gateway.py` in commit `a0f70255d11d3a10b2d871c8eb5d5c4dab2afb71`.
 - CI #793 (run ID `52772238411`) passed all four jobs on exact feature head `a0f70255d11d3a10b2d871c8eb5d5c4dab2afb71`: Python/Ruff/pytest, frontend build, browser smoke and PostgreSQL 16/PostGIS/pgvector integration.
 - The earlier CI #791 run was cancelled after the feature branch advanced; #793 is the validating run. PR #2 remains Draft/open/unmerged.
+
+## AI Gateway chat router — 30 December 2026
+
+- Added an injectable async OpenAI-compatible chat router for configured providers (including compatible endpoints such as NVIDIA NIM and Ollama).
+- Requests are pinned to one explicitly selected provider/model. The router does not silently retry or fall back to another provider.
+- ZERO-COST blocks paid models regardless of the caller flag. Outside ZERO-COST, paid execution still requires an explicit trusted-code `allow_paid=True`; no user-facing paid execution endpoint has been added.
+- API keys are sent only in the provider Authorization header and are not included in completion results or sanitized provider errors. HTTP errors, timeouts and malformed responses are converted to bounded errors.
+- Token usage and finish reason are returned when supplied by the provider, as a foundation for later cost accounting.
+- Added mocked transport tests for request format, usage parsing, ZERO-COST enforcement, explicit paid authorization, error redaction, disabled providers and no-fallback behavior.
+- This is an internal transport/service layer only. Streaming, tool calls, provider-native adapters, user/workspace encrypted BYO key storage, consent controls, quotas and cost ledger remain outstanding. Do not expose paid requests to ordinary users until those controls exist.
+- Commits: router `9f1e98865f5a31ea361c7fa0c4ddde287b392494`; tests `f71a41194bae210b498920cdadef05a4e26f17d2`; style `0f932a68610e2a1295aecfc48ea3363fd2c93f14`.
+- CI #794 (run ID `52772616951`) passed all four jobs on the previous documentation-only head `772651e50c9d8e5c0151eede85e26794a358e274`. The router commits above still require a fresh exact-head CI run.
