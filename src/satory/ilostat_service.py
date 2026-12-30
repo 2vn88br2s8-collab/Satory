@@ -194,6 +194,7 @@ class ILOSTATIngestionService:
 
         fetch_run_id = self._ingestion_repository.start_fetch_run(endpoint)
         try:
+            self._statistics_repository.assert_raw_storage_allowed(endpoint)
             config = endpoint.config
             flow_ref = config.get("flow_ref")
             series_key = config.get("series_key")
