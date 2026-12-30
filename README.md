@@ -270,7 +270,7 @@ The event coverage response also exposes explicit publication-lineage edges from
 
 ### Global statistical provider inventory
 
-`src/satory/statistical_catalog.py` maintains a typed, filterable inventory of international and national statistical providers. It currently covers the seven existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and adds discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
+`src/satori/statistical_catalog.py` maintains a typed, filterable inventory of international and national statistical providers. It currently covers the seven existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and adds discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
 
 The inventory distinguishes `implemented`, `candidate` and `review_required`; candidate records are not enabled ingestion endpoints. Use `list_statistical_providers(region=..., domain=..., status=..., query=...)` for catalogue filtering. Every real endpoint still requires its own reviewed source policy, current provider contract, licensing/retention decision, bounded transport and integration tests. Some entries intentionally have no API root because only a public discovery page is established; do not infer an API from a landing page.
 
@@ -278,7 +278,7 @@ The inventory distinguishes `implemented`, `candidate` and `review_required`; ca
 
 ### ILOSTAT data adapter
 
-A bounded read-only ILOSTAT SDMX CSV client is available in `src/satory/ilostat.py`. It fetches an explicitly selected dataflow/key/provider slice, supports start/end periods, caps response bytes and observations, pins the production host by DNS, rejects redirects and validates path selectors. The result retains the original response bytes and decoded CSV rows for a caller-controlled persistence workflow. The adapter does not approve or activate an ingestion endpoint, and no raw payload is persisted automatically. ILOSTAT remains a candidate until its terms/retention policy and canonical statistics persistence mapping are approved.
+A bounded read-only ILOSTAT SDMX CSV client is available in `src/satori/ilostat.py`. It fetches an explicitly selected dataflow/key/provider slice, supports start/end periods, caps response bytes and observations, pins the production host by DNS, rejects redirects and validates path selectors. The result retains the original response bytes and decoded CSV rows for a caller-controlled persistence workflow. The adapter does not approve or activate an ingestion endpoint, and no raw payload is persisted automatically. ILOSTAT remains a candidate until its terms/retention policy and canonical statistics persistence mapping are approved.
 
 WHO's legacy GHO OData endpoint is no longer treated as an active candidate: WHO states that it is deprecated and points to the newer World Health Data Hub/xMart API. The replacement is dataset-specific and requires endpoint and public-access review before integration.
 
@@ -301,7 +301,7 @@ The adapter preserves the flow, provider and series identifiers, period, frequen
 
 ### FAOSTAT transport readiness
 
-A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The canonical observation adapter and worker dispatch are implemented; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
+A bounded read-only FAOSTAT CSV client is available in `src/satori/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The canonical observation adapter and worker dispatch are implemented; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
 
 
 ### FAOSTAT normalization and ingestion
@@ -311,4 +311,4 @@ FAOSTAT domain CSV responses are normalized into the shared statistical observat
 
 ### Python namespace migration
 
-The canonical distribution and command namespace is `satori`. The historical source directory `src/satory` remains temporarily available as a compatibility implementation while imports are migrated in controlled batches. Existing deployment variables still use the legacy `SATORI_*` prefix for backward compatibility; changing them to `SATORI_*` is a separate configuration migration and is not implied by the package rename.
+The canonical Python distribution, source package and command namespace is `satori` (`src/satori/`). The historical `satory` import namespace is retained as a small compatibility shim; new code must use `satori.*`. Configuration prefers the `SATORI_*` environment prefix and continues to accept legacy `SATORY_*` names. Persistent database names, PostgreSQL roles, Docker volumes and storage paths retain their historical identifiers pending separate migrations.

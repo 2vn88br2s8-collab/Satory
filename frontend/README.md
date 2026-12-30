@@ -1,6 +1,6 @@
-# Satory 3D Globe
+# Satori 3D Globe
 
-Initial CesiumJS frontend for Satory.
+Initial CesiumJS frontend for Satori.
 
 ## Run locally
 
@@ -31,18 +31,18 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 
 - The News workspace reads the active source registry's ingested article versions through the authenticated `/api/v1/news/events` endpoint. It supports text, event category, country, date-range and geolocation filters, and displays publisher, source link, reliability grade, publication/collection time and available location precision.
 - News articles remain visible even before event extraction or geocoding; map navigation is enabled only when a linked event has a validated PostGIS geometry. The feed does not invent coordinates from article text.
-- The news API is read-only and returns only articles from active sources. It does not bypass source licensing, access controls or ingestion policy. Coverage depends on which RSS/Atom/API endpoints have been approved and activated in Satory's source registry.
+- The news API is read-only and returns only articles from active sources. It does not bypass source licensing, access controls or ingestion policy. Coverage depends on which RSS/Atom/API endpoints have been approved and activated in Satori's source registry.
 
 ## Data quality and coverage
 
 - OpenStreetMap industrial tagging is uneven by country. The industrial layer loads only at regional zoom (viewport no wider/taller than 18 degrees); ways/relations are represented by their centre point.
 - The USGS critical-minerals dataset covers selected mines, deposits, districts and regions for 22 mineral groups, using mostly 2017-era source information. Locations can be approximate; it is not a complete current inventory.
 - The World Bank SEZ dataset is a 2021 point inventory of 586 researched zones. The World Bank catalog describes it as a subset of an estimated 3,500–4,000 global zones; markers are representative points, not legal boundaries.
-- Public providers may be rate-limited, delayed or unavailable. Production should move requests behind cached Satory ingestion/API and preserve source, version, licence, observation date, location precision and geometry provenance.
+- Public providers may be rate-limited, delayed or unavailable. Production should move requests behind cached Satori ingestion/API and preserve source, version, licence, observation date, location precision and geometry provenance.
 
 ## Limitations
 
-- The browser client is integrated with the authenticated Satory OSM API. A real provider login still requires deployment-specific OIDC configuration, redirect registration, a provisioned Satory user, and a live end-to-end check.
+- The browser client is integrated with the authenticated Satori OSM API. A real provider login still requires deployment-specific OIDC configuration, redirect registration, a provisioned Satori user, and a live end-to-end check.
 - NWS is US-only and reports weather warnings, not air-raid alerts.
 - Cesium World Terrain depends on Cesium ion access and quotas; the globe remains usable without it.
 - OpenStreetMap tile usage policy and attribution apply.
@@ -55,7 +55,7 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 - The first place-discovery implementation uses OSM feature tags and named POIs; OSM object IDs link to their source records and available names, descriptions, Wikidata IDs, websites and addresses are exposed in Cesium feature details.
 - Wikidata SPARQL is a complementary entity/authority enrichment source, not a complete POI map. It can add multilingual labels, official websites and linked identifiers when integrated through a cached backend.
 - Wikimapia has a documented API with bounding-box search, place geometry/polygons, categories and descriptions. Its API documentation states free access is for non-commercial use with attribution and requires an API key. Do not enable it for a commercial deployment until the applicable licence and terms are reviewed; keep its key server-side.
-- The public Overpass endpoints are best-effort community services, not production SLAs. Production use should proxy/cache queries via Satory ingestion and apply provider usage limits.
+- The public Overpass endpoints are best-effort community services, not production SLAs. Production use should proxy/cache queries via Satori ingestion and apply provider usage limits.
 
 ## Global public telephone directory
 
@@ -83,14 +83,14 @@ The directory architecture may include individual personal numbers, but not mere
 
 ## Browser OIDC configuration
 
-The browser sign-in uses Authorization Code + PKCE (S256); it does not embed a client secret or persist bearer tokens in local storage. The four OSM layers call the authenticated Satory API (`GET /api/v1/map/osm`) with the in-memory bearer token. Configure these Vite build-time variables:
+The browser sign-in uses Authorization Code + PKCE (S256); it does not embed a client secret or persist bearer tokens in local storage. The four OSM layers call the authenticated Satori API (`GET /api/v1/map/osm`) with the in-memory bearer token. Configure these Vite build-time variables:
 
 - `VITE_OIDC_ISSUER`: exact issuer identifier from the provider's discovery document.
 - `VITE_OIDC_CLIENT_ID`: public SPA client ID.
-- `VITE_OIDC_AUDIENCE`: API resource/audience sent as the OAuth `resource` parameter; it must match `SATORY_OIDC_AUDIENCE` on the API.
+- `VITE_OIDC_AUDIENCE`: API resource/audience sent as the OAuth `resource` parameter; it must match `SATORI_OIDC_AUDIENCE` on the API.
 - `VITE_OIDC_REDIRECT_URI`: optional exact callback URI; defaults to the current origin and path.
 
-Register the exact redirect URI and enable Authorization Code with PKCE (S256) for a public client at the identity provider. Configure the API with `SATORY_OIDC_ISSUER`, `SATORY_OIDC_AUDIENCE` and `SATORY_OIDC_JWKS_URL`; issuer and audience must match the frontend/provider token. The API verifies signature, issuer, audience and required claims, then checks that the subject is provisioned and active in Satory. For a separate frontend/API origin, set `SATORY_CORS_ALLOWED_ORIGINS` to a JSON array of exact origins (for example `["https://app.example.com"]`); wildcard origins are rejected. The API allows only GET and the `Accept`/`Authorization` headers. Prefer same-origin reverse proxying. In local development, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`; start the backend on that address. `VITE_SATORY_API_BASE_URL` is optional and should be used only with an explicitly configured API CORS origin. Tokens stay in memory and are not persisted. A 401 clears the local token and prompts sign-in again; a 403 indicates the identity is not provisioned/authorized. Do not expose the OSM API without bearer authentication.
+Register the exact redirect URI and enable Authorization Code with PKCE (S256) for a public client at the identity provider. Configure the API with `SATORI_OIDC_ISSUER`, `SATORI_OIDC_AUDIENCE` and `SATORI_OIDC_JWKS_URL`; issuer and audience must match the frontend/provider token. The API verifies signature, issuer, audience and required claims, then checks that the subject is provisioned and active in Satori. For a separate frontend/API origin, set `SATORI_CORS_ALLOWED_ORIGINS` to a JSON array of exact origins (for example `["https://app.example.com"]`); wildcard origins are rejected. The API allows only GET and the `Accept`/`Authorization` headers. Prefer same-origin reverse proxying. In local development, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`; start the backend on that address. `VITE_SATORI_API_BASE_URL` is optional and should be used only with an explicitly configured API CORS origin. Tokens stay in memory and are not persisted. A 401 clears the local token and prompts sign-in again; a 403 indicates the identity is not provisioned/authorized. Do not expose the OSM API without bearer authentication.
 
 
 ## Anonymous community and product feedback
@@ -99,7 +99,7 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 - New threads and comments are submitted as pending and are not shown publicly until approved by a platform moderator.
 - The feedback tab accepts bug reports, ideas and general feedback. It returns a submission reference in the UI; no contact details are required.
 - The moderation tab calls the authenticated platform-admin API and remains fail-closed for ordinary users and workspace administrators. It provides queues and approve/hide/remove, report triage and feedback triage actions.
-- Guest session tokens are kept in the current page's memory and sent only to Satory API endpoints. They are not persisted in local or session storage.
+- Guest session tokens are kept in the current page's memory and sent only to Satori API endpoints. They are not persisted in local or session storage.
 - User-generated text is escaped before rendering. Uploads are not implemented and remain disabled.
 - Configure the API's community session secret, Redis, OIDC and verified platform-admin UUID allowlist before deployment. The admin allowlist is intentionally empty by default.
 - Browser coverage is in `tests/community.spec.ts`. Run `npm run build` and `npm run test:browser` from this directory.
@@ -108,7 +108,7 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 ### Fact-check search
 
 - Authenticated read-only search via Google Fact Check Tools Claim Search API (`ClaimReview`). The API aggregates reviews from participating independent publishers; users can filter by publisher domain and language.
-- Configure `SATORY_GOOGLE_FACT_CHECK_API_KEY` in the server environment. The key is passed only to the API container and never to the browser. The endpoint returns each publisher's original rating and review URL; Satory does not synthesize a unified verdict. No matching review means only that none was found in this index.
+- Configure `SATORI_GOOGLE_FACT_CHECK_API_KEY` in the server environment. The key is passed only to the API container and never to the browser. The endpoint returns each publisher's original rating and review URL; Satori does not synthesize a unified verdict. No matching review means only that none was found in this index.
 - Search endpoint: `GET /api/v1/fact-check/search`. ClaimReview coverage depends on participating publishers and their markup; it is not a complete index of every fact-check organization.
 
 
@@ -116,3 +116,8 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 - Coverage counts distinguish publications, registered sources and publishers. These are reach/diversity indicators only: multiple outlets may republish one origin, and source count is not evidence of truth or independent corroboration. The endpoint does not infer new event links or persist new claims.
 
 - Event coverage now groups exact extracted-content matches using the existing SHA-256 fingerprint in `osint.article_fetch_results`. Groups report publication/source/publisher counts and the matching method; they explicitly keep `origin_status: unknown`. An exact match is not proof of syndication or a common original source, and records without an available extracted-content fingerprint remain unclassified.
+
+
+## Naming compatibility
+
+Product-facing references use **Satori**. The API accepts canonical `SATORI_*` settings and retains `SATORY_*` aliases for existing deployments; use the canonical prefix for new configuration. The `satory` database, role, and raw-storage identifiers remain legacy infrastructure names and are not renamed by the Python package migration.
