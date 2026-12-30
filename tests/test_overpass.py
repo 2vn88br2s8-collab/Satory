@@ -153,3 +153,30 @@ def test_redis_overpass_cache_is_shared_between_instances_and_ttl_bounded():
     assert next(iter(client.expiries.values())) == 90
     first.set("oversized", payload, 16 * 1024 * 1024 + 1)
     assert second.get("oversized") is None
+
+
+def test_redis_overpass_cache_discards_oversized_and_malformed_values():
+    from satory.overpass import RedisOverpassResponseCache
+
+    class FakeRedis:
+        def __init__(self, value):
+            self.value = value
+            self.deleted = []
+        def get(self, key):
+            return self.value
+        def delete(self, key):
+            self.deleted.append(key)
+
+    oversized_client = FakeRedis(b" " * 33)
+    oversized = RedisOverpassResponseCache(
+        "redis://unused", client=oversized_client, max_bytes=32
+    )
+    assert oversized.get("oversized") is None
+    assert oversized_client.deleted == [oversized._key("oversized")]
+
+    malformed_client = FakeRedis(b"{not-json")
+    malformed = RedisOverpassResponseCache(
+        "redis://unused", client=malformed_client, max_bytes=32
+    )
+    assert malformed.get("malformed") is None
+    assert malformed_client.deleted == [malformed._key("malformed")]
