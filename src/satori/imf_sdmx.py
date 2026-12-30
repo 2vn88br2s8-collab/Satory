@@ -12,8 +12,8 @@ import httpx
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
 
 IMF_SDMX_HOST = "sdmxcentral.imf.org"
 IMF_SDMX_BASE_URL = "https://sdmxcentral.imf.org/sdmx/v2"

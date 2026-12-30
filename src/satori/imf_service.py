@@ -8,16 +8,16 @@ import re
 from datetime import date
 from uuid import UUID
 
-from satory.imf_data import IMFDataClient
-from satory.imf_normalizer import normalize_imf_data_message
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
-from satory.statistics_repository import (
+from satori.imf_data import IMFDataClient
+from satori.imf_normalizer import normalize_imf_data_message
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
+from satori.statistics_repository import (
     PostgresStatisticsRepository,
     StatisticsPersistSummary,
 )
-from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satori.undata import UNDataDimension, UNDataObservation, UNDataResult
 
 
 def _imf_period_bounds(label: str | None) -> tuple[date | None, date | None]:

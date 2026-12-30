@@ -8,9 +8,9 @@ from urllib.parse import quote
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.models import SourceFetchError
-from satory.undata import (
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.models import SourceFetchError
+from satori.undata import (
     MAX_RESPONSE_BYTES,
     MAX_ROWS,
     UNDataResult,
