@@ -78,7 +78,7 @@ Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `p
 Sources are created as disabled candidates. Review the provider's terms and robots policy before activating storage:
 
 ```bash
-docker compose run --rm --entrypoint satory-source migrate add \
+docker compose run --rm --entrypoint satori-source migrate add \
   --name "Example public feed" \
   --source-type news \
   --endpoint-url "https://example.org/feed.xml" \
@@ -90,7 +90,7 @@ docker compose run --rm --entrypoint satory-source migrate add \
 Use the returned source ID to approve the policy:
 
 ```bash
-docker compose run --rm --entrypoint satory-source migrate approve \
+docker compose run --rm --entrypoint satori-source migrate approve \
   --source-id "<SOURCE_UUID>" \
   --terms-url "https://example.org/terms" \
   --robots-policy allow \
@@ -305,3 +305,8 @@ A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. 
 ### FAOSTAT normalization and ingestion
 
 FAOSTAT domain CSV responses are normalized into the shared statistical observation model. Area, item, element, year, unit, flags, notes and other returned dimensions/attributes are retained. The worker supports the `faostat_csv` endpoint format; a worker-only `SATORY_FAOSTAT_API_TOKEN` supplies the bearer token and is never placed in endpoint configuration. The service checks the current reviewed source policy before any provider request or raw object write. FAOSTAT remains candidate-only: do not enable an endpoint until its source policy and dataset-specific reuse rights have been reviewed.
+
+
+### Python namespace migration
+
+The canonical distribution and command namespace is `satori`. The historical source directory `src/satory` remains temporarily available as a compatibility implementation while imports are migrated in controlled batches. Existing deployment variables still use the legacy `SATORY_*` prefix for backward compatibility; changing them to `SATORI_*` is a separate configuration migration and is not implied by the package rename.
