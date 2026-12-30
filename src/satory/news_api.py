@@ -56,7 +56,7 @@ def news_events(
                 ev.title AS event_title,
                 ev.description AS event_description,
                 ev.event_type,
-                e.event_status,
+                ev.event_status,
                 ev.occurred_from,
                 ev.occurred_to,
                 dv.id AS document_version_id,
