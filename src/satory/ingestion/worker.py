@@ -14,9 +14,9 @@ from satory.eurostat import EurostatStatisticsClient
 from satory.eurostat_service import EurostatIngestionService
 from satory.fred import FREDClient
 from satory.fred_service import FREDIngestionService
-from satory.imf_service import IMFIngestionService
 from satory.ilostat import ILOSTATDataClient
 from satory.ilostat_service import ILOSTATIngestionService
+from satory.imf_service import IMFIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
