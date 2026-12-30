@@ -62,6 +62,11 @@ def ready() -> dict[str, str]:
         check_database()
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="database unavailable") from exc
+    if isinstance(osm_rate_limiter, RedisSlidingWindowRateLimiter):
+        try:
+            osm_rate_limiter.ping()
+        except RedisError as exc:
+            raise HTTPException(status_code=503, detail="shared rate-limit service unavailable") from exc
     return {"status": "ready", "database": "ok"}
 
 
