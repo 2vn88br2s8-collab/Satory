@@ -15,8 +15,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from satory.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
 from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
-from satory.core.config import get_settings
 from satory.community_api import router as community_router
+from satory.core.config import get_settings
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
