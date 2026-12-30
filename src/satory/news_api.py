@@ -279,6 +279,14 @@ def event_source_coverage(
                         FILTER (WHERE ed.relation_type IS NOT NULL) AS relation_types,
                     max(ed.relevance) AS relevance
                 FROM osint.event_documents AS ed
+                JOIN osint.document_versions AS linked_dv
+                  ON linked_dv.id = ed.document_version_id
+                JOIN osint.documents AS linked_d
+                  ON linked_d.id = linked_dv.document_id
+                 AND linked_d.current_version_id = linked_dv.id
+                 AND linked_d.status = 'active'
+                JOIN osint.sources AS linked_s
+                  ON linked_s.id = linked_d.source_id AND linked_s.status = 'active'
                 WHERE ed.event_id = :event_id
                 GROUP BY ed.document_version_id
             )
