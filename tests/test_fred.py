@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from satory.fred_service import _to_statistics_result
 
 from satory.fred import (
     FREDClient,
@@ -12,7 +13,6 @@ from satory.fred import (
     FREDSeries,
     parse_fred_release_page,
 )
-from satory.fred_service import _to_statistics_result
 from satory.ingestion.models import SourceFetchError
 
 PAGE_ONE = {
