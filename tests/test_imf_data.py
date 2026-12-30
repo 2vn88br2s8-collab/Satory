@@ -21,10 +21,10 @@ def test_parse_imf_sdmx_data_message_preserves_payload_and_metadata() -> None:
     result = parse_imf_data_message(
         raw,
         agency="IMF.STA",
-        dataflow_id="IFS",
-        series_key="A.USA.UNRATE",
+        dataflow_id="CPI",
+        series_key="USA.CPI._T.IX.M",
     )
-    assert result.dataflow_id == "IFS"
+    assert result.dataflow_id == "CPI"
     assert result.series_key == "A.USA.UNRATE"
     assert result.provider_metadata["prepared"] == "2026-12-30T00:00:00Z"
     assert result.data_message["data"]["dataSets"][0]["series"]
@@ -64,7 +64,7 @@ def test_imf_data_client_builds_sdmx_30_data_request() -> None:
             )
 
     result = asyncio.run(run())
-    assert "/data/dataflow/IMF.STA/IFS/~/" in observed["url"]
+    assert "/data/dataflow/IMF.STA/CPI/+/" in observed["url"]
     assert "c%5BTIME_PERIOD%5D=ge%3A2010-A1%2Ble%3A2020-A1" in observed["url"]
     assert observed["accept"] == "application/json"
     assert result.agency == "IMF.STA"
