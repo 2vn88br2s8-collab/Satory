@@ -22,6 +22,7 @@ class ShadeDockerEngine:
             raise ValueError("Docker socket path must be absolute")
         if not api_version.startswith("v1."):
             raise ValueError("unsupported Docker Engine API version")
+        self._api_version = api_version
         self._client = httpx.AsyncClient(
             base_url=f"http://docker/{api_version}",
             transport=httpx.AsyncHTTPTransport(uds=socket_path),
@@ -35,7 +36,8 @@ class ShadeDockerEngine:
     async def _request(self, method: str, path: str, *, expected: set[int],
                        json: dict[str, Any] | None = None) -> httpx.Response:
         try:
-            response = await self._client.request(method, path, json=json)
+            versioned_path = f"/{self._api_version}/{path.lstrip('/')}"
+            response = await self._client.request(method, versioned_path, json=json)
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine is unavailable") from exc
         if response.status_code not in expected:
