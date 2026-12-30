@@ -13,7 +13,7 @@ Base branch: `main`
 - Six focused test modules were restored; `defusedxml>=0.7.1,<1.0` was added for safe IMF SDMX XML parsing.
 - Added migration `0013_statistical_dimensions` on the feature branch. It adds provider dataset identifiers, observation idempotency keys and metadata, queryable observation dimensions, and a unique country-place key.
 - Restored `statistics_repository.py` and `statistics_service.py` for policy-gated World Bank persistence.
-- Restored provider service modules for FRED, Eurostat, OECD and UNdata; they are not yet wired into the worker.
+- Provider services for FRED, Eurostat, OECD and UNdata are wired into the worker dispatch. Eurostat, OECD and UNdata have deterministic PostgreSQL integration coverage in the CI verifier; FRED dispatch/token behavior still needs dedicated integration coverage.
 - Restored CKAN catalog repository/service and wired `ckan_catalog_json` endpoints through repository lookup, scheduler and worker.
 - Added World Bank JSON support to the current endpoint repository and scheduler, and wired the World Bank service into the worker.
 - Added `scripts/verify_statistics_integration.py` and invoked it from `scripts/verify-ingestion-ci.sh`; it checks scheduler eligibility, first persistence, repeated-snapshot idempotency, one dataset/version/observation, and three dimensions. The synthetic endpoint is inserted by the privileged CI seed, not by the worker role.
@@ -37,7 +37,7 @@ Base branch: `main`
 - `observations.dataset_version_id` is required; each observation must reference an immutable dataset version and raw object.
 - The recovered statistics repository expects `datasets.external_code`, `observations.external_key`, `observations.metadata`, and `observation_dimensions`; these were absent from current main. Migration 0013 adds them.
 - Existing ingestion contracts live in `src/satory/ingestion/models.py`, `repository.py`, `service.py`, `storage.py`, and `worker.py`. Reuse the current source registry/policy gate; do not create a parallel registry.
-- World Bank and Eurostat statistical observations plus CKAN catalog packages are wired through the current worker and policy gate. FRED, OECD and UNdata service modules are restored but not yet dispatched; IMF currently has structure discovery only.
+- World Bank, Eurostat, FRED, OECD and UNdata statistical ingestion plus CKAN catalog ingestion are wired through the current worker and policy gate. OECD and UNdata have deterministic service-level PostgreSQL fixtures; FRED has no end-to-end persistence fixture yet. IMF currently has structure discovery only.
 
 ## Next implementation sequence
 
@@ -93,3 +93,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Wired `FREDIngestionService` and `FREDClient` into worker dispatch. An enabled FRED endpoint without a configured token will fail explicitly at fetch time; all other providers remain independent.
 - Commits: `9cfda059e163d7815ac311f214ca9ed96c9f55aa`, `c066a2731f4ab6e6be984fde7d1a414e09600ae3`, `4c6196341d3af41e6bf67ec3135aa22e07745059`, `d90a935c6154b77f6b0578ad44aaf95dbbe4ea9a`.
 - Source-level check confirms the setting, both allowlists and worker dispatch are present; no Ruff/pytest/PostgreSQL CI has run for this head. FRED endpoint persistence and token configuration still need CI coverage.
+
+
+## Current head verification — 30 December 2026
+
+- PR #2 head: `77ec19862ccd142a190b5372867648392d18523a` (checked against GitHub PR metadata).
+- GitHub Actions reports no `pull_request` workflow run associated with this exact head. The green run #590 belongs to an earlier commit and does not validate current provider dispatch or the newer OECD/UNdata/FRED changes.
+- Worker source inspection confirms dispatch for `eurostat_jsonstat`, `fred_v2_release_json`, `oecd_sdmx_csv`, `undata_sdmx_csv`, `worldbank_json`, and `ckan_catalog_json`; this is not runtime validation.
+- Current integration verifier includes deterministic World Bank, Eurostat, CKAN, OECD and UNdata service-level persistence/idempotency checks. It does not prove the worker's actual dispatch loop, and FRED has no matching PostgreSQL fixture. IMF data ingestion remains unimplemented.
+- Merge gate remains closed until a fresh Actions run validates this head. Do not claim the current branch is CI-green.
