@@ -18,7 +18,8 @@ def _result(rows=None):
         "Element Code", "Element", "Year", "Unit", "Value",
         "Flag", "Flag Description", "Note",
     )
-    if rows is None:\n        rows = [{
+    if rows is None:
+        rows = [{
         "Area Code (M49)": "840",
         "Area": "United States of America",
         "Item Code (CPC)": "C",
