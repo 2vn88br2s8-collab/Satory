@@ -115,7 +115,6 @@ BEGIN
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
     SELECT count(*) INTO visible_alert_count FROM osint.alerts;
     SELECT count(*) INTO visible_credential_count FROM osint.ai_provider_credentials;
-    SELECT count(*) INTO visible_credential_count FROM osint.ai_provider_credentials;
 
     IF visible_workspace_count <> 1 THEN
         RAISE EXCEPTION 'Expected one visible workspace, found %', visible_workspace_count;
@@ -152,7 +151,6 @@ BEGIN
         RAISE EXCEPTION 'Workspace analyst must not update shared AI credentials';
     END IF;
 
-    DO $credential_insert$
     BEGIN
         INSERT INTO osint.ai_provider_credentials (
             user_id, workspace_id, provider_id, ciphertext, nonce,
@@ -170,8 +168,7 @@ BEGIN
         RAISE EXCEPTION 'Workspace analyst unexpectedly inserted a shared AI key';
     EXCEPTION
         WHEN insufficient_privilege THEN NULL;
-    END
-    $credential_insert$;
+    END;
 
 END
 $;
@@ -186,6 +183,7 @@ DECLARE
 BEGIN
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
     SELECT count(*) INTO visible_alert_count FROM osint.alerts;
+    SELECT count(*) INTO visible_credential_count FROM osint.ai_provider_credentials;
     IF visible_research_count <> 1 THEN
         RAISE EXCEPTION 'Research owner should see one run, found %', visible_research_count;
     END IF;
