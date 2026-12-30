@@ -24,7 +24,7 @@ ILOSTAT_BASE_URL = "https://sdmx.ilo.org/rest"
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 MAX_OBSERVATIONS = 100_000
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_.+,-]{1,256}\Z")
-_PERIOD = re.compile(r"(?:\d{4}|\d{4}-(?:Q[1-4]|W\d{2}|\d{2})|\d{4}-\d{2}-\d{2})\Z")
+_PERIOD = re.compile(r"(?:\d{4}|\d{4}-(?:Q[1-4]|S[1-2]|W\d{2}|\d{2})|\d{4}-\d{2}-\d{2})\Z")
 
 
 @dataclass(frozen=True, slots=True)
