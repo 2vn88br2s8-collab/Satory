@@ -179,6 +179,12 @@ def _is_public_phone_poi(element: dict[str, Any]) -> bool:
         return False
     if not (tags.get("phone") or tags.get("contact:phone")):
         return False
+    if tags.get("access") in {"private", "no"}:
+        return False
+    if any(tags.get(key) in {"yes", "1", "true"} for key in (
+        "disused", "abandoned", "demolished", "removed",
+    )):
+        return False
     if (
         tags.get("building") in _RESIDENTIAL_BUILDING_TYPES
         or tags.get("building:part") in _RESIDENTIAL_BUILDING_TYPES
