@@ -31,7 +31,8 @@ export function selectPublicPhoneDirectoryElements(
     const hasName = Boolean(tags.name || tags["name:en"]);
     const hasPhone = Boolean(tags.phone || tags["contact:phone"]);
     const isPublicPoi = PUBLIC_POI_TAGS.some((key) => Boolean(tags[key]));
-    const isResidential = RESIDENTIAL_BUILDING_TYPES.has(tags.building);
+    const isResidential = RESIDENTIAL_BUILDING_TYPES.has(tags.building) ||
+      RESIDENTIAL_BUILDING_TYPES.has(tags["building:part"]);
     return hasName && hasPhone && isPublicPoi && !isResidential;
   });
   return {
