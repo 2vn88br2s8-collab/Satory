@@ -382,3 +382,52 @@ def test_probable_headline_candidates_excludes_exact_hashes_and_oversized_titles
         "source": {"publisher_id": str(uuid4()), "id": str(uuid4()), "publisher_name": "D"},
     }
     assert _probable_headline_candidates([oversized, ordinary]) == []
+
+
+def test_event_source_coverage_reports_truncated_provenance_edges():
+    event_id = uuid4()
+    child_id = uuid4()
+    rows = [{
+        "event_id": event_id,
+        "event_title": "Reported incident",
+        "document_version_id": child_id,
+        "article_title": "Republished report",
+        "published_at": datetime(2026, 12, 30, tzinfo=UTC),
+        "captured_at": datetime(2026, 12, 30, 1, tzinfo=UTC),
+        "source_url": "https://child.example/report",
+        "source_id": uuid4(),
+        "source_name": "Child outlet",
+        "publisher_id": uuid4(),
+        "publisher_name": "Child publisher",
+        "country_code": "UA",
+        "reliability_grade": "B",
+        "relation_type": "reports",
+        "relevance": 0.9,
+        "content_sha256": None,
+    }]
+    lineage_rows = [{
+        "child_document_version_id": child_id,
+        "child_title": "Republished report",
+        "child_url": "https://child.example/report",
+        "child_source_name": "Child outlet",
+        "parent_document_version_id": None,
+        "parent_title": None,
+        "parent_url": None,
+        "parent_source_name": None,
+        "lineage_type": "republication",
+        "confidence": 0.7,
+        "method": "automated",
+        "created_at": datetime(2026, 12, 30, 2, tzinfo=UTC),
+    } for _ in range(201)]
+    client, connection = _client(rows, lineage_rows)
+    try:
+        response = client.get(f"/api/v1/news/events/{event_id}/coverage")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["provenance_edges"]) == 200
+    assert payload["provenance_edges_truncated"] is True
+    assert payload["provenance_edge_limit"] == 200
+    assert "LIMIT 201" in connection.statement
