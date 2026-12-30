@@ -796,6 +796,7 @@ class PostgresStatisticsRepository:
             "FRED": "Federal Reserve Bank of St. Louis",
             "IMF": "International Monetary Fund",
             "ILOSTAT": "International Labour Organization",
+            "FAOSTAT": "Food and Agriculture Organization of the United Nations",
         }.get(provider, "United Nations Statistics Division")
         media_type = (
             "application/x-ndjson" if provider == "FRED"
@@ -807,6 +808,7 @@ class PostgresStatisticsRepository:
             if provider == "FRED"
             else str(result.provider_metadata.get("format") or "IMF SDMX 3.0 JSON")
             if provider == "IMF"
+            else "FAOSTAT API CSV" if provider == "FAOSTAT"
             else "SDMX CSV"
         )
         dataset_external_code = (
