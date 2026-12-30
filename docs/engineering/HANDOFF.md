@@ -121,3 +121,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Current head: `a9a96d7c6e91de0aab18a2186d095ca2fa353518`. No PR or push workflow run is currently returned for this head. This code is not CI-validated yet.
 - Changes in this increment: `fa789fb14a1b052b7ae9d8da5a98420a191efb53`, `a9a96d7c6e91de0aab18a2186d095ca2fa353518`.
 - Next: obtain a real Actions run for this exact head; check Python/Ruff, full PostgreSQL integration, and frontend build. Keep PR #2 draft until green.
+
+
+## IMF SDMX 3.0 data API transport — 30 December 2026
+
+- Important provider distinction confirmed: `sdmxcentral.imf.org/sdmx/v2` is the IMF SDMX Central structure/metadata registry, not the observations data service. IMF's Data Portal publishes observation APIs through the separate `api.imf.org/external/sdmx/3.0` host. Official IMF API page confirms SDMX 2.1 and 3.0 availability; its Swagger access currently asks users to sign in with a beta portal account.
+- Added `src/satory/imf_data.py`: bounded, DNS-pinned SDMX 3.0 data request client, selector validation, redirect rejection, retry classification, JSON message shape checks, and raw payload preservation.
+- Added `tests/test_imf_data.py`: parser shape, URL/query construction, invalid selector, response-size cap and redirect tests.
+- This is a transport/parser foundation only. It does NOT yet normalize SDMX observations into Satory's canonical dimensional model, persist snapshots, or dispatch IMF jobs in the worker. Do not enable a production IMF endpoint yet.
+- Current IMF observation endpoint/auth/availability still needs verification against a live official API session; official portal docs reference Swagger sign-in. No real credentials were used.
+- Commits: `b91175c3d9513ef56fb6f7ba0a98cbc53253c097`, `427b7afbef295989223513b5b9d409c8541a181f`, `82a8a170f3e3fb9d9299dbc8bee934db4da257d6`, `d54a8daf8e66f9ee89847620b68034e62243f3f0`.
+- No CI validation claimed. Next: obtain a representative IMF SDMX 3.0 data response/schema, implement dimension-aware normalization + persistence fixtures, then wire a policy-approved worker format and verify with CI.
