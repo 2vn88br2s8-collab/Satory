@@ -260,3 +260,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - No `pull_request`, `push` or `workflow_dispatch` Actions run is associated with feature head `825a1e2de23ae95bc42d71fcbd4ed7817bb43543`. The latest complete green feature run remains #590 on an older revision; it does not validate this head.
 - Official IMF API documentation confirms SDMX 2.1/3.0 APIs but requires a beta-portal account for Swagger exploration. No representative official observation response was obtained, so IMF response-shape/annotation compatibility remains unverified. Source: https://data.imf.org/en/Resource-Pages/IMF-API.
 - Next gates: inspect and safely reconcile the 16-commit base drift; obtain a fresh complete CI run on the resulting exact head; validate a representative official IMF SDMX 3.0 response before enabling production IMF endpoints. Keep PR #2 Draft.
+
+## Main-branch reconciliation — 30 December 2026
+
+- Compared the 16 commits present on `main` but absent from the prior feature base. They touch only `.github/workflows/ci.yml`, `docs/engineering/HANDOFF.md`, `src/satory/ingestion/cap.py`, and `src/satory/ingestion/geojson.py`.
+- Confirmed feature-branch `cap.py` and `geojson.py` are byte-for-byte identical to `main`; the only functional workflow difference was `workflow_dispatch`, now added to the feature branch. The more complete feature handoff was retained as the resolution of the add/add documentation divergence.
+- This resolves the known content divergence without force-pushing or dropping feature commits. The branch still needs a two-parent merge commit with current `main`; recheck GitHub mergeability and PR diff after that commit.
+- Latest feature changes and handoff are committed; no test execution or CI pass is implied by this source-level reconciliation.
