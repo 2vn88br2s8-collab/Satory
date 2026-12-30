@@ -23,15 +23,12 @@ Base branch: `main`
 
 ## CI record
 
-- Main CI run #576 (run ID `52689090116`, commit `bdcd24efe7aaed77bb129f2c20e49e5cf8a882bc`) passed all three jobs: Python tests, frontend 3D globe build, and PostgreSQL integration.
-- The two regressions found in main run #568 were fixed: CAP timestamps are normalized to UTC ISO format; NASA EONET canonical URLs prefer provider links. The green #576 run includes both fixes.
-- Feature PR runs #549–#580 were superseded/cancelled as additional fixes and integration checks landed. No feature-branch green result is claimed yet.
-- Feature run #584 (run ID `52689379880`) reached Ruff and reported 2 long SQL allowlist lines plus 1 FRED test import-order issue. Fixed in feature commits `216fdfd96c413de52ad46446d740bdd29f81621a`, `36820d31cf2eaaaa4716470789b5e47f2828be81`, and `dde6c019ac179cff34604bcf77c5eb34e93dcc5b`. A fresh run is required before pytest/database results can be claimed.
-- Latest feature head after these fixes: `dde6c019ac179cff34604bcf77c5eb34e93dcc5b`.
-- Latest main handoff-doc commit: `353b2877d5b1e80c68adf622e5e534a600e6e144`; main CI run #581 is queued for documentation-only changes.
-- PR #2 remains draft/open and must not be merged until the latest Python, frontend and database jobs pass.
-
-- Feature run #589 (run ID `52689581569`, head `1db0da2d0d9bac42d5247357b73591279c0c347b`): Python and frontend jobs passed; PostgreSQL job failed during the new CKAN integration because `PostgresIngestionRepository.finish_fetch_run` was missing. The historical snapshot had this method, but it was not ported to the current repository. Restored the shared bounded-counter finalizer and changed World Bank service to use it too. Commits: `61b1c622aedcfc71d666b0d17adb7a181189d04a`, `5d8b0feda1958b80ee704ba4836bc20632586978`. Fresh CI is required.
+- Main CI run #587 (run ID `52689524994`, commit `819e6bcd95564a7fed810c57bdfe7d04f120e6c6`) passed.
+- Feature run #589 (run ID `52689581569`, head `1db0da2d0d9bac42d5247357b73591279c0c347b`): Python and frontend passed; PostgreSQL failed in CKAN integration because `PostgresIngestionRepository.finish_fetch_run` was missing. Restored the shared bounded-counter finalizer and changed World Bank to use it. Commits: `61b1c622aedcfc71d666b0d17adb7a181189d04a`, `5d8b0feda1958b80ee704ba4836bc20632586978`.
+- Feature run #590 (run ID `52691449521`, head `5d8b0feda1958b80ee704ba4836bc20632586978`): Python and frontend passed; PostgreSQL was still running at last check. This run predates the Eurostat worker wiring below.
+- Eurostat worker wiring and integration coverage landed after #590: allowlisted `eurostat_jsonstat`, scheduler support, worker dispatch, synthetic privileged CI seed, and persistence/idempotency checks for one observation and three dimensions. Commits: `2641cbc680522be5102677c73c50a4607335882a`, `68a6c5251b2fa4da1bbb2a14e3360a2abbd31603`, `dab4b70dbf45ea96d14bf50d05719e2204c08f3a`, `13147acc0f60adbbe861ee66af96edcd108fc48e`, `8c7925a4b219069a334078d875a70841eb107659`.
+- Standardized Eurostat/FRED/OECD/UNdata service success finalization through the ingestion repository in commits `b52998ceb12810b7c04fe1e2c5d380a11133a2c8`, `3376b917140a70b6d28b5047ce72473b6910853a`, `145ac3e079d617cbb984c3046775ceed97497fd4`, `5f6fb784627d4416ce39e336d26495e4e809a37b`.
+- Fresh feature CI is required for the Eurostat changes. Do not merge PR #2 until Python, frontend and PostgreSQL jobs pass on the latest head.
 
 ## Architecture findings
 
@@ -39,7 +36,7 @@ Base branch: `main`
 - `observations.dataset_version_id` is required; each observation must reference an immutable dataset version and raw object.
 - The recovered statistics repository expects `datasets.external_code`, `observations.external_key`, `observations.metadata`, and `observation_dimensions`; these were absent from current main. Migration 0013 adds them.
 - Existing ingestion contracts live in `src/satory/ingestion/models.py`, `repository.py`, `service.py`, `storage.py`, and `worker.py`. Reuse the current source registry/policy gate; do not create a parallel registry.
-- World Bank observations and CKAN catalog packages are wired through the current worker and policy gate. Eurostat, FRED, OECD and UNdata service modules are restored but not yet dispatched by the worker; IMF currently has structure discovery only.
+- World Bank and Eurostat statistical observations plus CKAN catalog packages are wired through the current worker and policy gate. FRED, OECD and UNdata service modules are restored but not yet dispatched; IMF currently has structure discovery only.
 
 ## Next implementation sequence
 
@@ -48,7 +45,7 @@ Base branch: `main`
 3. Compare recovered statistical repository/service SQL with migration 0013 and current source-policy/worker contracts. Check remaining providers' data shape and generic persistence mapping.
 4. Confirm CKAN catalog persistence/idempotency integration passes; keep its endpoint allowlist restricted to reviewed portals.
 5. Extend PostgreSQL integration coverage for null observations, dimension persistence, and observation revisions/supersession.
-6. Generalize the service contract and wire Eurostat, FRED, IMF, OECD and UNdata.
+6. Wire FRED, IMF data, OECD and UNdata after confirming the generic SDMX/series persistence mapping and provider-specific data semantics.
 7. Add registry bootstrap candidates only with reviewed source terms, storage and retention policies; keep new providers disabled until approval.
 8. Update README/operator instructions only after the end-to-end path is runnable.
 
