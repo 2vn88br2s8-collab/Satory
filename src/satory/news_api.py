@@ -18,6 +18,7 @@ def news_events(
     q: Annotated[str | None, Query(max_length=300)] = None,
     event_type: Annotated[str | None, Query(max_length=60)] = None,
     source_id: UUID | None = None,
+    source: Annotated[str | None, Query(max_length=120)] = None,
     country_code: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
     start_at: datetime | None = None,
     end_at: datetime | None = None,
@@ -111,6 +112,7 @@ def news_events(
               )
               AND (CAST(:event_type AS text) IS NULL OR ev.event_type = :event_type)
               AND (CAST(:source_id AS uuid) IS NULL OR s.id = :source_id)
+              AND (CAST(:source AS text) IS NULL OR s.name ILIKE '%' || CAST(:source AS text) || '%')
               AND (CAST(:country_code AS text) IS NULL OR s.country_code = :country_code)
               AND (
                   CAST(:start_at AS timestamptz) IS NULL
@@ -146,6 +148,7 @@ def news_events(
             "q": q.strip() if q and q.strip() else None,
             "event_type": event_type,
             "source_id": source_id,
+            "source": source.strip() if source and source.strip() else None,
             "country_code": country_code.upper() if country_code else None,
             "start_at": start_at,
             "end_at": end_at,
