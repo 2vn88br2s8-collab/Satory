@@ -26,6 +26,7 @@ class RecordingService:
         "undata_sdmx_csv",
         "worldbank_json",
         "ckan_catalog_json",
+        "imf_sdmx3_json",
     ],
 )
 def test_dispatch_source_endpoint_routes_provider_formats(endpoint_format: str) -> None:
@@ -38,6 +39,7 @@ def test_dispatch_source_endpoint_routes_provider_formats(endpoint_format: str) 
             "undata_sdmx_csv",
             "worldbank_json",
             "ckan_catalog_json",
+            "imf_sdmx3_json",
         )
     }
     fallback = RecordingService()
