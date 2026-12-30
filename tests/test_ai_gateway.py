@@ -197,7 +197,8 @@ async def test_chat_router_sends_openai_compatible_request_and_returns_usage():
 
 @pytest.mark.asyncio
 async def test_chat_router_blocks_paid_model_in_zero_cost_mode():
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("no request"))) as client:
+    transport = httpx.MockTransport(lambda _: pytest.fail("no request"))
+    async with httpx.AsyncClient(transport=transport) as client:
         router = AIChatRouter([_provider()], client, zero_cost=True)
         with pytest.raises(AIProviderError, match="Paid AI model"):
             await router.complete(
@@ -258,7 +259,8 @@ async def test_chat_router_sanitizes_provider_errors_and_never_falls_back():
 
 @pytest.mark.asyncio
 async def test_chat_router_rejects_unknown_or_disabled_provider_without_network_call():
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("no request"))) as client:
+    transport = httpx.MockTransport(lambda _: pytest.fail("no request"))
+    async with httpx.AsyncClient(transport=transport) as client:
         router = AIChatRouter([_provider(enabled=False)], client)
         with pytest.raises(AIProviderError, match="unavailable"):
             await router.complete(
