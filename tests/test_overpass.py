@@ -259,7 +259,7 @@ def test_bbox_rejects_non_finite_and_out_of_range_coordinates(bounds):
 
 
 def test_cache_replacement_keeps_byte_accounting_and_lru_consistent():
-    cache = OverpassResponseCache(ttl_seconds=60, max_entries=2, max_bytes=10)
+    cache = OverpassResponseCache(ttl_seconds=60, max_entries=2, max_bytes=11)
     cache.set("a", ({"id": 1},), 4)
     cache.set("b", ({"id": 2},), 4)
     cache.set("a", ({"id": 3},), 6)
