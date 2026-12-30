@@ -271,7 +271,7 @@ async function refreshIndustrial(): Promise<void> {
     status("Для слоя предприятий приблизьте глобус до региона (область обзора до 18°).");
     return;
   }
-  const bbox = [south, west, north, east].map(v => v.toFixed(2)).join(",");
+  const bbox = [south, west, north, east].map(v => v.toFixed(4)).join(",");
   if (bbox === lastBbox && sources.has("industrial-sites")) return;
   industrialAbort?.abort();
   const controller = new AbortController();
