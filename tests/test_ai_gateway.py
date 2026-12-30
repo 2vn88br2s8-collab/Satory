@@ -285,3 +285,29 @@ async def test_chat_router_rejects_unknown_or_disabled_provider_without_network_
                 model_id="free-model",
                 messages=[AIChatMessage(role="user", content="Hello")],
             )
+
+
+@pytest.mark.asyncio
+async def test_chat_router_uses_explicit_tenant_credential_override():
+    from pydantic import SecretStr
+
+    captured = {}
+
+    def respond(request):
+        captured["authorization"] = request.headers.get("Authorization")
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "BYO key used"}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        router = AIChatRouter([_provider()], client, zero_cost=False)
+        result = await router.complete(
+            provider_id="sample",
+            model_id="free-model",
+            messages=[AIChatMessage(role="user", content="Use my key")],
+            credential_override=SecretStr("tenant-owned-key"),
+        )
+
+    assert captured["authorization"] == "Bearer tenant-owned-key"
+    assert result.content == "BYO key used"
