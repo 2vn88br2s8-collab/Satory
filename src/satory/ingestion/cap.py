@@ -68,6 +68,8 @@ def parse_cap_alert(payload: bytes) -> dict:
         "cap_version": "1.2",
         "cap_alert": alert_fields,
     }
+    if alert_fields["message_type"] is not None:
+        result["alert_message_type"] = alert_fields["message_type"]
     if info is None:
         return result
 
