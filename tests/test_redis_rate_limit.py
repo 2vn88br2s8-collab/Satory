@@ -23,7 +23,7 @@ def test_redis_limiter_uses_atomic_script_and_hashed_subject(monkeypatch):
     assert limiter.check("user-secret-id") is None
     assert len(fake.calls) == 1
     call = fake.calls[0]
-    assert call[0].startswith("\\nlocal key")
+    assert call[0].startswith("\nlocal key")
     assert call[1] == 1
     assert call[2].startswith("satory:rate:osm:")
     assert "user-secret-id" not in call[2]
