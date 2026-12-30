@@ -13,6 +13,8 @@ from satory.ckan_service import CKANCatalogIngestionService
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
 from satory.eurostat_service import EurostatIngestionService
+from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
+from satory.fred_service import FREDIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.storage import FileObjectStore
@@ -27,6 +29,7 @@ APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 STATISTICS_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000124")
 CKAN_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000125")
 EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000126")
+FRED_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000129")
 OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000127")
 UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000128")
 
@@ -151,6 +154,35 @@ class StaticCKANCatalogClient:
             fetched_at=datetime.now(UTC),
         )
 
+
+
+class StaticFREDClient:
+    async def fetch_release(self, release_id: int) -> FREDReleaseResult:
+        if release_id != 52:
+            raise AssertionError("Unexpected FRED integration-test release")
+        return FREDReleaseResult(
+            release_id=52,
+            release_name="CI Employment Situation",
+            release_url="https://fred.stlouisfed.org/release?rid=52",
+            sources=({"name": "BLS", "url": "https://www.bls.gov/"},),
+            series=(
+                FREDSeries(
+                    series_id="UNRATE",
+                    title="Unemployment Rate",
+                    frequency="Monthly",
+                    units="Percent",
+                    seasonal_adjustment="Seasonally Adjusted",
+                    last_updated="2026-12-01T12:00:00Z",
+                    copyright_id="public domain",
+                    notes="Synthetic CI fixture",
+                    observations=(
+                        FREDObservation(date(2024, 1, 1), Decimal("3.7")),
+                    ),
+                ),
+            ),
+            raw_pages=(b'{"synthetic":"fred-release-52"}',),
+            fetched_at=datetime(2026, 12, 30, tzinfo=UTC),
+        )
 
 
 class StaticSDMXClient:
@@ -435,6 +467,61 @@ async def run_check() -> None:
             f"datasets={ckan_dataset_count}, versions={ckan_version_count}"
         )
 
+    fred_endpoint = ingestion_repository.get_enabled_endpoint(FRED_ENDPOINT_ID)
+    if fred_endpoint.format != "fred_v2_release_json" or fred_endpoint.policy_version_id is None:
+        raise AssertionError("Approved FRED endpoint was not resolved")
+    if fred_endpoint.config.get("release_id") != 52:
+        raise AssertionError("FRED release selector was not loaded")
+    SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
+    with engine.connect() as connection:
+        fred_scheduled = connection.execute(
+            text(
+                """SELECT count(*) FROM osint.processing_jobs
+                   WHERE job_type = 'fetch_source' AND object_id = :endpoint_id"""
+            ),
+            {"endpoint_id": FRED_ENDPOINT_ID},
+        ).scalar_one()
+    if fred_scheduled != 1:
+        raise AssertionError("FRED endpoint was not scheduled exactly once")
+
+    with TemporaryDirectory(prefix="satory-fred-ci-") as temp_root:
+        fred_service = FREDIngestionService(
+            ingestion_repository,
+            PostgresStatisticsRepository(engine),
+            FileObjectStore(Path(temp_root)),
+            "a" * 32,
+            StaticFREDClient(),
+        )
+        fred_first = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+        fred_second = await fred_service.fetch_endpoint(FRED_ENDPOINT_ID)
+    if fred_first.observations_saved != 1 or fred_first.duplicate_snapshot:
+        raise AssertionError(f"Unexpected first FRED persist result: {fred_first}")
+    if fred_second.observations_saved != 0 or not fred_second.duplicate_snapshot:
+        raise AssertionError(f"Repeated FRED snapshot was not idempotent: {fred_second}")
+    with engine.connect() as connection:
+        fred_counts = connection.execute(
+            text(
+                """SELECT
+                    (SELECT count(*) FROM osint.datasets
+                     WHERE source_id = :source_id AND external_code = 'FRED_RELEASE:52'),
+                    (SELECT count(*) FROM osint.dataset_versions dv
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'FRED_RELEASE:52'),
+                    (SELECT count(*) FROM osint.observations o
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'FRED_RELEASE:52'),
+                    (SELECT count(*) FROM osint.observation_dimensions od
+                     JOIN osint.observations o ON o.id = od.observation_id
+                     JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                     JOIN osint.datasets d ON d.id = dv.dataset_id
+                     WHERE d.source_id = :source_id AND d.external_code = 'FRED_RELEASE:52')"""
+            ),
+            {"source_id": APPROVED_SOURCE_ID},
+        ).one()
+    if tuple(fred_counts) != (1, 1, 1, 6):
+        raise AssertionError(f"Unexpected FRED persistence counts: {tuple(fred_counts)}")
+
     for endpoint_id, expected_format, provider, dataflow_id in (
         (OECD_ENDPOINT_ID, "oecd_sdmx_csv", "OECD", "OECD.CI,DSD_TEST,1.0"),
         (UNDATA_ENDPOINT_ID, "undata_sdmx_csv", "UNdata", "CI.TEST"),
@@ -509,8 +596,7 @@ async def run_check() -> None:
 
     engine.dispose()
     print(
-        "Statistics/catalog integration passed: World Bank + Eurostat observations "
-        "with 3 dimensions, CKAN, OECD and UNdata; duplicate snapshots skipped."
+        "Statistics/catalog integration passed: World Bank + Eurostat + FRED observations, CKAN, OECD and UNdata; duplicate snapshots skipped."
     )
 
 
