@@ -60,9 +60,9 @@ def _annotation_metadata(
     dict[str, tuple[dict[str, Any], ...]],
     dict[str, dict[str, tuple[dict[str, Any], ...]]],
 ]:
-    structure_annotations = _decode_annotations(
-        structure.get("annotations"), annotation_table
-    )
+    # SDMX stores the annotation lookup table on each structure object.
+    # Component/data-set/series/observation fields carry indexes into this table.
+    structure_annotations = tuple(dict(item) for item in annotation_table)
     component_annotations: dict[str, tuple[dict[str, Any], ...]] = {}
     value_annotations: dict[str, dict[str, tuple[dict[str, Any], ...]]] = {}
     for kind in ("dimensions", "attributes", "measures"):
