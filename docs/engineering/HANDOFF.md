@@ -494,3 +494,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI #664 (run `52723586115`) passed all four jobs on exact code head `72af7559c4434ae7e40b34cbb7e6a6cf7b6936c9`: Ruff + full pytest, frontend build, Chromium browser smoke, PostgreSQL 16/PostGIS schema and persistent RSS ingestion.
 - Integration limitation: current Cesium preview still uses its per-tab browser cache and direct Overpass fetch. It is not yet wired to this authenticated API because frontend OIDC bearer-token/session integration is still outstanding. Next: connect the globe to the authenticated API, then evaluate a durable cross-worker cache/rate limit. Live IMF SDMX 3.0 observation validation remains a separate release gate.
 - PR #2 remains open, mergeable and Draft; do not merge until release gates are addressed.
+
+
+## Browser OIDC PKCE foundation — 30 December 2026
+
+- Added `frontend/src/oidc.ts` with configurable OpenID Connect discovery, Authorization Code + PKCE (S256), cryptographically random state/verifier, exact issuer validation, HTTPS endpoint checks, token-endpoint exchange and in-memory bearer-token expiry handling.
+- Added a visible sign-in control to the globe shell. It is disabled when the public SPA client configuration is absent; no client secret or bearer token is stored in localStorage. The PKCE verifier/state are short-lived sessionStorage values and are removed during callback processing.
+- Documented `VITE_OIDC_ISSUER`, `VITE_OIDC_CLIENT_ID`, optional `VITE_OIDC_AUDIENCE` and `VITE_OIDC_REDIRECT_URI` configuration in `frontend/README.md`.
+- Added a Playwright regression asserting the OIDC client exposes no token and fails closed when configuration is absent.
+- Important scope: the browser has not yet been wired to pass the OIDC token to `GET /api/v1/map/osm`; the existing globe fetch path remains unchanged until the next integration step. A real identity-provider round trip also requires deployment-specific issuer/client/redirect registration and CORS configuration.
+- CI must validate the new frontend auth module and browser regression on the exact final PR head. PR #2 remains Draft.
