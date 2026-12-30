@@ -68,15 +68,17 @@ class ShadeDockerEngine:
                              bridge_lines: tuple[str, ...] = ()) -> None:
         from satori.shade_tor_config import build_tor_transport_directives
 
-        directives = build_tor_transport_directives(transport, bridge_lines)
+        build_tor_transport_directives(transport, bridge_lines)
+        gateway_env = [
+            f"SHADE_SESSION_CIDR={subnet}",
+            f"SHADE_TOR_TRANSPORT={transport}",
+        ]
+        if bridge_lines:
+            gateway_env.append("SHADE_BRIDGE_LINES=" + "\\n".join(bridge_lines))
         await self._request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
-                "Image": image, "Env": [
-                    f"SHADE_SESSION_CIDR={subnet}",
-                    f"SHADE_TOR_TRANSPORT={transport}",
-                    *( [f"SHADE_BRIDGE_LINES={chr(10).join(bridge_lines)}"] if bridge_lines else [] ),
-                ],
+                "Image": image, "Env": gateway_env,
                 "Labels": labels, "ExposedPorts": {"9050/tcp": {}},
                 "HostConfig": {
                     "NetworkMode": egress_network, "ReadonlyRootfs": True,
