@@ -81,7 +81,7 @@ def news_events(
             LEFT JOIN LATERAL (
                 SELECT
                     e.id,
-                    e.event_status,
+                    e.event_status AS event_status,
                     ev.title,
                     ev.description,
                     ev.event_type,
