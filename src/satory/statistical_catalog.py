@@ -59,7 +59,7 @@ _PROVIDERS = (
     StatisticalProvider(
         "imf_sdmx", "IMF Data", "International Monetary Fund",
         ("global",), ("economy", "finance", "prices", "trade", "debt", "balance_of_payments"),
-        "SDMX REST", "SDMX 3.0 JSON", "https://api.imf.org/external/sdmx/3.0",
+        "SDMX REST", "SDMX 3.0 JSON", "https://sdmxcentral.imf.org/sdmx/v2",
         "https://www.imf.org/en/Data",
         "none_or_provider_policy",
         "implemented",
@@ -68,7 +68,7 @@ _PROVIDERS = (
     StatisticalProvider(
         "oecd", "OECD Data Explorer", "Organisation for Economic Co-operation and Development",
         ("global", "OECD"), ("economy", "labor", "education", "health", "trade", "environment"),
-        "SDMX REST", "SDMX", "https://sdmx.oecd.org/public/rest/v1",
+        "SDMX REST", "SDMX", "https://sdmx.oecd.org/public/rest",
         "https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html",
         "none",
         "implemented",
@@ -77,7 +77,7 @@ _PROVIDERS = (
     StatisticalProvider(
         "undata", "UNdata", "United Nations Statistics Division",
         ("global",), ("population", "economy", "trade", "energy", "environment", "social"),
-        "SDMX REST", "CSV", "https://data.un.org/WS",
+        "SDMX REST", "CSV", "https://data.un.org/legacy/ws/rest/data",
         "https://data.un.org/",
         "none",
         "implemented",
