@@ -369,3 +369,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Corrected the worker import order exactly as Ruff requested; no runtime behavior changed.
 - OSM address tag semantics cross-checked against the OSM Wiki: `addr:street`, `addr:housenumber`, `addr:place`, `addr:city`, `addr:postcode` and `addr:country` are separate address components. References: https://wiki.openstreetmap.org/wiki/Key:addr:street ; https://wiki.openstreetmap.org/wiki/Key:addr:housenumber ; https://wiki.openstreetmap.org/wiki/Key:addr:city ; https://wiki.openstreetmap.org/wiki/Address .
 - Commits: address fix `4bb1a01335c260a2102eeb6f828cc28efe7cdbd2`; Ruff import correction `d6effab1e1ab325c3239e54601ef69c1366ee4ec`. Fresh exact-head CI required; no tests are claimed on these commits. Browser/CORS validation and representative official IMF SDMX 3.0 response validation remain outstanding. PR #2 remains Draft.
+
+
+## Telephone-directory viewport refresh — 30 December 2026
+
+- Found that the telephone-directory layer loaded on toggle but was omitted from the camera `moveEnd` refresh list, leaving results tied to the first viewport. Added it to the same bounded Overpass refresh path used by government and places layers. Turning the globe now refreshes public telephone POIs for the visible region; the existing 1.5° zoom cap and abort-on-new-view behavior remain in force.
+- Commit: `6c86180dbf57b89a19bad40d37de6c9ebbd74ff1`. This change requires a fresh frontend/CI run; no browser interaction test is claimed.
+- CI #619 on the prior head had Python and frontend jobs passing; PostgreSQL was still running when checked. It does not validate this new commit.
