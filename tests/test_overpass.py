@@ -13,7 +13,7 @@ from satory.overpass import (
 
 
 def test_bbox_and_query_templates_are_bounded_and_fixed():
-    assert _bbox_text(10, 20, 11, 21) == "20.00,10.00,21.00,11.00"
+    assert _bbox_text(10, 20, 11, 21) == "20.0000,10.0000,21.0000,11.0000"
     query = _build_query("government-institutions", "20.00,10.00,21.00,11.00")
     assert '["office"="government"]' in query
     assert "20.00,10.00,21.00,11.00" in query
