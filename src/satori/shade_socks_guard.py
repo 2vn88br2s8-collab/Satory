@@ -17,7 +17,8 @@ _TOR_HOST = "127.0.0.1"
 _TOR_PORT = 9051
 _GUARD_HOST = "0.0.0.0"
 _GUARD_PORT = 9050
-_IO_TIMEOUT = 15
+_IO_TIMEOUT = 60
+_MAX_CLIENTS = 64
 
 
 def valid_onion_target(host: str, port: int) -> bool:
@@ -214,14 +215,42 @@ async def main() -> None:
         else:
             raise SystemExit("Tor local SOCKS listener did not become ready")
 
+        capacity = asyncio.Semaphore(_MAX_CLIENTS)
+
+        async def accept_client(
+            client_reader: asyncio.StreamReader,
+            client_writer: asyncio.StreamWriter,
+        ) -> None:
+            if capacity.locked():
+                client_writer.close()
+                await client_writer.wait_closed()
+                return
+            async with capacity:
+                await handle_client(
+                    client_reader,
+                    client_writer,
+                    allowed_cidr=str(network),
+                )
+
         server = await asyncio.start_server(
-            lambda r, w: handle_client(r, w, allowed_cidr=str(network)),
+            accept_client,
             _GUARD_HOST,
             _GUARD_PORT,
             limit=65536,
+            backlog=_MAX_CLIENTS,
         )
         async with server:
-            await stopping.wait()
+            tor_wait = asyncio.create_task(tor.wait())
+            stop_wait = asyncio.create_task(stopping.wait())
+            done, pending = await asyncio.wait(
+                {tor_wait, stop_wait},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            if tor_wait in done:
+                raise SystemExit("Tor exited; Shade SOCKS guard is shutting down")
     finally:
         if tor.returncode is None:
             tor.terminate()
