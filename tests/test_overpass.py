@@ -127,3 +127,29 @@ def test_overpass_rejects_oversized_response_without_caching(monkeypatch):
         asyncio.run(service.fetch(
             "government-institutions", west=10, south=20, east=11, north=21
         ))
+
+
+def test_redis_overpass_cache_is_shared_between_instances_and_ttl_bounded():
+    from satory.overpass import RedisOverpassResponseCache
+
+    class FakeRedis:
+        def __init__(self):
+            self.values = {}
+            self.expiries = {}
+        def set(self, key, value, ex):
+            self.values[key] = value
+            self.expiries[key] = ex
+        def get(self, key):
+            return self.values.get(key)
+        def delete(self, key):
+            self.values.pop(key, None)
+
+    client = FakeRedis()
+    first = RedisOverpassResponseCache("redis://unused", client=client, ttl_seconds=90)
+    second = RedisOverpassResponseCache("redis://unused", client=client, ttl_seconds=90)
+    payload = ({"id": 42, "tags": {"name": "Public Office"}},)
+    first.set("same-query", payload, 1)
+    assert second.get("same-query") == payload
+    assert next(iter(client.expiries.values())) == 90
+    first.set("oversized", payload, 16 * 1024 * 1024 + 1)
+    assert second.get("oversized") is None
