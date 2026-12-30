@@ -132,3 +132,14 @@
 - Fixed the exact-head Ruff E501 failure in `news_api.py` by formatting the analysis-scope expression across lines.
 - Added API assertions for first/later page offsets and a browser-renderer regression for empty later pages, previous-page navigation and absence of a next-page control.
 - Validation is pending a fresh exact-head CI run; previous CI #1002 failed at Ruff before pytest, while browser, frontend and database jobs passed.
+
+
+## Global statistical provider inventory — 30 December 2026
+
+- Added `src/satory/statistical_catalog.py`, a typed, immutable and filterable inventory of official international and national statistical providers.
+- Catalogued existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and added discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
+- Each record captures publisher, geographic scope, subject domains, access method, format, endpoint (when established), documentation, authentication expectation, integration readiness and caveats.
+- Candidate and review-required entries are discovery metadata only; they do not enable ingestion or bypass source-policy review. Entries without a confirmed machine endpoint deliberately keep `endpoint_url=None`.
+- Added focused tests for metadata integrity, HTTPS links, region/domain/status filtering, search and candidate-state separation.
+- Commits: catalog `080eba04a857e8e43776c7ce3891d4fb6975d70c`; tests `e7be57ad8af850e99b9456548df7e60e0273116a`; README `[this commit]`.
+- Exact-head CI must be checked before claiming validation. PR #2 remains Draft/open/unmerged.
