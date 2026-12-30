@@ -97,3 +97,24 @@ def test_credential_input_redacts_key_and_rejects_whitespace():
         AICredentialInput(provider_id="nvidia", api_key=" secret-provider-key ")
     with pytest.raises(ValidationError):
         AICredentialInput(provider_id="unknown/provider", api_key="secret-provider-key")
+
+
+def test_api_credential_validation_never_echoes_submitted_key(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    import satory.main as main
+
+    main.app.dependency_overrides[main.get_request_context] = lambda: SimpleNamespace()
+    try:
+        response = TestClient(main.app).put(
+            "/api/v1/ai/credentials",
+            json={"provider_id": "nvidia", "api_key": " secret-provider-key "},
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
+    assert "secret-provider-key" not in response.text
+    assert "[REDACTED]" in response.text
