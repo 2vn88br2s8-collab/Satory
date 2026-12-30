@@ -13,17 +13,22 @@ from satory.ckan_service import CKANCatalogIngestionService
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatDimension, EurostatObservation, EurostatResult
 from satory.eurostat_service import EurostatIngestionService
+from satory.oecd_service import OECDIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.storage import FileObjectStore
 from satory.statistics import WorldBankObservation, WorldBankResult
 from satory.statistics_repository import PostgresStatisticsRepository
 from satory.statistics_service import WorldBankIngestionService
+from satory.undata import UNDataDimension, UNDataObservation, UNDataResult
+from satory.undata_service import UNDataIngestionService
 
 APPROVED_SOURCE_ID = UUID("00000000-0000-4000-8000-000000000120")
 STATISTICS_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000124")
 CKAN_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000125")
 EUROSTAT_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000126")
+OECD_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000127")
+UNDATA_ENDPOINT_ID = UUID("00000000-0000-4000-8000-000000000128")
 
 
 class StaticWorldBankClient:
@@ -145,6 +150,51 @@ class StaticCKANCatalogClient:
             has_more=False,
             fetched_at=datetime.now(UTC),
         )
+
+
+
+class StaticSDMXClient:
+    def __init__(self, provider: str, dataflow_id: str) -> None:
+        payload = f"provider,dataflow,period,value\\n{provider},{dataflow_id},2024,123.4\\n".encode()
+        self.result = UNDataResult(
+            dataflow_id=dataflow_id,
+            series_key="A.DE",
+            filters={},
+            provider_metadata={"provider": provider, "headers": ["FREQ", "REF_AREA", "TIME_PERIOD"]},
+            observations=(
+                UNDataObservation(
+                    dataflow_id=dataflow_id,
+                    indicator_code="GDP",
+                    indicator_name="Gross domestic product",
+                    period_label="2024",
+                    period_start=date(2024, 1, 1),
+                    period_end=date(2024, 12, 31),
+                    country_code="DE",
+                    country_name="Germany",
+                    unit="Million euro",
+                    value=Decimal("123.4"),
+                    status=None,
+                    dimensions=(
+                        UNDataDimension(code="FREQ", value="A", label="Annual"),
+                        UNDataDimension(code="REF_AREA", value="DE", label="Germany"),
+                        UNDataDimension(code="TIME_PERIOD", value="2024", label=None),
+                    ),
+                    attributes={},
+                ),
+            ),
+            raw_payload=payload,
+            fetched_at=datetime(2026, 12, 30, tzinfo=UTC),
+        )
+
+    async def fetch_dataset(self, dataflow_ref, *, series_key, start_period=None, end_period=None):
+        if dataflow_ref != self.result.dataflow_id or series_key != "A.DE":
+            raise AssertionError("Unexpected OECD integration-test request")
+        return self.result
+
+    async def fetch_dataflow(self, dataflow_id, *, series_key, start_period=None, end_period=None):
+        if dataflow_id != self.result.dataflow_id or series_key != "A.DE":
+            raise AssertionError("Unexpected UNdata integration-test request")
+        return self.result
 
 
 async def run_check() -> None:
@@ -377,10 +427,79 @@ async def run_check() -> None:
             f"datasets={ckan_dataset_count}, versions={ckan_version_count}"
         )
 
+
+    for endpoint_id, expected_format, provider, dataflow_id in (
+        (OECD_ENDPOINT_ID, "oecd_sdmx_csv", "OECD", "OECD.CI,DSD_TEST,1.0"),
+        (UNDATA_ENDPOINT_ID, "undata_sdmx_csv", "UNdata", "CI.TEST"),
+    ):
+        endpoint = ingestion_repository.get_enabled_endpoint(endpoint_id)
+        if endpoint.format != expected_format or endpoint.policy_version_id is None:
+            raise AssertionError(f"Approved {provider} endpoint was not resolved")
+        if endpoint.config.get("series_key") != "A.DE":
+            raise AssertionError(f"{provider} endpoint series selector was not loaded")
+        SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
+        with engine.connect() as connection:
+            scheduled = connection.execute(
+                text(
+                    """
+                    SELECT count(*) FROM osint.processing_jobs
+                    WHERE job_type = 'fetch_source' AND object_id = :endpoint_id
+                    """
+                ),
+                {"endpoint_id": endpoint_id},
+            ).scalar_one()
+        if scheduled != 1:
+            raise AssertionError(f"{provider} endpoint was not scheduled exactly once")
+
+        with TemporaryDirectory(prefix=f"satory-{provider.lower()}-ci-") as temp_root:
+            statistics_repository = PostgresStatisticsRepository(engine)
+            client = StaticSDMXClient(provider, dataflow_id)
+            if provider == "OECD":
+                service = OECDIngestionService(
+                    ingestion_repository, statistics_repository,
+                    FileObjectStore(Path(temp_root)), client,
+                )
+            else:
+                service = UNDataIngestionService(
+                    ingestion_repository, statistics_repository,
+                    FileObjectStore(Path(temp_root)), client,
+                )
+            first = await service.fetch_endpoint(endpoint_id)
+            second = await service.fetch_endpoint(endpoint_id)
+        if first.observations_saved != 1 or first.duplicate_snapshot:
+            raise AssertionError(f"Unexpected first {provider} persistence result: {first}")
+        if second.observations_saved != 0 or not second.duplicate_snapshot:
+            raise AssertionError(f"Repeated {provider} snapshot was not idempotent: {second}")
+        with engine.connect() as connection:
+            counts = connection.execute(
+                text(
+                    """
+                    SELECT
+                        (SELECT count(*) FROM osint.datasets
+                         WHERE source_id = :source_id AND external_code = :code),
+                        (SELECT count(*) FROM osint.dataset_versions dv
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id AND d.external_code = :code),
+                        (SELECT count(*) FROM osint.observations o
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id AND d.external_code = :code),
+                        (SELECT count(*) FROM osint.observation_dimensions od
+                         JOIN osint.observations o ON o.id = od.observation_id
+                         JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
+                         JOIN osint.datasets d ON d.id = dv.dataset_id
+                         WHERE d.source_id = :source_id AND d.external_code = :code)
+                    """
+                ),
+                {"source_id": APPROVED_SOURCE_ID, "code": dataflow_id},
+            ).one()
+        if tuple(counts) != (1, 1, 1, 3):
+            raise AssertionError(f"Unexpected {provider} persistence counts: {tuple(counts)}")
+
     engine.dispose()
     print(
         "Statistics/catalog integration passed: World Bank + Eurostat observations with 3 dimensions, "
-        "CKAN package; duplicate snapshots skipped."
+        "CKAN, OECD and UNdata; duplicate snapshots skipped."
     )
 
 
