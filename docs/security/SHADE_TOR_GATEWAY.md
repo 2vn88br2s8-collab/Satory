@@ -1,8 +1,8 @@
 # Satori Shade — Tor gateway and session network
 
-**Status:** development foundation only. The remote browser, per-session container
-orchestrator, and production network policy are not implemented. No public
-onion browsing is available.
+**Status:** development foundations implemented. The remote browser, controller/API
+wiring, and production network policy are not implemented. No public onion browsing
+is available.
 
 ## Gateway behavior
 
@@ -61,6 +61,21 @@ docker compose --profile shade-infra ps shade-tor
 This starts only the Tor gateway. It does not start a browser, expose port 9050
 on the host, add a navigation endpoint, or make the `/shade` prototype browse.
 Do not connect ordinary application services to either Shade network.
+
+## Pluggable transports
+
+The gateway image includes Debian's `obfs4proxy` and `snowflake-client` packages.
+A fail-closed configuration builder accepts only the selected transport's Bridge
+lines, validates IPv4 endpoints and ports, bounds the number and length of lines,
+and rejects control characters or arbitrary torrc directives. The entrypoint writes
+the resulting configuration to volatile `/tmp` with mode 0600 before execing Tor.
+Direct mode rejects bridge lines; obfs4 and Snowflake require an explicit bridge.
+
+Current limitation: bridge lines are passed to Docker as container environment
+metadata. Treat Docker daemon access as privileged; do not pass private bridge
+addresses or credentials until an ephemeral secret-delivery channel replaces this
+environment transport. This is configuration support, not a guarantee that a
+bridge will connect or evade a particular censorship system.
 
 ## Remaining release gates
 
