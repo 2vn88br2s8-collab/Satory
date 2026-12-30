@@ -16,6 +16,9 @@ def test_bbox_and_query_templates_are_bounded_and_fixed():
     assert _bbox_text(10, 20, 11, 21) == "20.0000,10.0000,21.0000,11.0000"
     query = _build_query("government-institutions", "20.00,10.00,21.00,11.00")
     assert '["office"="government"]' in query
+    phone_query = _build_query("telephone-directory", "20.00,10.00,21.00,11.00")
+    assert '["phone"]["name:en"]' in phone_query
+    assert '["contact:phone"]["name:en"]' in phone_query
     assert "20.00,10.00,21.00,11.00" in query
     with pytest.raises(ValueError, match="Invalid bounding box"):
         _bbox_text(11, 20, 10, 21)
@@ -312,3 +315,18 @@ def test_overpass_fails_over_to_second_approved_endpoint(monkeypatch):
     ]
     assert all(request.method == "POST" for request in requests)
 
+
+
+def test_phone_directory_excludes_residential_building_parts():
+    from satory.overpass import _is_public_phone_poi
+
+    element = {
+        "id": 100,
+        "tags": {
+            "name": "Residential building part",
+            "amenity": "cafe",
+            "phone": "+100",
+            "building:part": "house",
+        },
+    }
+    assert _is_public_phone_poi(element) is False
