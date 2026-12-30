@@ -24,7 +24,8 @@ def test_anonymous_session_token_rejects_tampering():
     tokens = AnonymousSessionTokens(SecretStr("x" * 48), ttl_seconds=600)
     token = tokens.issue(now=1000)
     expires, nonce, signature = token.split(".")
-    tampered = f"{expires}.{nonce}.{"A" if signature[0] != "A" else "B"}{signature[1:]}"
+    replacement = "A" if signature[0] != "A" else "B"
+    tampered = f"{expires}.{nonce}.{replacement}{signature[1:]}"
     with pytest.raises(AnonymousSessionError):
         tokens.identity_digest(tampered, now=1001)
 
