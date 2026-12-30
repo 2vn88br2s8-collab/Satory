@@ -85,3 +85,12 @@
 - PR #2 remains Draft/open/unmerged.
 - Follow-up: the aggregation CTE now filters to active sources and current active document versions before applying the cap, preventing stale/inactive links from consuming publication slots. Added SQL regression assertions. Commits: API 0bd83b2838457424044498197733dfc53f3631c2; test b64e99d6a008b0d2663c589effe0e0ce168c3c3f.
 - CI run #978 (`52820129464`) was created for the previous documentation head; a new exact-head run is expected for the follow-up commits. Verify the final branch SHA before treating this increment as validated.
+## News coverage provenance interface — 30 December 2026
+
+- Added a dedicated typed coverage renderer for exact-content duplicate groups, probable headline candidates, and explicit source-lineage edges.
+- The UI now distinguishes complete and truncated publication coverage and separately warns when the 200-edge provenance cap is reached. It explains that source/publisher counts apply only to the displayed subset when coverage is truncated.
+- Recorded lineage confidence is labelled as confidence in the stored relation, not as a Satory truth or origin score. Probable headline matches are explicitly marked for manual review and are not presented as proof of common origin.
+- Publisher-controlled titles, source labels, relation metadata and interpretation text are HTML-escaped. External links are restricted to HTTP(S), opened with noopener/noreferrer. Added browser regression coverage for warnings, duplicates, lineage display and hostile markup/URL rejection.
+- Files: frontend/src/news-coverage.ts, frontend/src/news.ts, frontend/src/style.css, frontend/tests/news.spec.ts, README.md.
+- Commits: renderer eb7ac606b4861104f22e6b61b73e1a8cb90bae9e; API wiring e49a80ceef12ba49e7238e76574fe2ae60ed7134; styles aa0785f09e3bae1a0c5d2358fa0fe26550d3e976; browser test 08a2142d6d02752c96d2141a5642f17f5e14f0ad; README 9dab726d6239e965ac0a0e211565480e56d582ee.
+- Exact-head CI pending; no validation claim until all four required jobs pass. PR #2 remains Draft/open/unmerged.
