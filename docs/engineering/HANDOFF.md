@@ -614,3 +614,9 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Exact-head CI run `52735684505` still failed Ruff I001 in `src/satory/redis_rate_limit.py`; the prior import-block change did not resolve the linter's classification/order rule. Frontend passed; database and browser jobs were still running when checked.
 - Removed the module-level Redis import and moved client construction to a local import in the limiter constructor. Updated tests to patch `redis.Redis.from_url` directly. This avoids an unnecessary module-level import block while preserving the same client and test behavior.
 - New commit(s) are awaiting exact-head CI; no pass is claimed yet.
+
+## Redis import lint follow-up — 30 December 2026 (second correction)
+
+- Exact-head CI run 52736249865 passed frontend build, browser smoke and PostgreSQL integration, but Python failed at Ruff I001 in the Redis limiter's standard-library import block before shell checks and pytest.
+- Replaced the three from-imports with alphabetically ordered module imports and qualified references in `src/satory/redis_rate_limit.py`. Commit: `8af2d483b85b710b6803da8856ecd9a6998a275e`.
+- A fresh exact-head CI run has not yet appeared for this commit. Do not claim Python validation or full CI green until Ruff, pytest and all other jobs pass.
