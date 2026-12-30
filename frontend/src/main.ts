@@ -27,7 +27,7 @@ const sources = new Map<LayerId, GeoJsonDataSource>();
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root is missing");
 
-if (window.location.pathname.replace(/\\/+$/, "") === "/shade") {
+if (window.location.pathname === "/shade" || window.location.pathname === "/shade/") {
   mountShadeLanding(app);
 } else {
 
