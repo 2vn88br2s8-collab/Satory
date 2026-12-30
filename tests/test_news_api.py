@@ -577,3 +577,14 @@ def test_event_source_coverage_later_page_is_not_marked_complete():
     assert payload["analysis_scope"] == "returned_subset"
     assert payload["analysis_is_complete"] is False
     assert any(parameters.get("offset") == 2 for parameters in connection.parameter_history)
+
+
+def test_event_source_coverage_rejects_offset_above_bound():
+    client, _ = _client([])
+    try:
+        response = client.get(
+            f"/api/v1/news/events/{uuid4()}/coverage?offset=10001"
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 422
