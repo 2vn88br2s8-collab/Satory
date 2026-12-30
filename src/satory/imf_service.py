@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from datetime import date
 from uuid import UUID
@@ -140,6 +141,21 @@ class IMFIngestionService:
                     for key, value in item.attributes.items()
                 }
                 attributes["IMF_MEASURE_CODE"] = item.measure_code
+                annotation_payload = {
+                    "structure": item.structure_annotations,
+                    "components": item.component_annotations,
+                    "component_values": item.component_value_annotations,
+                    "dataset": item.dataset_annotations,
+                    "series": item.series_annotations,
+                    "observation": item.observation_annotations,
+                }
+                if any(annotation_payload.values()):
+                    attributes["IMF_ANNOTATIONS_JSON"] = json.dumps(
+                        annotation_payload,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    )
                 observations.append(
                     UNDataObservation(
                         dataflow_id=dataflow_id,
