@@ -57,6 +57,16 @@ class FeedbackCreate(CommunityInput):
         return value
 
 
+class PostModerationAction(CommunityInput):
+    action: Literal["approve", "hide", "remove"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class QueueItemAction(CommunityInput):
+    action: Literal["mark_reviewing", "resolve", "dismiss", "close"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
 class AnonymousSessionError(ValueError):
     """The anonymous session token is invalid or expired."""
 
