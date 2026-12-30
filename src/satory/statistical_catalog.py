@@ -108,7 +108,7 @@ _PROVIDERS = (
         "https://www.fao.org/faostat/en/docs/redoc-static.html",
         "bearer_token",
         "candidate",
-        "2026 API portal documents bearer-authenticated domain queries and CSV/JSON outputs; use explicit bounded slices. Bulk archives are large; verify CC BY-NC-SA 3.0 IGO and dataset-specific reuse before storage or redistribution.",
+        "2026 API portal documents bearer-authenticated domain queries and CSV/JSON outputs; use explicit bounded slices. Bulk archives are large; verify the applicable FAO terms and dataset-specific reuse rights before storage or redistribution.",
     ),
     StatisticalProvider(
         "who_gho", "Global Health Observatory", "World Health Organization",
