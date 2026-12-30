@@ -216,3 +216,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Current CI YAML does not declare `workflow_dispatch`, and the available GitHub connection exposes no workflow-dispatch action. Do not close/reopen the PR merely to force a run. A maintainer with write access must trigger a run through an approved mechanism (manual dispatch after enabling it on the default branch, or a suitable GitHub App/PAT workflow-trigger token).
 - PR #2 remains draft. Latest code has only static line-length inspection; no Ruff, pytest, frontend build or PostgreSQL execution is claimed.
 - Reference: https://docs.github.com/en/actions/concepts/security/github_token
+
+## Manual CI recovery path — 30 December 2026
+
+- Added `workflow_dispatch` to the default-branch `.github/workflows/ci.yml` at main commit `7b1d9703f508ba192527782e2d33757148b8c76a`. Existing `pull_request` and `push` triggers are unchanged.
+- This enables a maintainer to manually run the existing three-job CI workflow against `feature/reintegrate-global-statistics` from GitHub Actions → CI → Run workflow → select the feature branch. The connected GitHub integration exposes no workflow-dispatch action, so the manual run cannot be started from this session.
+- After a run is started, verify all Python, frontend and PostgreSQL jobs against the exact feature head before merging PR #2. The latest code changes remain unvalidated by execution.
+- Main-branch workflow change is committed and pushed; the feature branch handoff log records the operational recovery step.
