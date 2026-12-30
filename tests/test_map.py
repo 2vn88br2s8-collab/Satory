@@ -294,3 +294,22 @@ def test_osm_map_endpoint_fails_closed_when_shared_limiter_is_unavailable(monkey
 
     assert response.status_code == 503
     assert response.json()["detail"] == "shared rate-limit service unavailable"
+
+
+def test_readiness_fails_when_shared_rate_limiter_is_unavailable(monkeypatch):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+    from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
+
+    class UnavailableRedis:
+        def ping(self):
+            raise RedisConnectionError("redis unavailable")
+
+    limiter = object.__new__(RedisSlidingWindowRateLimiter)
+    limiter._client = UnavailableRedis()
+    monkeypatch.setattr(main, "osm_rate_limiter", limiter)
+    monkeypatch.setattr(main, "check_database", lambda: None)
+
+    response = TestClient(main.app).get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "shared rate-limit service unavailable"
