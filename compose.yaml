@@ -91,8 +91,9 @@ services:
     expose:
       - "9050"
     networks:
-      - shade_session
-      - shade_egress
+      shade_session: {}
+      shade_egress:
+        gw_priority: 1
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,mode=1777
