@@ -28,6 +28,23 @@ test("globe shell renders and thematic layer controls remain interactive", async
   await expect(page.getByRole("status")).toHaveText("Слой выключен.");
 });
 
+test("regional OSM layers enforce zoom bounds and can be disabled cleanly", async ({ page }) => {
+  await page.goto("/");
+  for (const layer of [
+    "government-institutions",
+    "places-and-landmarks",
+    "telephone-directory",
+  ]) {
+    const control = page.locator(`[data-layer="${layer}"]`);
+    await control.check();
+    await expect(control).toBeChecked();
+    await expect(page.getByRole("status")).toContainText("Приблизьте глобус");
+    await control.uncheck();
+    await expect(control).not.toBeChecked();
+    await expect(page.getByRole("status")).toHaveText("Слой выключен.");
+  }
+});
+
 test("Overpass endpoint exposes a browser-readable CORS response", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
