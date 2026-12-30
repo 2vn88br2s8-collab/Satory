@@ -68,7 +68,7 @@ def test_rss_adapter_extracts_embedded_cap_alert() -> None:
     embedded_cap = CAP.split(b"?>", 1)[1]
     payload = (
         b'<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
-        b"<id>feed-item-123</id><content type=\\"application/xml\\">"
+        b'<id>feed-item-123</id><content type="application/xml">'
         + embedded_cap
         + b"</content></entry></feed>"
     )
