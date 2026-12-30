@@ -13,7 +13,7 @@ export function mountMenuUX(): void {
     <input id="layer-search" class="menu-search" type="search" placeholder="Например, землетрясения" autocomplete="off" />
     <div class="menu-tool-row">
       <button type="button" class="menu-filter" aria-pressed="false">Только включённые</button>
-      <span class="menu-count" role="status" aria-live="polite">Выбрано: 0</span>
+      <span class="menu-count" aria-live="polite">Выбрано: 0</span>
     </div>
     <p class="menu-hint">Выберите слой, чтобы показать данные на глобусе.</p>
     <p class="menu-empty" hidden>Ничего не найдено. Измените запрос или фильтр.</p>`;
