@@ -228,3 +228,36 @@ def test_osm_map_endpoint_requires_authentication():
         },
     )
     assert response.status_code == 401
+
+
+def test_osm_map_endpoint_returns_retry_after_when_user_is_rate_limited(monkeypatch):
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Limited:
+        def check(self, subject):
+            assert subject == str(context.user_id)
+            return 17
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("rate-limited request must not reach Overpass")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Limited())
+    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "17"
+    assert response.json()["detail"] == "OSM map request rate limit exceeded"
