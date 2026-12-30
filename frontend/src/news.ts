@@ -97,7 +97,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     if (!response.ok) throw new Error("News API: HTTP " + response.status);
     const payload = await response.json() as NewsResponse;
     if (controller.signal.aborted) return;
-    renderItems(payload.items);
+    renderItems(payload.items, viewer);
     await renderGeo(viewer, payload.items);
     setStatus("Публикаций: " + payload.count + " · с координатами: " +
       payload.items.filter((item) => item.location?.geometry).length);
@@ -107,7 +107,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     renderItems([]);
   }
 }
-function renderItems(items: NewsItem[]): void {
+function renderItems(items: NewsItem[], viewer: Viewer): void {
   const root = panel?.querySelector<HTMLElement>("[data-news-feed]");
   if (!root) return;
   if (!items.length) {
@@ -134,7 +134,7 @@ function renderItems(items: NewsItem[]): void {
       if (item?.location) {
         const entity = activeSource?.entities.values.find((candidate) =>
           candidate.id === "news-" + Number(button.dataset.newsItem));
-        if (entity && activeSource) void (window as Window & { __satoryViewer?: Viewer }).__satoryViewer?.flyTo(entity);
+        if (entity) void viewer.flyTo(entity);
       }
     });
   });
@@ -219,5 +219,4 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
     event.preventDefault();
     void loadNews(viewer, apiBaseUrl);
   });
-  (window as Window & { __satoryViewer?: Viewer }).__satoryViewer = viewer;
 }
