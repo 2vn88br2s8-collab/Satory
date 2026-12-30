@@ -8,6 +8,7 @@ from xml.etree import ElementTree
 import httpx
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satory.ingestion.cap import parse_cap_alert
 from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
 
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -56,6 +57,19 @@ def _parse_datetime(value: str | None) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
+def _embedded_cap_alert(entry: ElementTree.Element) -> dict | None:
+    for node in entry.iter():
+        if _local_name(node.tag) != "alert":
+            continue
+        serialized = ElementTree.tostring(node, encoding="utf-8")
+        return parse_cap_alert(serialized)
+    for node in entry:
+        if _local_name(node.tag) != "content" or not (node.text or "").lstrip().startswith("<"):
+            continue
+        return parse_cap_alert((node.text or "").encode("utf-8"))
+    return None
+
+
 def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
     try:
         root = ElementTree.fromstring(payload)
@@ -92,6 +106,17 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
         published = _child_text(entry, "pubDate", "published", "updated", "date")
         summary = _child_text(entry, "description", "summary", "content", "encoded")
         language = entry.attrib.get(_XML_LANG) or feed_language
+        cap_alert = _embedded_cap_alert(entry)
+        metadata = {"entry_index": str(index), "feed_format": root_name}
+        if cap_alert is not None:
+            metadata.update(cap_alert)
+            cap_fields = cap_alert.get("cap_alert", {})
+            external_id = cap_fields.get("identifier") or external_id
+            link = cap_alert.get("alert_web") or link
+            title = cap_alert.get("alert_headline") or title
+            summary = cap_alert.get("alert_description") or summary
+            published = cap_fields.get("sent") or published
+            language = cap_alert.get("alert_language") or language
 
         items.append(
             FeedItem(
@@ -101,7 +126,7 @@ def _parse_feed(payload: bytes) -> tuple[FeedItem, ...]:
                 summary=summary,
                 published_at=_parse_datetime(published),
                 language=language,
-                metadata={"entry_index": str(index), "feed_format": root_name},
+                metadata=metadata,
             )
         )
     return tuple(items)
