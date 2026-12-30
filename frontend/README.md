@@ -55,3 +55,14 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 - Bulk Wikidata extraction should use dumps or bounded cached backend jobs rather than large unbounded SPARQL scans. Never scrape services whose terms prohibit reuse (e.g. consumer map/search directories) or bulk personal subscriber listings.
 - Production needs a backend proxy/cache or self-hosted OSM regional extracts; public Overpass is best-effort and not a global bulk-download API. Add E.164 validation with country context and keep original source text alongside normalized values.
 - Scope excludes private residential subscriber listings and personal contact details of individuals; only organization/business/public-service POIs are in this layer.
+
+
+### Individual contact numbers — lawful expansion
+
+The directory architecture may include individual personal numbers, but not merely because a number is visible on a webpage. Accept an individual record only when the source and applicable jurisdiction establish a valid publication/reuse basis, such as documented opt-in consent for this directory and its purposes, or a specific statutory/public-register disclosure rule that permits this reuse. A source's public visibility is not itself a licence or lawful basis.
+
+- Separate individual records from organization/POI contacts; never attach an individual's number to a home coordinate or infer a person's residence.
+- Require a source record URL, source licence/terms, country/jurisdiction, collection date, purpose, lawful-basis code, evidence reference (consent receipt or statute/register clause), publication scope, and review/expiry date before ingestion.
+- Provide notice, access/correction/deletion/objection and withdrawal workflows where applicable; suppress promptly when consent is withdrawn or the source/legal basis expires. Keep an auditable minimal suppression token so removed records are not reimported.
+- Do not scrape social profiles, leaked datasets, breach dumps, messaging apps, private directories or data broker lists without explicit reuse rights and a valid legal basis. Never seek or ingest minors' personal numbers absent legally valid guardian authorization and a clear necessity.
+- Non-commercial purpose is not a blanket lawful basis. Apply jurisdiction-specific review before activating each national personal-directory source.
