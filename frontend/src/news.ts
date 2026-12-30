@@ -314,8 +314,15 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
         <label>Утверждение<input name="factcheck_q" type="search" maxlength="300"
           placeholder="Вставьте проверяемое утверждение…"></label>
         <div class="news-filter-grid">
-          <label>Фактчекер (домен)<input name="factcheck_site" maxlength="253"
+          <label>Фактчекер (домен)<input name="factcheck_site" list="factcheck-platforms" maxlength="253"
             placeholder="например, stopfake.org"></label>
+          <datalist id="factcheck-platforms">
+            <option value="factcheck.org"></option><option value="politifact.com"></option>
+            <option value="snopes.com"></option><option value="fullfact.org"></option>
+            <option value="stopfake.org"></option><option value="leadstories.com"></option>
+            <option value="healthfeedback.org"></option><option value="pesacheck.org"></option>
+            <option value="factly.in"></option><option value="chequeado.com"></option>
+          </datalist>
           <label>Язык<input name="factcheck_language" maxlength="35" placeholder="uk, en, ru"></label>
         </div>
         <button type="submit">Найти независимые проверки</button>
