@@ -53,6 +53,39 @@ VALUES
     ('00000000-0000-4000-8000-000000000030', '00000000-0000-4000-8000-000000000001', 'test', now()),
     ('00000000-0000-4000-8000-000000000031', '00000000-0000-4000-8000-000000000002', 'test', now());
 
+
+INSERT INTO osint.ai_provider_credentials (
+    id, user_id, provider_id, ciphertext, nonce, key_last_four, created_by
+)
+VALUES
+    (
+        '00000000-0000-4000-8000-000000000040',
+        '00000000-0000-4000-8000-000000000001',
+        'nvidia',
+        decode(repeat('a5', 16), 'hex'),
+        decode(repeat('01', 12), 'hex'),
+        'u001',
+        '00000000-0000-4000-8000-000000000001'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000041',
+        '00000000-0000-4000-8000-000000000002',
+        'nvidia',
+        decode(repeat('a5', 16), 'hex'),
+        decode(repeat('02', 12), 'hex'),
+        'u002',
+        '00000000-0000-4000-8000-000000000002'
+    ),
+    (
+        '00000000-0000-4000-8000-000000000042',
+        NULL,
+        'openai',
+        decode(repeat('a5', 16), 'hex'),
+        decode(repeat('03', 12), 'hex'),
+        'team',
+        '00000000-0000-4000-8000-000000000001'
+    );
+
 SET LOCAL ROLE satory_app;
 
 DO $auth$
@@ -75,11 +108,14 @@ DECLARE
     visible_member_count integer;
     visible_research_count integer;
     visible_alert_count integer;
+    visible_credential_count integer;
 BEGIN
     SELECT count(*) INTO visible_workspace_count FROM osint.workspaces;
     SELECT count(*) INTO visible_member_count FROM osint.workspace_members;
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
     SELECT count(*) INTO visible_alert_count FROM osint.alerts;
+    SELECT count(*) INTO visible_credential_count FROM osint.ai_provider_credentials;
+    SELECT count(*) INTO visible_credential_count FROM osint.ai_provider_credentials;
 
     IF visible_workspace_count <> 1 THEN
         RAISE EXCEPTION 'Expected one visible workspace, found %', visible_workspace_count;
@@ -96,8 +132,49 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Analyst should see only their own delivered alert; found %', visible_alert_count;
     END IF;
+
+    IF visible_credential_count <> 2 OR EXISTS (
+        SELECT 1 FROM osint.ai_provider_credentials
+        WHERE id = '00000000-0000-4000-8000-000000000040'
+    ) THEN
+        RAISE EXCEPTION 'Analyst must see their own and shared AI keys only; found %',
+            visible_credential_count;
+    END IF;
+
+    UPDATE osint.ai_provider_credentials
+    SET key_last_four = '9999'
+    WHERE id = '00000000-0000-4000-8000-000000000042';
+    IF NOT EXISTS (
+        SELECT 1 FROM osint.ai_provider_credentials
+        WHERE id = '00000000-0000-4000-8000-000000000042'
+          AND key_last_four = 'team'
+    ) THEN
+        RAISE EXCEPTION 'Workspace analyst must not update shared AI credentials';
+    END IF;
+
+    DO $credential_insert$
+    BEGIN
+        INSERT INTO osint.ai_provider_credentials (
+            user_id, workspace_id, provider_id, ciphertext, nonce,
+            key_last_four, created_by
+        )
+        VALUES (
+            NULL,
+            '00000000-0000-4000-8000-000000000010',
+            'blocked',
+            decode(repeat('a5', 16), 'hex'),
+            decode(repeat('04', 12), 'hex'),
+            'nope',
+            '00000000-0000-4000-8000-000000000002'
+        );
+        RAISE EXCEPTION 'Workspace analyst unexpectedly inserted a shared AI key';
+    EXCEPTION
+        WHEN insufficient_privilege THEN NULL;
+    END
+    $credential_insert$;
+
 END
-$$;
+$;
 
 SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000001', true);
 
@@ -105,6 +182,7 @@ DO $$
 DECLARE
     visible_research_count integer;
     visible_alert_count integer;
+    visible_credential_count integer;
 BEGIN
     SELECT count(*) INTO visible_research_count FROM osint.research_runs;
     SELECT count(*) INTO visible_alert_count FROM osint.alerts;
@@ -117,8 +195,26 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Research owner should see only their own delivered alert; found %', visible_alert_count;
     END IF;
+
+    IF visible_credential_count <> 2 OR EXISTS (
+        SELECT 1 FROM osint.ai_provider_credentials
+        WHERE id = '00000000-0000-4000-8000-000000000041'
+    ) THEN
+        RAISE EXCEPTION 'Workspace owner must not see another user personal AI key';
+    END IF;
+
+    UPDATE osint.ai_provider_credentials
+    SET key_last_four = 'ownr'
+    WHERE id = '00000000-0000-4000-8000-000000000042';
+    IF NOT EXISTS (
+        SELECT 1 FROM osint.ai_provider_credentials
+        WHERE id = '00000000-0000-4000-8000-000000000042'
+          AND key_last_four = 'ownr'
+    ) THEN
+        RAISE EXCEPTION 'Workspace owner should be able to rotate shared AI credentials';
+    END IF;
 END
-$$;
+$;
 
 RESET ROLE;
 ROLLBACK;
