@@ -223,6 +223,30 @@ class ShadeSessionOrchestrator:
         if failures:
             raise ShadeRuntimeError("Shade runtime cleanup is incomplete")
 
+    async def replace_identity(
+        self, old_capability: str, new_capability: str, expires_at: float
+    ) -> ShadeRuntime:
+        """Destroy the old browser/Tor gateway before creating a fresh identity.
+
+        The caller must atomically rotate/revoke the Redis capability as part of
+        the control-plane transaction. This method never receives or stores tokens.
+        """
+        old_digest = self._digest(old_capability)
+        new_digest = self._digest(new_capability)
+        if old_digest == new_digest:
+            raise ShadeRuntimeError("new Shade identity must use a fresh capability")
+        async with self._start_lock:
+            matches = [
+                item for item in await self._engine.list_managed()
+                if item.session_digest == old_digest
+            ]
+            if len(matches) != 1:
+                raise ShadeRuntimeError("old Shade runtime is missing or ambiguous")
+            await self._remove(matches[0])
+            # A fresh gateway process creates an independent Tor client instance;
+            # no old browser profile, cookie jar, cache or Tor state is reused.
+            return await self._start_locked(new_capability, expires_at)
+
     async def stop(self, capability: str) -> bool:
         async with self._start_lock:
             digest = self._digest(capability)
