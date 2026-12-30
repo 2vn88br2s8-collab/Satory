@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+
+test("globe shell renders and thematic layer controls remain interactive", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Слои планеты" })).toBeVisible();
+  await expect(page.locator("#globe")).toBeVisible();
+  const government = page.locator('[data-layer="government-institutions"]');
+  await government.check();
+  await expect(government).toBeChecked();
+  await expect(page.getByRole("status")).toContainText("Приблизьте глобус");
+  await government.uncheck();
+  await expect(government).not.toBeChecked();
+  await expect(page.getByRole("status")).toHaveText("Слой выключен.");
+});
+
+test("Overpass endpoint exposes a browser-readable CORS response", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const query = '[out:json][timeout:8];node(51.50,-0.13,51.51,-0.12);out 1;';
+    const endpoints = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+    ];
+    let lastError = "No endpoint attempted";
+    for (const endpoint of endpoints) {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+          body: new URLSearchParams({ data: query }),
+          signal: AbortSignal.timeout(15000),
+        });
+        return { type: response.type, status: response.status, opaque: response.type === "opaque" };
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    return { type: "error", status: 0, opaque: true, error: lastError };
+  });
+  expect(result.opaque, JSON.stringify(result)).toBe(false);
+  expect(result.type).toBe("cors");
+  expect(result.status).toBeGreaterThanOrEqual(200);
+});
