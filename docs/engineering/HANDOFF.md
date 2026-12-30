@@ -206,3 +206,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Latest feature head: `3ac814d45f5146c0faf9e949c3405639ef64b01f`. No `pull_request` or `push` Actions runs and no commit status checks are currently returned for this exact head. The only green feature CI run remains #590 on an earlier revision.
 - All annotation changes and handoff updates are pushed to the feature branch. Four touched Python files passed a static line-length check (<=100 characters); no Ruff, pytest, or PostgreSQL execution is claimed.
 - PR #2 remains draft and must not be merged until a fresh complete CI run passes and an official IMF SDMX response validates the response shape.
+
+
+## CI trigger investigation — 30 December 2026
+
+- Confirmed `.github/workflows/ci.yml` is active and declares `pull_request` plus `push: branches: [main]`; the workflow definition itself is not disabled or missing the PR trigger.
+- GitHub Actions run #590 is still tied to the old feature commit `5d8b0feda1958b80ee704ba4836bc20632586978`; it does not validate current head. The Actions runs API returns no run for the latest feature commit.
+- Likely cause: repository-content commits made through the connected GitHub integration may be authenticated by a token whose generated events do not recursively trigger workflows. GitHub documents that events caused by `GITHUB_TOKEN` do not start new runs except `workflow_dispatch` and `repository_dispatch`. This is a likely explanation, not a verified token-type diagnosis.
+- Current CI YAML does not declare `workflow_dispatch`, and the available GitHub connection exposes no workflow-dispatch action. Do not close/reopen the PR merely to force a run. A maintainer with write access must trigger a run through an approved mechanism (manual dispatch after enabling it on the default branch, or a suitable GitHub App/PAT workflow-trigger token).
+- PR #2 remains draft. Latest code has only static line-length inspection; no Ruff, pytest, frontend build or PostgreSQL execution is claimed.
+- Reference: https://docs.github.com/en/actions/concepts/security/github_token
