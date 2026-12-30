@@ -7,6 +7,7 @@ local key = KEYS[1]
 local redis_time = redis.call('TIME')
 local now = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
 local window_ms = tonumber(ARGV[1])
+local cutoff = now - window_ms
 local limit = tonumber(ARGV[2])
 local member = ARGV[3]
 redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
