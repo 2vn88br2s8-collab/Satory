@@ -49,3 +49,11 @@
 - Commits: API `0ae3d3c8a65c0d94bb5c273defd2b05cf7befbc5`; tests `0bc54ac9f1a7d0671d8ef3fae6818b32e5aef64a`.
 - CI #966 (`52818507226`) on exact head `0bc54ac9f1a7d0671d8ef3fae6818b32e5aef64a` is pending; no validation pass is claimed.
 - Existing `satory_app` SELECT grant covers the source-lineage and document metadata tables; no new privilege grant or migration was required.
+
+## Provenance parent-version deduplication — 30 December 2026
+
+- The `source_lineage.parent_raw_object_id` may resolve to more than one document version. Replaced the direct parent-version join with a bounded `LEFT JOIN LATERAL` lookup selecting the newest captured version belonging to an active document.
+- This prevents one recorded lineage relation from expanding into multiple duplicate API edges when a parent raw object is referenced by multiple document versions. Parent document/source metadata still requires active records.
+- Regression test asserts the lateral lookup and deterministic latest-version ordering.
+- Commits: query `74d284e2b53d55cd12a97fe4351a70593f20b92d`; test `a189860a2c1c1a7ca625731e329da63fe8489e79`.
+- CI #969 (`52818953344`) is pending on exact head `a189860a2c1c1a7ca625731e329da63fe8489e79`; no pass claimed.
