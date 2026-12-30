@@ -45,8 +45,8 @@ def test_news_feed_preserves_source_and_geolocation_provenance():
     geometry = {"type": "Point", "coordinates": [30.7, 46.48]}
     row = {
         "event_id": event_id,
-        "title": "Port infrastructure incident",
-        "description": "Reported event summary",
+        "event_title": "Port infrastructure incident",
+        "event_description": "Reported event summary",
         "event_type": "geospatial_event",
         "event_status": "open",
         "occurred_from": datetime(2026, 12, 30, tzinfo=UTC),
