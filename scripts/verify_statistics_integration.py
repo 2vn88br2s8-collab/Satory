@@ -257,7 +257,10 @@ class StaticIMFClient:
                              "values": [{"id": "2024-M01"}]},
                         ],
                     },
-                    "measures": {"observation": [{"id": "OBS_VALUE"}]},
+                    "measures": {"observation": [
+                        {"id": "OBS_VALUE"},
+                        {"id": "OBS_UPPER"},
+                    ]},
                     "attributes": {
                         "dataSet": [],
                         "series": [],
@@ -266,7 +269,7 @@ class StaticIMFClient:
                 }],
                 "dataSets": [{
                     "series": {
-                        "0:0:0": {"observations": {"0": [312.4]}},
+                        "0:0:0": {"observations": {"0": [312.4, 313.4]}},
                     }
                 }],
             }
@@ -668,7 +671,7 @@ async def run_check() -> None:
         )
         imf_first = await imf_service.fetch_endpoint(IMF_ENDPOINT_ID)
         imf_second = await imf_service.fetch_endpoint(IMF_ENDPOINT_ID)
-    if imf_first.observations_saved != 1 or imf_first.duplicate_snapshot:
+    if imf_first.observations_saved != 2 or imf_first.duplicate_snapshot:
         raise AssertionError(f"Unexpected first IMF persist result: {imf_first}")
     if imf_second.observations_saved != 0 or not imf_second.duplicate_snapshot:
         raise AssertionError(f"Repeated IMF snapshot was not idempotent: {imf_second}")
@@ -693,7 +696,7 @@ async def run_check() -> None:
             ),
             {"source_id": APPROVED_SOURCE_ID},
         ).one()
-    if tuple(imf_counts) != (1, 1, 1, 5):
+    if tuple(imf_counts) != (1, 1, 2, 10):
         raise AssertionError(f"Unexpected IMF persistence counts: {tuple(imf_counts)}")
 
     engine.dispose()
