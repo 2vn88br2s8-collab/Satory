@@ -184,7 +184,7 @@ def test_resolves_annotations_at_structure_component_value_dataset_series_and_ob
         {"id": "a5", "title": "Series note"},
         {"id": "a6", "title": "Observation note"},
     ]
-    time = _component("TIME_PERIOD", ["2024-M01"], position=0)
+    time = _component("TIME_PERIOD", ["2024-M01"], position=1)
     time["values"][0]["annotations"] = [2]
     time["annotations"] = [1]
     measure = {"id": "OBS_VALUE", "annotations": [3]}
