@@ -20,6 +20,10 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -e ".[dev]"
+      - name: Build distributable wheel
+        run: python -m pip wheel . --no-deps --wheel-dir /tmp/satori-wheel
+      - name: Verify canonical package and compatibility namespace
+        run: python -c "import satori, satori.main, satory; assert satori.__version__ == \"0.1.0\""
       - run: python -m compileall -q scripts/verify_imf_live.py
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
