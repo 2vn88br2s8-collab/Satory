@@ -584,3 +584,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added focused unit tests for Lua invocation, hashed subject keys and Retry-After propagation.
 - Latest docs/code head: `cc3f356e5a97f546ce86aa80a7ed624fafe06e47`. CI run #727 (`52732227020`) has been created for this head; jobs were not yet available at last poll. Do not mark this increment CI-validated until all jobs pass.
 - Remaining separate gates: live OIDC provider round-trip and live official IMF SDMX 3.0 observation normalization/persistence.
+
+## Redis readiness gate — 30 December 2026
+
+- Extended `/health/ready` to check Redis connectivity when the shared Redis limiter is configured. A Redis outage now makes readiness return HTTP 503 instead of allowing an unready API replica into service.
+- Added a Redis ping method and focused tests for connectivity plus readiness fail-closed behavior.
+- Commits: `50ef3df1c2f3dfb2d718e411cc43bd611efabda2`, `4cd66ba57f7f496ac827656be49d8d4251f451bb`, `4027cb82d26f9a361acccef338a99153be23ab9d`, `56c582b6d3cf4f0c7796a4360da9750add586193`.
+- CI for the latest head has not yet been returned. Do not mark the Redis increment validated until exact-head CI passes.
