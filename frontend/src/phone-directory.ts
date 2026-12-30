@@ -15,6 +15,12 @@ const PUBLIC_POI_TAGS = [
   "power", "aeroway", "railway",
 ] as const;
 
+const RESIDENTIAL_BUILDING_TYPES = new Set([
+  "apartments", "bungalow", "cabin", "detached", "dormitory", "farm",
+  "ger", "house", "houseboat", "residential", "semidetached_house",
+  "static_caravan", "terrace",
+]);
+
 export function selectPublicPhoneDirectoryElements(
   elements: unknown[],
   limit = 5000,
@@ -25,7 +31,7 @@ export function selectPublicPhoneDirectoryElements(
     const hasName = Boolean(tags.name || tags["name:en"]);
     const hasPhone = Boolean(tags.phone || tags["contact:phone"]);
     const isPublicPoi = PUBLIC_POI_TAGS.some((key) => Boolean(tags[key]));
-    const isResidential = tags.building === "house" || tags.building === "residential";
+    const isResidential = RESIDENTIAL_BUILDING_TYPES.has(tags.building);
     return hasName && hasPhone && isPublicPoi && !isResidential;
   });
   return {
