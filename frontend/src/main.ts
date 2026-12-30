@@ -13,6 +13,7 @@ import { readMapPayload } from "./map-response";
 import { mountCommunityPanel } from "./community";
 import { mountMenuUX } from "./menu-ux";
 import { mountAnalyticsPanel } from "./analytics";
+import { mountNewsPanel } from "./news";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
