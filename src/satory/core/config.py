@@ -5,7 +5,13 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 
 class AIModelConfig(BaseModel):
@@ -67,6 +73,31 @@ class Settings(BaseSettings):
         env_file=".env",
         extra="ignore",
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Prefer the new SATORI_ prefix while keeping SATORY_ compatible."""
+        satori_env = EnvSettingsSource(settings_cls, env_prefix="SATORI_")
+        satori_dotenv = DotEnvSettingsSource(
+            settings_cls,
+            env_prefix="SATORI_",
+            env_file=".env",
+        )
+        return (
+            init_settings,
+            satori_env,
+            env_settings,
+            satori_dotenv,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     ingestion_database_url: str | None = None
     database_url: str = (
