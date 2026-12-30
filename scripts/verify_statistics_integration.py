@@ -303,6 +303,21 @@ async def run_check() -> None:
         ).one()
     if tuple(eurostat_counts) != (1, 1, 1, 3):
         raise AssertionError(f"Unexpected Eurostat persistence counts: {tuple(eurostat_counts)}")
+    with engine.connect() as connection:
+        eurostat_fetch_statuses = connection.execute(
+            text(
+                """
+                SELECT array_agg(status ORDER BY started_at)
+                FROM osint.fetch_runs
+                WHERE endpoint_id = :endpoint_id
+                """
+            ),
+            {"endpoint_id": EUROSTAT_ENDPOINT_ID},
+        ).scalar_one()
+    if eurostat_fetch_statuses != ["succeeded", "succeeded"]:
+        raise AssertionError(
+            f"Eurostat fetch runs did not finish successfully: {eurostat_fetch_statuses}"
+        )
 
     ckan_endpoint = ingestion_repository.get_enabled_endpoint(CKAN_ENDPOINT_ID)
     if ckan_endpoint.format != "ckan_catalog_json" or ckan_endpoint.policy_version_id is None:
