@@ -38,7 +38,9 @@ class ILOSTATResult:
     fetched_at: datetime
 
 
-def parse_ilostat_csv(payload: bytes, *, max_observations: int) -> tuple[tuple[str, ...], tuple[dict[str, str], ...]]:
+def parse_ilostat_csv(
+    payload: bytes, *, max_observations: int
+) -> tuple[tuple[str, ...], tuple[dict[str, str], ...]]:
     if not payload:
         raise SourceFetchError("ILOSTAT returned an empty CSV payload", retryable=False)
     try:
