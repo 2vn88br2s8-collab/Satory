@@ -216,6 +216,21 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
+-- Synthetic FRED release endpoint for statistics persistence integration.
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format, is_enabled, config
+)
+VALUES (
+    '00000000-0000-4000-8000-000000000129',
+    '00000000-0000-4000-8000-000000000120',
+    'https://api.stlouisfed.org/fred/v2/release/observations',
+    'rest',
+    'fred_v2_release_json',
+    true,
+    '{"release_id":52,"dataset_name":"FRED CI Employment Situation"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
+
 -- Synthetic OECD and UNdata endpoints for shared SDMX persistence integration.
 INSERT INTO osint.source_endpoints (
     id, source_id, endpoint_url, access_method, format, is_enabled, config
