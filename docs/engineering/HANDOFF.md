@@ -761,3 +761,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Anonymous community API increment: HMAC-signed 30-day guest sessions, public visible-only thread/comment reads, pending-only writes for threads/comments, reports and separate product feedback. Added per-action Redis sliding-window limits and duplicate-report/thread checks. Required config: `SATORY_COMMUNITY_SESSION_SECRET` (32+ chars) and Redis URL. Missing Redis/secret fails closed.
 - New API module: `src/satory/community_api.py`; main app includes the router and CORS allows POST plus the guest-session header.
 - Not launch-ready: moderator approval/review actions, CAPTCHA, frontend, attachment pipeline, and runtime/CI verification remain outstanding. Pending posts remain invisible until a moderator workflow exists.
+
+
+## Platform moderator authorization foundation — 30 December 2026
+
+- Added `SATORY_PLATFORM_ADMIN_USER_IDS` as an explicit allowlist of provisioned Satory user UUIDs; the default is empty and denies all platform-admin access.
+- Added `require_platform_admin` in `src/satory/auth.py`. It checks the authenticated Satory user ID only; workspace owner/admin roles and external provider/model claims do not grant platform-admin privileges.
+- Added focused tests for default-deny, workspace-admin non-escalation, and explicit allowlist success.
+- Commits: configuration `f8a66cb68a5b2e2444a8f4dfe581c1fcbbd51c3a`, auth guard `c3340d2068f4b5d7c35b779e4f5e05aac943e3e8`, tests `2de5e32b3f2ab05813b54b131b7ec35dbf3864d6`.
+- No moderation routes call this guard yet; no queue/actions, moderation audit table or UI were added in this slice.
+- Deployment must explicitly map only the owner and Irisha to their verified provisioned Satory UUIDs. The actual UUIDs are not known/verified here; keep the allowlist empty until provisioned identity mapping is confirmed.
+- Exact-head workflow lookup for `2de5e32b3f2ab05813b54b131b7ec35dbf3864d6` returned no runs. Tests have not been executed here; do not claim CI validation.
+- PR #2 remains Draft/open/unmerged.
