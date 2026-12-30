@@ -675,3 +675,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added focused Python and Playwright regressions for English-only names and residential building parts.
 - Code commits: `088a6f94f9af6e26f5368accfc3037b0bd882b95`, `30caa91fdb9f4f98d57c817c2927479902d7da9d`, `52bc01544a3a45bb20b3fc1905902989cf9bfa27`, `c128fcd1bf415a5fc1ec2eca755f75e7341b9c93`.
 - Prior handoff-only CI #780 (`52763352442`) passed all four jobs on parent head `a3eacbbbbeb13ab61c2936d557a56b58fb79cd93). The code changes above are newer and await exact-head CI.
+
+
+## AI Gateway provider registry — 30 December 2026
+
+- Added typed AI model/provider configuration under `SATORY_AI_PROVIDERS`, with API keys represented as Pydantic `SecretStr`, HTTPS required for cloud providers, internal HTTP allowed for local inference, unique model IDs and model/provider cost-tier consistency checks.
+- Added `SATORY_AI_ZERO_COST=true` as the default. The provider registry exposes only enabled/configured providers and filters model entries to `free` and `local` tiers in zero-cost mode; paid models become visible only when the operator explicitly disables zero-cost mode.
+- Added authenticated `GET /api/v1/ai/providers`, returning safe provider/model metadata without credentials.
+- Wired the API container to the new environment settings and documented an Ollama + NVIDIA NIM configuration example.
+- Added focused tests for zero-cost filtering, paid-mode visibility, missing credentials, disabled providers, local HTTP endpoints, HTTPS-only cloud endpoints, duplicate model IDs, tier validation, authentication and secret redaction.
+- This is a provider registry/configuration foundation only. Chat completions, routing/fallback execution, usage/cost accounting, and encrypted user/workspace-scoped BYO paid API-key management are not yet implemented. User-provided paid credentials must not be stored in shared environment configuration.
+- Code commits: `e22fbd2d79c8cf97c8cac56fa80de77f77d9ebf0`, `90c6fbf9bf5df5407fc01cf5c39aa7fc43a77d53`, `d87692c1f4e84e110e95ffcbe4fd58647ce08d02`, `4683f6ea82ef9fe466c8038a351b7e729e8af789`, `45520964f18f7f81943d28d94ae99e83056d9a48`, `09d165b0e71265a8dcf14b3161db54706fd20bb8`, `6a170930afd80ca65e94d8b1dbab260fb57a9a0b`, `8b083d65f622c37a4facdd1e2f982a65ad121381`.
+- Exact-head CI run #791 (`52772114113`) was pending at handoff update time. Do not mark the increment validated until Python/Ruff/pytest, frontend, browser and PostgreSQL jobs all pass.
