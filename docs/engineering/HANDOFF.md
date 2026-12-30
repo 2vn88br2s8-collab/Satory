@@ -413,3 +413,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Updated the static IMF client fixture to the current CPI dimensions (`COUNTRY`, `INDEX_TYPE`, `COICOP_1999`, `TYPE_OF_TRANSFORMATION`, `FREQUENCY`, `TIME_PERIOD`) and updated the persistence assertions to the new dataset key and 14 dimension rows across two observations.
 - Commits: integration fixture `ee3d04e`; final legacy SQL assertion cleanup `9d25364`. Exact-head CI is required again.
 - This CI failure was a test-fixture mismatch, not a production IMF request failure. Live IMF response validation and globe browser/CORS checks remain open.
+
+
+## Exact-head CI result — 30 December 2026
+
+- CI #633 passed all three jobs on feature head `2886c63ffa03a4cf0d396c92f12cf05467258033`: Python (Ruff + pytest), frontend production build, and PostgreSQL 16/PostGIS schema plus persistent ingestion integration.
+- The passing database integration includes the current IMF CPI synthetic endpoint, its documented dimension order, scheduler admission and duplicate-snapshot persistence assertions.
+- No live IMF observation request or globe browser/CORS validation is claimed. PR #2 remains Draft until those release gates are completed.
