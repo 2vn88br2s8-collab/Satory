@@ -232,22 +232,20 @@ Set `SATORY_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte 
 Important limitation: stored BYO keys are not yet connected to chat execution. The router still uses operator-configured provider credentials; user-key resolution, user consent, usage/cost ledger, quotas and spending caps are the next security gates. No user-paid request is made by merely saving a key.
 
 
-## Fact-checking sources
+## Fact-checking integrations
 
-The authenticated read-only `GET /api/v1/fact-check/search` endpoint searches publisher-authored ClaimReview records through Google Fact Check Tools. It preserves each publisher's own rating and never converts the result into a Satory truth verdict.
+The authenticated read-only endpoints provide two distinct operations:
 
-The source registry migration also catalogs RSS endpoints for FactCheck.org (`https://www.factcheck.org/feed/`), Snopes (`https://www.snopes.com/fact-check/feed/`), and Full Fact (`https://fullfact.org/feed/`). PolitiFact's `https://www.politifact.com/rss/all/` endpoint is cataloged as degraded pending a successful live check. These entries are deliberately created as candidates with disabled endpoints and unreviewed retention policies: ingestion is not activated until the source's current terms, robots policy, retention, and reuse rights are reviewed. Once approved, the existing RSS/Atom worker, bounded XML parser, DNS-pinned transport, raw-object storage, and deduplication pipeline can process them without a new fetcher.
+- `GET /api/v1/fact-check/search?q=...` returns publisher-authored ClaimReview records from Google Fact Check Tools.
+- `GET /api/v1/fact-check/match?q=...` searches ClaimReview and ranks candidate records by normalized token overlap with the submitted claim or news headline. Each candidate includes a similarity score, algorithm identifier and explicit explanation that text similarity is not fact confirmation.
 
+Both operations preserve each publisher's own rating, review date and source URL. Satory does not create a unified truth verdict. A missing match does not prove a claim true or false. The matcher is intentionally lexical and language-agnostic; it is a candidate-discovery aid, not semantic entailment, event identity resolution or evidence corroboration. The Google API key is configured through `SATORY_GOOGLE_FACT_CHECK_API_KEY`; without it, requests fail closed with HTTP 503.
 
-### Fact-checking integrations
+The source catalog is deliberately conservative:
 
-The authenticated `GET /api/v1/fact-check/search` endpoint searches publisher-authored ClaimReview records through Google Fact Check Tools. It preserves each publisher's own rating, review date and link; Satory does not produce a unified truth verdict.
-
-The fact-check source catalog is deliberately conservative:
-
-- **FactCheck.org:** feed catalogued but disabled. Its copyright policy allows online republication subject to attribution, a prominent link and notification; obtain and record the required approval/notification before enabling the current raw-feed storage pipeline.
+- **FactCheck.org:** official feed catalogued but disabled. Its copyright policy requires attribution, a prominent link and notification before republication; obtain and record the required approval before enabling the current raw-feed storage pipeline.
 - **Snopes:** source blocked for automated ingestion. Its terms prohibit automated copying/storage and it states that no public API is available; use direct links only unless a written data license is obtained.
 - **Full Fact:** candidate only; the publisher reserves copyright and asks users to request a license.
 - **PolitiFact:** source blocked for database ingestion. Its terms prohibit storing/archiving significant portions or creating a database from site content. Its official RSS feed is catalogued but disabled.
 
-All source endpoints remain disabled; no article text or feed payload is stored from these publishers. The source registry records the official terms URL, policy note and robots review state. Re-evaluate terms before changing any source to enabled. This is an engineering policy gate, not a legal opinion.
+All catalogued source endpoints remain disabled. No publisher feed payload or article text is ingested. The registry records official terms URLs, policy notes and robots review state. Re-evaluate terms before changing a source to enabled. This is an engineering policy gate, not a legal opinion.
