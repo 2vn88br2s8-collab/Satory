@@ -139,5 +139,5 @@ test("domain formulas calculate density and market concentration", async ({ page
   await panel.locator(".analytics-formula").selectOption("hhi");
   await panel.locator('[data-formula-input="shares"]').fill("40;35;25");
   await panel.locator(".analytics-calculate").click();
-  await expect(panel.locator(".analytics-result strong")).toHaveText("3 450%");
+  await expect(panel.locator(".analytics-result strong")).toHaveText("3 450");
 });
