@@ -108,7 +108,7 @@ _PROVIDERS = (
         "https://www.fao.org/faostat/en/docs/redoc-static.html",
         "bearer_token",
         "candidate",
-        "2026 API portal documents bearer-authenticated domain queries and CSV/JSON outputs. A bounded read-only CSV transport client is implemented; canonical normalization and worker dispatch are not yet wired. Use explicit domain slices only. Bulk archives are intentionally unsupported; verify applicable FAO terms and dataset-specific reuse rights before storage or redistribution.",
+        "2026 API portal documents bearer-authenticated domain queries and CSV/JSON outputs. A bounded read-only CSV transport, canonical observation adapter, policy-gated service, and worker dispatch are implemented. The endpoint remains candidate-only until a reviewed source policy and a worker-side bearer token are configured. Use explicit domain slices only. Bulk archives are intentionally unsupported; verify applicable FAO terms and dataset-specific reuse rights before storage or redistribution.",
     ),
     StatisticalProvider(
         "who_gho", "Global Health Observatory", "World Health Organization",
