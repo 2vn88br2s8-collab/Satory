@@ -7,6 +7,7 @@ truth verdict.
 
 import re
 from typing import Annotated, Any
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
