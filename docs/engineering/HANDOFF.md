@@ -85,3 +85,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Corrected Ruff line-length issues in the new OECD/UNdata PostgreSQL integration fixture. Commit: `8c0d4cf5f5b3ef032bab07a7300879a746057d3d`.
 - Re-fetched the verifier and checked all its lines are at most 100 characters; confirmed both endpoint IDs are seeded and both formats appear in repository/scheduler allowlists and worker dispatch.
 - This is a source-level inspection only, not a substitute for Ruff, pytest or PostgreSQL execution. Await fresh CI.
+
+## FRED optional-token worker integration — 30 December 2026
+
+- Added optional `Settings.fred_api_token`, populated from `SATORY_FRED_API_TOKEN`; no credential is stored in Git or required to start the worker.
+- Added `fred_v2_release_json` to the policy-gated endpoint lookup and scheduler allowlists.
+- Wired `FREDIngestionService` and `FREDClient` into worker dispatch. An enabled FRED endpoint without a configured token will fail explicitly at fetch time; all other providers remain independent.
+- Commits: `9cfda059e163d7815ac311f214ca9ed96c9f55aa`, `c066a2731f4ab6e6be984fde7d1a414e09600ae3`, `4c6196341d3af41e6bf67ec3135aa22e07745059`, `d90a935c6154b77f6b0578ad44aaf95dbbe4ea9a`.
+- Source-level check confirms the setting, both allowlists and worker dispatch are present; no Ruff/pytest/PostgreSQL CI has run for this head. FRED endpoint persistence and token configuration still need CI coverage.
