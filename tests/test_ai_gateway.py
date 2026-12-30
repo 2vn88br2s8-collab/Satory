@@ -311,3 +311,40 @@ async def test_chat_router_uses_explicit_tenant_credential_override():
 
     assert captured["authorization"] == "Bearer tenant-owned-key"
     assert result.content == "BYO key used"
+
+
+@pytest.mark.asyncio
+async def test_chat_router_never_sends_tenant_credentials_to_local_provider():
+    provider = AIProviderConfig(
+        id="local",
+        name="Local provider",
+        kind="local",
+        base_url="http://ollama:11434/v1",
+        requires_api_key=False,
+        models=[AIModelConfig(id="local-model", name="Local model", cost_tier="local")],
+    )
+    transport = httpx.MockTransport(lambda _: pytest.fail("no request"))
+    async with httpx.AsyncClient(transport=transport) as client:
+        router = AIChatRouter([provider], client, zero_cost=True)
+        with pytest.raises(AIProviderError, match="Tenant credentials"):
+            await router.complete(
+                provider_id="local",
+                model_id="local-model",
+                messages=[AIChatMessage(role="user", content="Analyze")],
+                credential_override=SecretStr("tenant-secret"),
+            )
+
+
+@pytest.mark.asyncio
+async def test_chat_router_rejects_untyped_or_empty_tenant_credentials():
+    transport = httpx.MockTransport(lambda _: pytest.fail("no request"))
+    async with httpx.AsyncClient(transport=transport) as client:
+        router = AIChatRouter([_provider()], client, zero_cost=True)
+        for override in ("tenant-secret", SecretStr("")):
+            with pytest.raises(AIProviderError, match="Tenant credentials"):
+                await router.complete(
+                    provider_id="sample",
+                    model_id="free-model",
+                    messages=[AIChatMessage(role="user", content="Analyze")],
+                    credential_override=override,
+                )
