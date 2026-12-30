@@ -2,7 +2,6 @@ from hashlib import sha256
 from time import time
 from uuid import uuid4
 
-from redis import Redis
 
 
 _CHECK_SCRIPT = """
