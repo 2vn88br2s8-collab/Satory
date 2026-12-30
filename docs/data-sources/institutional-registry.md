@@ -203,3 +203,22 @@ Implemented:
 - Synthetic integration verifies release snapshot, two monthly observations, exact decimal, missing value, copyright metadata, six dimensions per observation and idempotent repeat.
 - GitHub Actions run [#510](https://github.com/2vn88br2s8-collab/Satory/actions/runs/52622405773) passed Python/Ruff, frontend build and PostgreSQL integration.
 - Live FRED API access has not been tested; FRED API v2 snapshots preserve what Satory observed on each pull, not a complete historical vintage service.
+
+
+## National CKAN catalogue adapters — initial five-country coverage
+
+A reusable, read-only CKAN Action API adapter now supports a curated host allowlist and bounded `package_search` pagination. It stores catalogue metadata snapshots, not dataset contents; resource URLs are metadata only and are never fetched by this adapter. Each dataset's own licence, publisher and resource metadata are preserved.
+
+| Country | Portal | Official API endpoint | Notes |
+|---|---|---|---|
+| United Kingdom | [data.gov.uk](https://www.data.gov.uk/) | `https://data.gov.uk/api/3/action/package_search` | Central/local public body catalogue |
+| Canada | [Open Government Portal](https://open.canada.ca/) | `https://open.canada.ca/data/en/api/3/action/package_search` | Federal portal; provincial/municipal portals may be separate |
+| New Zealand | [data.govt.nz](https://www.data.govt.nz/) | `https://catalogue.data.govt.nz/api/3/action/package_search` | Official documentation confirms CKAN Action API and dataset-level licences |
+| Australia | [data.gov.au](https://data.gov.au/) | `https://data.gov.au/data/api/3/action/package_search` | Catalogue/harvest metadata; check each publisher and licence |
+| United States | [Data.gov](https://data.gov/) | `https://catalog.data.gov/api/3/action/package_search` | Catalogue metadata and resource links, not the underlying dataset payload |
+
+- The New Zealand API documentation explicitly states that API data/metadata carry the same licence as the downloadable dataset and describes CKAN metadata and DataStore APIs. Its terms permit API access but do not guarantee completeness, accuracy or availability. [API overview](https://www.data.govt.nz/catalogue-guide/using-data-govt-nz-apis/about-data-govt-nz-apis), [terms and usage](https://data.govt.nz/catalogue-guide/using-data-govt-nz-apis/dos-and-donts-of-using-the-data-govt-nz-api).
+- Data.gov's CKAN documentation states that the catalogue contains dataset metadata and URLs, not the underlying dataset content. [Data.gov CKAN API guide](https://data.gov/old-user-guide/).
+- CKAN's Action API supports paginated package search; each deployment may customize its schema/extensions. [CKAN API guide](https://docs.ckan.org/en/2.11/api/index.html).
+- All five candidates remain disabled pending endpoint reachability, policy and per-dataset licence checks. The adapter never treats a portal-wide licence as applying to every dataset.
+- The Australia endpoint path is included in the allowlist based on the current portal's CKAN API convention; live API reachability remains to be verified from deployment CI.
