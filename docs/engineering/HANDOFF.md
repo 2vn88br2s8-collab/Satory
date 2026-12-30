@@ -147,3 +147,14 @@
 - Follow-up formatting commit: `ac2eadee28b3a54761c46aa26f2157b6c6729a97` (Ruff line-length compliance).
 
 - Endpoint cross-check: corrected the IMF, OECD and UNdata API roots in the catalogue to match the base URLs used by the existing clients (`sdmxcentral.imf.org/sdmx/v2`, `sdmx.oecd.org/public/rest`, and `data.un.org/legacy/ws/rest/data`). Commit: `aa38d52337d7d6bb6e06ebec19a76d0d3ab9f26b`.
+
+
+## ILOSTAT adapter and WHO endpoint review — 30 December 2026
+
+- Added `src/satory/ilostat.py`: bounded read-only ILOSTAT SDMX CSV client with explicit flow/key/provider selection, optional time bounds, maximum observations/bytes, fixed HTTPS host, DNS pinning, redirect rejection and typed fetch errors.
+- Added `tests/test_ilostat.py` covering CSV normalization, empty values, malformed/duplicate headers, row and byte limits, query construction, selector validation, redirects and error handling.
+- ILOSTAT remains `candidate`: a client exists, but source-policy approval and persistence mapping are still pending; no endpoint is enabled automatically.
+- WHO GHO legacy OData was downgraded to `review_required` and its legacy API endpoint removed from the active catalogue because WHO says the endpoint is deprecated and directs users to the newer World Health Data Hub/xMart API. Do not integrate the legacy endpoint.
+- Official references: ILO SDMX REST API guide (https://www.ilo.org/resource/other/ilostat-sdmx-user-guide), production base URL https://sdmx.ilo.org/rest; WHO legacy/deprecation notice (https://www.who.int/data/gho/legacy?target=DATASOURCE), WHO xMart OData documentation (https://extranet.who.int/xmart4/docs/xmart_api/use_API.html).
+- Commits: ILOSTAT client `00d4bbae893a2d42b3549b46e08961427957e093`; tests `6cf108d9a35e3847f78a687bdec4bbb310455653`; identifier fix `9e7ce38d97acf46da1378b89f8df623302a7b387`; catalog correction `257c3b5cd05c4719ac799571f68c97787807c73d`; final formatting and readiness notes `598ec2af23a17fecb0ec634d51ddc032c589efbb`, `e24a1dd05d2843fc2a339a197673ce62d82c4150`.
+- Tests have not been executed in this environment. Exact-head CI must pass before validation claims. PR #2 remains Draft/open/unmerged.
