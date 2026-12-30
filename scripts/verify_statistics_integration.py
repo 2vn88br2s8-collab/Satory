@@ -685,16 +685,16 @@ async def run_check() -> None:
                      WHERE source_id = :source_id AND external_code = 'IMF.STA:CPI'),
                     (SELECT count(*) FROM osint.dataset_versions dv
                      JOIN osint.datasets d ON d.id = dv.dataset_id
-                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS'),
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:CPI'),
                     (SELECT count(*) FROM osint.observations o
                      JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
                      JOIN osint.datasets d ON d.id = dv.dataset_id
-                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS'),
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:CPI'),
                     (SELECT count(*) FROM osint.observation_dimensions od
                      JOIN osint.observations o ON o.id = od.observation_id
                      JOIN osint.dataset_versions dv ON dv.id = o.dataset_version_id
                      JOIN osint.datasets d ON d.id = dv.dataset_id
-                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS')"""
+                     WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:CPI')"""
             ),
             {"source_id": APPROVED_SOURCE_ID},
         ).one()
