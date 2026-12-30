@@ -234,4 +234,4 @@ def test_event_source_coverage_groups_exact_content_hashes_without_claiming_orig
     assert group["publisher_count"] == 2
     assert group["origin_status"] == "unknown"
     assert all(item["origin_status"] == "unknown" for item in payload["items"])
-    assert "article_fetch_results" in connection.statement
+    assert "article_content_fingerprint" in connection.statement
