@@ -74,3 +74,12 @@
 - Updated the fake connection to retain the complete SQL statement history, preserving existing assertions and allowing both queries to be inspected. Commit: `74996f16705da313f9d09387afe86a0ef12439c5`.
 - A fresh exact-head CI run has not yet appeared; verify it before claiming the fix is green.
 - PR #2 remains Draft/open/unmerged.
+## Event coverage pagination and relation aggregation — 30 December 2026
+
+- Changed event coverage to aggregate osint.event_documents relation types and maximum relevance per document version before applying the requested publication limit. Multiple relation rows can no longer consume the publication page or hide distinct publications behind the row cap.
+- Fetches one extra unique publication to expose item_limit, items_truncated, and coverage_truncated. When truncated, source/publisher totals and duplicate/headline analysis describe only the returned subset; clients must not treat them as event-wide totals.
+- Added regression coverage for the overflow signal, complete results, aggregated relation types, and unique-publication pagination.
+- Updated README with the response semantics and partial-coverage caveat.
+- Commits: API 8a7a54cd9e4c7517c0c1a4dfee95f7997c26290d; tests 9cf163d2a7777a94108d24e316f2abe2490bb001, 198a6d46f79a4087d847f4a98720741cb4ac9f37; README 905bb9d3146ae49769c91ab534d74f319aedea24.
+- Exact-head CI has not yet been checked. Do not mark this increment validated until all required jobs pass.
+- PR #2 remains Draft/open/unmerged.
