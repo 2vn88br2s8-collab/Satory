@@ -155,6 +155,7 @@ class IMFIngestionService:
                     "components": item.component_annotations,
                     "component_values": item.component_value_annotations,
                     "dataset": item.dataset_annotations,
+                    "dimension_group": item.dimension_group_annotations,
                     "series": item.series_annotations,
                     "observation": item.observation_annotations,
                 }
