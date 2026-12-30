@@ -31,6 +31,15 @@ test("anonymous thread and feedback submissions use a short-lived guest session"
       body: JSON.stringify({ token: "opaque-test-guest-token", expires_in: 2592000 }),
     });
   });
+  // The browser smoke suite has no API server. Stub the initial feed request
+  // separately so it cannot fall through to Vite's unavailable API proxy.
+  await page.route("**/api/v1/community/threads?limit=30", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [] }),
+    });
+  });
   await page.route("**/api/v1/community/threads", async (route) => {
     calls.push({
       path: new URL(route.request().url()).pathname,
