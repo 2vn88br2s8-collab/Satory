@@ -178,3 +178,23 @@ The globe is a visualization and exploration surface, not the canonical data sto
 - The closed field indicates the event lifecycle status, but the provider notes that it may not precisely represent the absolute end.
 - Keep EONET category/source references and original event URL with each ingested record; do not convert curated metadata into an independently verified incident.
 - Current CI fixture is synthetic. It validates parsing and persistence shape, not live NASA connectivity or real-world event accuracy.
+
+
+## 9. Industrial facilities, mineral resources and economic zones
+
+These are candidate/live map sources, not a claim of complete global coverage. Preserve source date, location precision, status and licence per feature.
+
+| Layer | Provider / dataset | Access | Coverage and limitations |
+|---|---|---|---|
+| Industrial facilities | [OpenStreetMap](https://www.openstreetmap.org/) via [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | Viewport-bounded Overpass QL query | Industrial/factory, works, petroleum wells and power plants. Global community map; completeness varies by country. Ways/relations represented by centre coordinates. ODbL attribution and usage policy apply; cache and throttle. |
+| Industrial facilities — curated | [Oxford GeoAsset](https://sustainablefinance.ox.ac.uk/research/spatial-finance/geoasset-databases/) | Download datasets | Cement (3,117), iron & steel (1,598), pulp & paper (3,403), petrochemicals (303 ethylene and 295 base chemical facilities in Europe/North America); sector-specific coverage, not all factories. |
+| Industrial and energy assets | [Global Energy Monitor](https://globalenergymonitor.org/) / [GEM Ownership API](https://api.globalenergymonitor.org/openapi.json) | Tracker downloads and paginated API | Power, coal, oil/gas, iron/steel, cement, chemicals, mines and pipelines. Explicit capacity thresholds, status definitions and exact/approximate location distinctions. Do not download the entire catalogue into the browser. |
+| Critical mineral resources | [USGS Global Distribution of Selected Mines, Deposits, and Districts](https://www.usgs.gov/data/global-distribution-selected-mines-deposits-and-districts-critical-minerals) | [ArcGIS FeatureServer point layer](https://energy.usgs.gov/arcgis/rest/services/Hosted/Global_distribution_of_selected_critical_minerals/FeatureServer/2) | Selected mines, deposits, districts and regions for 22 mineral groups; mostly 2017-era source data and some approximate locations. Public domain / CC0 data release. |
+| Special economic zones | [World Bank Global Special Economic Zones](https://datacatalog.worldbank.org/search/dataset/0037742/special-economic-zones-sez) | [ArcGIS FeatureServer point layer](https://services.arcgis.com/iQ1dY19aHwbSDYIF/ArcGIS/rest/services/Special_Economic_Zones_(SEZ)/FeatureServer/0) | 586 researched zones in the 2021 dataset, a subset of estimated 3,500–4,000 global zones. CC BY 4.0. Point geometry only; not legal boundaries. |
+
+### Globe implementation notes — 30 December 2026
+
+- Added independent Cesium toggles for industrial facilities, critical mineral resources and special economic zones.
+- Industrial facilities are fetched from Overpass for the current regional viewport (maximum 18 degrees); two public instances are tried sequentially. Ways/relations are shown at centre points.
+- USGS mineral points and World Bank SEZ points are loaded only when enabled.
+- Frontend requests are a prototype. Production should use Satory ingestion, caching, PostGIS viewport queries and provider-specific freshness/licence metadata. Browser/CORS and performance validation remain required.
