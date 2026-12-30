@@ -243,3 +243,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Evidence: IMF documentation examples specify annual `2016`, quarterly `2016-Q1`, monthly `2016-M1`, daily `2016-01-01`; an IMF SDMX 3.0 example uses `startPeriod=2020`. Sources: https://www-ics.imf.org/Public/PDF/Global%20SDMX%20Submissions%20-%20How%20to.pdf and https://bd-econ.com/imfapi3.html.
 - Latest test-code commit: `b55f47d7fdd925260ce1fe4725c0a829b43dd704`. Tests were authored but not executed. No current-head CI run has been observed.
 - PR #2 remains draft. Continue to hold merge and production enablement pending fresh CI and official IMF response validation.
+
+
+## IMF SDMX period regex correction — 30 December 2026
+
+- A follow-up source review found the period patterns in the prior implementation had doubled backslashes inside raw regex strings. This meant annual/monthly/quarterly/daily labels were not actually matching, despite the intended formats and tests being present.
+- Corrected the raw regexes in `src/satory/imf_data.py` and `src/satory/imf_service.py` to use single regex escapes (`\d`), restoring the intended period parsing and date-bound conversion.
+- Commits: `169aceef8f0d1184416f294de8dee5000fd4ddfa` (client) and `cf450b755469466de9d125409d5c75ed3757923c` (service).
+- Existing tests cover annual, quarterly, monthly, ISO-month and daily labels, monthly ordering, and leap-day conversion. They have not been executed; this is a source-review correction, not a test-pass claim.
+- Current PR #2 remains draft. The connected GitHub integration exposes no workflow-dispatch action, and no current-head CI run has been observed. Run full Python, frontend and PostgreSQL CI against the latest feature head before merge; official IMF response validation remains required before enabling production IMF endpoints.
