@@ -74,7 +74,7 @@ class ShadeDockerEngine:
             f"SHADE_TOR_TRANSPORT={transport}",
         ]
         if bridge_lines:
-            gateway_env.append("SHADE_BRIDGE_LINES=" + "\\n".join(bridge_lines))
+            gateway_env.append("SHADE_BRIDGE_LINES=" + "\n".join(bridge_lines))
         await self._request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
