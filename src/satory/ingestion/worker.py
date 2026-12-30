@@ -12,6 +12,8 @@ from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatStatisticsClient
 from satory.eurostat_service import EurostatIngestionService
+from satory.faostat import FAOSTATDataClient
+from satory.faostat_service import FAOSTATIngestionService
 from satory.fred import FREDClient
 from satory.fred_service import FREDIngestionService
 from satory.ilostat import ILOSTATDataClient
@@ -113,6 +115,14 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             object_store,
             UNDataClient(client=client),
         )
+        faostat_service = FAOSTATIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            settings.faostat_api_token.get_secret_value()
+            if settings.faostat_api_token else None,
+            FAOSTATDataClient(client=client),
+        )
         ilostat_service = ILOSTATIngestionService(
             repository,
             statistics_repository,
@@ -202,6 +212,7 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                             "undata_sdmx_csv": undata_service,
                             "imf_sdmx3_json": imf_service,
                             "ilostat_sdmx_csv": ilostat_service,
+                            "faostat_csv": faostat_service,
                             "worldbank_json": world_bank_service,
                             "ckan_catalog_json": ckan_service,
                         },
