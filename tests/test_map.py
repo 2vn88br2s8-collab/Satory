@@ -3,9 +3,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 import satory.main as main
 from satory.map import PostgresMapService
+from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 
 
 class FakeResult:
@@ -297,9 +299,6 @@ def test_osm_map_endpoint_fails_closed_when_shared_limiter_is_unavailable(monkey
 
 
 def test_readiness_fails_when_shared_rate_limiter_is_unavailable(monkeypatch):
-    from redis.exceptions import ConnectionError as RedisConnectionError
-    from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
-
     class UnavailableRedis:
         def ping(self):
             raise RedisConnectionError("redis unavailable")
