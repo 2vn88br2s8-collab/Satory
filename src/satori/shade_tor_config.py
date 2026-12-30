@@ -72,8 +72,8 @@ def build_tor_transport_directives(
         return ()
 
     validated = tuple(_validate_bridge_line(line, selected) for line in bridge_lines)
-    if selected is TorTransport.OBFS4 and not validated:
-        raise TorTransportConfigError("obfs4 mode requires at least one bridge")
+    if not validated:
+        raise TorTransportConfigError(f"{selected.value} mode requires at least one bridge")
 
     plugin = (
         "ClientTransportPlugin obfs4 exec /usr/bin/obfs4proxy"
