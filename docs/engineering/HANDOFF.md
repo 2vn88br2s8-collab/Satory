@@ -721,3 +721,15 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI #826 (run ID `52777517294`) passed Python/Ruff/pytest, frontend and browser; PostgreSQL schema migration passed but the RLS fixture failed because the shared-key test row omitted its required `workspace_id`. Corrected the fixture in `6ffe63f6e4cf79e6f67e69d9fe53cf06ef2f8a6e`; a new exact-head CI run is required.
 - Follow-up source inspection found the two personal-key fixture tuples also needed an explicit `NULL` for the newly added `workspace_id` column. Corrected both rows in `3bdce3b3cca97c54cda6f112d03e33b0373691c9`; prior CI #828 is superseded, so validate the newest head only.
 - CI #830 passed Python/Ruff/pytest and frontend; PostgreSQL schema verification passed, but the extended RLS script had malformed dollar-quote terminators on its two DO blocks. Corrected both terminators in `ef2430fb54ab803a984eeaee0c9818628c1bbdae` and `65bc08a3e1af8e37e9d266275036f3c07930b90a`. A fresh exact-head CI run must validate the full RLS fixture.
+
+
+## AI BYO credential resolution foundation — 30 December 2026
+
+- Exact-head CI #833 (run ID `52778558217`) passed all four jobs on code head `271a73f90bc1ba5afca07a7e9891844a04db6faa`: Python/Ruff/pytest, frontend build, Chromium browser smoke and PostgreSQL schema/ingestion job.
+- Added `resolve_ai_credential` in `src/satory/ai_credentials.py`. It queries only the authenticated request's RLS-visible personal and workspace rows, prefers the caller's personal key, then an authorized workspace key, and decrypts only the selected row. It returns a `SecretStr` plus scope metadata; it never falls back to an operator key.
+- Extended `AIChatRouter.complete` with an internal-only credential override. The selected secret is used only in the provider Authorization header; the configured operator key remains the fallback when no override is supplied.
+- Added focused tests for personal-over-workspace precedence, workspace-key resolution, and router use of an explicit tenant credential.
+- Commits after #833: resolver `1b209f232df38c5d3539e15c974f425a99a071b9`; resolver tests `b48f8770fee40e70984e854191e10bdfa27a2f43`; router override `960e0aa08e034da1eaeb6ab25caf844908069cb4`; router test/latest head `840d3c2de875579a77fb77ed7aed548dd78912fb`.
+- Important: this is a resolution/transport foundation, not a user-facing execution path. No public endpoint currently invokes the resolver and router together. Paid execution remains unavailable to ordinary users pending explicit external-data consent, per-user/workspace quotas and spend caps, durable usage/cost ledger, and auditable authorization. ZERO-COST remains the default and must never silently fall back to a paid model.
+- CI #833 validates the preceding head only. No exact-head CI run has yet been returned for `840d3c2de875579a77fb77ed7aed548dd78912fb`; do not mark the new resolver/router override increment validated until all four jobs pass.
+- PR #2 remains Draft/open/unmerged.
