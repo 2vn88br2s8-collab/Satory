@@ -178,3 +178,88 @@ The globe is a visualization and exploration surface, not the canonical data sto
 - The closed field indicates the event lifecycle status, but the provider notes that it may not precisely represent the absolute end.
 - Keep EONET category/source references and original event URL with each ingested record; do not convert curated metadata into an independently verified incident.
 - Current CI fixture is synthetic. It validates parsing and persistence shape, not live NASA connectivity or real-world event accuracy.
+
+
+## 9. Industrial facilities, mineral resources and economic zones
+
+These are candidate/live map sources, not a claim of complete global coverage. Preserve source date, location precision, status and licence per feature.
+
+| Layer | Provider / dataset | Access | Coverage and limitations |
+|---|---|---|---|
+| Industrial facilities | [OpenStreetMap](https://www.openstreetmap.org/) via [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | Viewport-bounded Overpass QL query | Industrial/factory, works, petroleum wells and power plants. Global community map; completeness varies by country. Ways/relations represented by centre coordinates. ODbL attribution and usage policy apply; cache and throttle. |
+| Industrial facilities — curated | [Oxford GeoAsset](https://sustainablefinance.ox.ac.uk/research/spatial-finance/geoasset-databases/) | Download datasets | Cement (3,117), iron & steel (1,598), pulp & paper (3,403), petrochemicals (303 ethylene and 295 base chemical facilities in Europe/North America); sector-specific coverage, not all factories. |
+| Industrial and energy assets | [Global Energy Monitor](https://globalenergymonitor.org/) / [GEM Ownership API](https://api.globalenergymonitor.org/openapi.json) | Tracker downloads and paginated API | Power, coal, oil/gas, iron/steel, cement, chemicals, mines and pipelines. Explicit capacity thresholds, status definitions and exact/approximate location distinctions. Do not download the entire catalogue into the browser. |
+| Critical mineral resources | [USGS Global Distribution of Selected Mines, Deposits, and Districts](https://www.usgs.gov/data/global-distribution-selected-mines-deposits-and-districts-critical-minerals) | [ArcGIS FeatureServer point layer](https://energy.usgs.gov/arcgis/rest/services/Hosted/Global_distribution_of_selected_critical_minerals/FeatureServer/2) | Selected mines, deposits, districts and regions for 22 mineral groups; mostly 2017-era source data and some approximate locations. Public domain / CC0 data release. |
+| Special economic zones | [World Bank Global Special Economic Zones](https://datacatalog.worldbank.org/search/dataset/0037742/special-economic-zones-sez) | [ArcGIS FeatureServer point layer](https://services.arcgis.com/iQ1dY19aHwbSDYIF/ArcGIS/rest/services/Special_Economic_Zones_(SEZ)/FeatureServer/0) | 586 researched zones in the 2021 dataset, a subset of estimated 3,500–4,000 global zones. CC BY 4.0. Point geometry only; not legal boundaries. |
+
+### Globe implementation notes — 30 December 2026
+
+- Added independent Cesium toggles for industrial facilities, critical mineral resources and special economic zones.
+- Industrial facilities are fetched from Overpass for the current regional viewport (maximum 18 degrees); two public instances are tried sequentially. Ways/relations are shown at centre points.
+- USGS mineral points and World Bank SEZ points are loaded only when enabled.
+- Frontend requests are a prototype. Production should use Satory ingestion, caching, PostGIS viewport queries and provider-specific freshness/licence metadata. Browser/CORS and performance validation remain required.
+
+## 10. Government institutions and Wikimapia-like place discovery
+
+| Layer | Provider | Access | Coverage / caveats |
+|---|---|---|---|
+| Government institutions | [OpenStreetMap](https://www.openstreetmap.org/) via [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) | Viewport-bounded queries for `office=government`, `government=*`, `building=government`, `amenity=townhall/courthouse/police/fire_station`, `diplomatic=embassy/consulate` | Global community mapping; coverage and tagging vary by country. A mapped building or office is not proof that the institution is currently operating. |
+| Public places and landmarks | [OpenStreetMap](https://www.openstreetmap.org/) via Overpass | Viewport-bounded queries for tourism attractions, historic sites, museums, parks, libraries, theatres, public venues, natural landmarks, airports and railway stations | Named POIs and source object links; not exhaustive. Preserve OSM object ID and attribution. |
+| Entity enrichment | [Wikidata Query Service](https://query.wikidata.org/) | SPARQL endpoint, preferably queried from a cached backend | Multilingual labels, official websites, coordinates and linked identifiers where contributed. Coverage is uneven; not a substitute for official registers. |
+| Community place polygons and descriptions | [Wikimapia API](https://wikimapia.org/api) | Place.Getbyarea (bbox), Place.Getbyid, Place.Search; JSON/KML and geometry options; API key required | API docs describe contributor-created polygons/rectangles, place titles, categories, descriptions, photos and location. The same documentation says free access is for non-commercial use with source attribution. Review current terms and Satory's commercial status before enabling; keep key server-side. |
+
+### Implementation notes — 30 December 2026
+
+- Added independent Cesium layers for government institutions and places/landmarks.
+- Both query the current region using Overpass; government layer includes national/local government offices, government bodies, town halls, courts, police/fire and diplomatic missions (maximum 8° viewport).
+- Places layer includes tourism, historic, civic/cultural, park, selected natural, airport and railway POIs (maximum 3° viewport to keep response sizes bounded).
+- The current converter uses representative centre points for ways/relations. It exposes source object IDs/URLs and available descriptive metadata in feature properties.
+- Wikidata and Wikimapia are catalogued as follow-on enrichment/integration sources; neither is called from the browser. Wikimapia integration is blocked on API key and licence review.
+- Production follow-up: cache through backend ingestion, preserve tags/source timestamps/licences, add polygon geometry and entity deduplication, and enrich verified official names/URLs from national registers and Wikidata.
+
+## 11. Global telephone directories and public contact points
+
+| Source | Data | Access / integration | Scope and caveats |
+|---|---|---|---|
+| [OpenStreetMap](https://www.openstreetmap.org/) `phone`, `contact:phone` | Public POI phone numbers, business/institution names, categories, coordinates and addresses | Overpass API for bounded map queries; regional extracts/replication for production | Community contributed, uneven by country. OSM guidance recommends international phone format and says contact data should be attached to POIs, not private addresses. ODbL attribution and database-reuse terms apply. |
+| [Wikidata P1329](https://www.wikidata.org/wiki/Property:P1329) | Phone number statements on organizations, facilities, places and other entities | WDQS for bounded lookups; dumps for bulk processing; join by Wikidata QID/coordinates | Around 305k statements were shown in property statistics at research time; not a comprehensive directory. Property guidance asks for RFC3966-like international format and references. It can contain personal numbers; filter to organizations/facilities and require source references. |
+| National/local official directories | Ministries, municipalities, courts, public agencies, emergency services, public hospitals, schools/universities, public utilities | Country-by-country adapters for official APIs, open-data portals, bulk files or public web directories | No universal global API. Record licence, attribution, country, last updated, source URL, source record ID, category and whether a number is an organization switchboard or direct public contact. |
+| Public business registers and chambers | Public company switchboards and business contact numbers | Official open registers where published; optional chamber datasets with explicit reuse terms | Company registers do not always publish telephone numbers. Exclude private/residential subscriber data and personal mobile numbers. |
+| Commercial business-contact aggregators | Cross-border company phone records | Optional only if licence explicitly permits non-commercial reuse and redistribution | Not included in the free baseline. Validate provenance, privacy rights, coverage and export/redistribution terms before ingestion. |
+
+### Telephone data rules
+
+- Preserve original phone string, country context, extension and source. Normalize to E.164 only when country/region context makes it unambiguous; never invent a country code.
+- Keep organization switchboards, public service lines and business contact numbers distinct from personal/mobile numbers.
+- Do not ingest private residential subscriber directories or bulk personal phone lists, even if discoverable online. Non-commercial project status does not remove privacy obligations.
+- Deduplicate by normalized number + entity + source, not phone number alone (switchboards can be shared).
+- Keep provenance and licence per record; support corrections/takedown and source-specific retention.
+- Do not scrape Google Maps, Yelp or other services unless their terms and licences explicitly allow this data reuse.
+
+
+### Individual personal phone numbers — conditional, source-gated
+
+Personal numbers are not categorically excluded from the architecture. They may be ingested only when the record is explicitly published for this type of reuse with a documented lawful basis (for example, informed opt-in consent covering Satory's directory and stated purpose, or a specific statutory/public-register disclosure rule permitting the reuse). Public accessibility alone is insufficient.
+
+| Source class | Candidate data | Admission rule |
+|---|---|---|
+| Opt-in personal/professional directory | A person's submitted public work or contact number | Verify identity/control of number, explicit documented consent, exact purpose, display scope, retention period and withdrawal route. Default to professional context; do not infer home location. |
+| Statutory public registers | Licensed professionals, elected/appointed public roles, sole traders where the register lawfully publishes contact details | Record exact statute/register terms, fields legally open, reuse permissions, jurisdiction and source update policy; do not assume every field is reusable. |
+| Official public records with mandated disclosure | Public contact details of named officials or representatives | Include only fields whose publication and downstream reuse are legally permitted; distinguish official duty numbers from personal numbers. |
+| General web/social pages | Numbers visible in profiles, posts, PDFs or cached pages | Not admitted solely because they are publicly viewable. Require an explicit reuse grant or documented lawful basis and compatible source terms. |
+| Leaks, breach data, private subscriber lists, scraped messaging/contact books | Private/personal numbers | Excluded. No import, enrichment, matching or redistribution. |
+
+Every personal-number record must carry: data-subject type; source URL and record ID; jurisdiction; collection time; source licence/terms; lawful-basis code; consent evidence reference or exact legal provision; purpose; allowed display/reuse scope; retention/review date; notice status; correction/objection/withdrawal status. Keep access controls and audit logs. Do not store the full consent document in a public record; keep a restricted evidence reference. Build removal and anti-reimport handling before the first personal-number source is enabled.
+
+Ukraine-specific note: the Law on Personal Data Protection treats collection/processing and dissemination as regulated operations; dissemination generally requires the subject's consent unless a statutory exception applies. Ukraine's Open Data Law permits reuse of open data containing personal data only under specified conditions, including anonymisation, consent, publication required by law, or where restriction is prohibited by law. Verify the current official consolidated law and source-specific terms for each feed. GDPR/other national regimes may also apply. Non-commercial status alone is not sufficient.
+
+Official/legal references: [Ukraine Law 2297-VI, Personal Data Protection](https://zakon.rada.gov.ua/laws/show/2297-17#Text); [Ukraine Law 2939-VI, Access to Public Information](https://zakon.rada.gov.ua/laws/show/2939-17#Text); [GDPR Articles 5–6](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/); [OSM privacy guidance](https://wiki.openstreetmap.org/wiki/Mapping_private_information); [OSMF Terms of Use](https://osmfoundation.org/wiki/Terms_of_Use).
+
+
+### IMF SDMX 3.0 endpoint and CI fixture — 30 December 2026
+
+- Correct version selector: `+` for the latest dataflow version, yielding `/data/dataflow/{agency}/{dataflow}/+/{key}`. A current, reproducible IMF SDMX 3.0 client constructs the observation path with `version="+"`; the earlier `~` change was incorrect and has been reverted.
+- Replaced the retired legacy `IFS` CI fixture with the current `IMF.STA/CPI` dataflow and documented sample key `USA.CPI._T.IX.M`. Its dimensions are `COUNTRY`, `INDEX_TYPE`, `COICOP_1999`, `TYPE_OF_TRANSFORMATION`, and `FREQUENCY`; the CI config maps country and indicator dimensions explicitly.
+- IMF API documentation confirms SDMX 2.1/3.0 access. The current example client documents the CPI key and raw data request. These references establish request construction, not a live IMF payload received by Satory.
+- References: [IMF API](https://data.imf.org/en/Resource-Pages/IMF-API); [IMF CPI data example and dimensions](https://github.com/pedrobtz/imf.data/blob/main/vignettes/getting-started.Rmd); [client request construction](https://github.com/pedrobtz/imf.data/blob/main/R/sdmx_api.R).
+- A bounded live request to the official IMF endpoint and normalization of its actual response remain required before production activation.

@@ -1,7 +1,64 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
 
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AIModelConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    cost_tier: Literal["free", "paid", "local"]
+    supports_tools: bool = False
+    context_window: int | None = Field(default=None, ge=1, le=2_000_000)
+
+
+class AIProviderConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["local", "cloud"]
+    base_url: str = Field(min_length=8, max_length=500)
+    api_key: SecretStr | None = None
+    requires_api_key: bool = True
+    enabled: bool = True
+    models: list[AIModelConfig] = Field(min_length=1, max_length=100)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str, info) -> str:
+        parsed = urlsplit(value)
+        allowed_schemes = {"https"} if info.data.get("kind") == "cloud" else {"http", "https"}
+        if (
+            parsed.scheme not in allowed_schemes
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("AI provider URL must be an absolute safe HTTP(S) base URL")
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def validate_model_tiers(self):
+        if self.kind == "local" and any(
+            model.cost_tier == "paid" for model in self.models
+        ):
+            raise ValueError("local provider models cannot be marked as paid")
+        if self.kind == "cloud" and any(
+            model.cost_tier == "local" for model in self.models
+        ):
+            raise ValueError("cloud provider models cannot be marked as local")
+        if len({model.id for model in self.models}) != len(self.models):
+            raise ValueError("AI model IDs must be unique within a provider")
+        return self
 
 
 class Settings(BaseSettings):
@@ -22,6 +79,10 @@ class Settings(BaseSettings):
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
+    redis_url: str | None = None
+    cors_allowed_origins: list[str] = Field(default_factory=list)
+    osm_rate_limit_requests: int = Field(default=60, ge=1, le=10_000)
+    osm_rate_limit_window_seconds: float = Field(default=60.0, gt=0, le=3600)
     object_storage_backend: str = "file"
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
@@ -36,6 +97,37 @@ class Settings(BaseSettings):
     )
     embedding_dimension: int = 1024
     embedding_batch_size: int = 16
+    fred_api_token: str | None = None
+    faostat_api_token: SecretStr | None = None
+    google_fact_check_api_key: SecretStr | None = None
+    ai_zero_cost: bool = True
+    ai_providers: list[AIProviderConfig] = Field(default_factory=list)
+    ai_credentials_encryption_key: SecretStr | None = None
+    community_session_secret: SecretStr | None = None
+    platform_admin_user_ids: set[UUID] = Field(default_factory=set)
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def validate_cors_allowed_origins(cls, origins: list[str]) -> list[str]:
+        normalized: list[str] = []
+        for origin in origins:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or "*" in parsed.netloc
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path not in {"", "/"}
+                or parsed.query
+                or parsed.fragment
+                or origin == "*"
+            ):
+                raise ValueError(
+                    "CORS origins must be exact HTTP(S) origins; wildcards are forbidden"
+                )
+            normalized.append(f"{parsed.scheme}://{parsed.netloc}")
+        return list(dict.fromkeys(normalized))
 
 
 @lru_cache

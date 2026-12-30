@@ -13,9 +13,9 @@ COPY scripts ./scripts
 RUN pip install --no-cache-dir ".[ingestion]"
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /var/lib/satory/raw \
-    && chown -R appuser:appuser /var/lib/satory
+    && mkdir -p /var/lib/satori/raw \
+    && chown -R appuser:appuser /var/lib/satori
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "satory.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "satori.main:app", "--host", "0.0.0.0", "--port", "8000"]

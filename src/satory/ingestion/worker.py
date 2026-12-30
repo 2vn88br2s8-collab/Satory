@@ -5,8 +5,20 @@ from uuid import uuid4
 
 import httpx
 
+from satory.catalog_repository import PostgresCatalogRepository
+from satory.ckan import CKANCatalogClient
+from satory.ckan_service import CKANCatalogIngestionService
 from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
+from satory.eurostat import EurostatStatisticsClient
+from satory.eurostat_service import EurostatIngestionService
+from satory.faostat import FAOSTATDataClient
+from satory.faostat_service import FAOSTATIngestionService
+from satory.fred import FREDClient
+from satory.fred_service import FREDIngestionService
+from satory.ilostat import ILOSTATDataClient
+from satory.ilostat_service import ILOSTATIngestionService
+from satory.imf_service import IMFIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -19,9 +31,28 @@ from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.service import RSSIngestionService
 from satory.ingestion.storage import create_object_store
+from satory.oecd import OECDStatisticsClient
+from satory.oecd_service import OECDIngestionService
 from satory.search import BGE_M3_MODEL_KEY
+from satory.statistics import WorldBankIndicatorsClient
+from satory.statistics_repository import PostgresStatisticsRepository
+from satory.statistics_service import WorldBankIngestionService
+from satory.undata import UNDataClient
+from satory.undata_service import UNDataIngestionService
 
 logger = logging.getLogger("satory.worker")
+
+
+async def dispatch_source_endpoint(
+    endpoint_format: str,
+    endpoint_id,
+    *,
+    services: dict[str, object],
+    fallback_service,
+) -> None:
+    """Route one approved source endpoint to its provider ingestion service."""
+    service = services.get(endpoint_format, fallback_service)
+    await service.fetch_endpoint(endpoint_id)
 
 
 async def run_worker(*, poll_seconds: int = 5) -> None:
@@ -57,6 +88,63 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             repository,
             MultiSourceAdapter(client),
             object_store,
+        )
+        statistics_repository = PostgresStatisticsRepository(engine)
+        eurostat_service = EurostatIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            EurostatStatisticsClient(client=client),
+        )
+        fred_service = FREDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            settings.fred_api_token,
+            FREDClient(settings.fred_api_token, client=client),
+        )
+        oecd_service = OECDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            OECDStatisticsClient(client=client),
+        )
+        undata_service = UNDataIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            UNDataClient(client=client),
+        )
+        faostat_service = FAOSTATIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            settings.faostat_api_token.get_secret_value()
+            if settings.faostat_api_token else None,
+            FAOSTATDataClient(client=client),
+        )
+        ilostat_service = ILOSTATIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            ILOSTATDataClient(client=client),
+        )
+        imf_service = IMFIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+        )
+        world_bank_service = WorldBankIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            WorldBankIndicatorsClient(client=client),
+        )
+        ckan_service = CKANCatalogIngestionService(
+            repository,
+            PostgresCatalogRepository(engine),
+            object_store,
+            CKANCatalogClient(client=client),
         )
         article_service = ArticleFetchService(
             repository, object_store, PolicyAwareArticleFetcher()
@@ -113,7 +201,23 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
 
             try:
                 if job.job_type == "fetch_source":
-                    await service.fetch_endpoint(job.object_id)
+                    endpoint = repository.get_enabled_endpoint(job.object_id)
+                    await dispatch_source_endpoint(
+                        endpoint.format,
+                        job.object_id,
+                        services={
+                            "eurostat_jsonstat": eurostat_service,
+                            "fred_v2_release_json": fred_service,
+                            "oecd_sdmx_csv": oecd_service,
+                            "undata_sdmx_csv": undata_service,
+                            "imf_sdmx3_json": imf_service,
+                            "ilostat_sdmx_csv": ilostat_service,
+                            "faostat_csv": faostat_service,
+                            "worldbank_json": world_bank_service,
+                            "ckan_catalog_json": ckan_service,
+                        },
+                        fallback_service=service,
+                    )
                 elif job.job_type == "extract_document":
                     extraction.process_version(job.object_id)
                 elif job.job_type == "fetch_article":

@@ -67,6 +67,8 @@ Requirements: Docker Compose and Python 3.12+.
 
 The database container is built with PostgreSQL 16, PostGIS, and pgvector. Database ports are bound to localhost by default. The initial migration applies `database/ddl/001_initial_schema.sql`; the separate verification script checks required extensions and the expected schema footprint.
 
+Authenticated `GET /api/v1/map/osm` requests use a shared Redis-backed per-user sliding-window rate limiter when `SATORY_REDIS_URL` is configured (defaults: 60 requests per 60 seconds); configure `SATORY_OSM_RATE_LIMIT_REQUESTS` and `SATORY_OSM_RATE_LIMIT_WINDOW_SECONDS` within their validated ranges. Excess requests return HTTP 429 and `Retry-After`. Without Redis, the bounded in-memory limiter is intended only for single-process development.
+
 The API exposes liveness/readiness plus authenticated `/api/v1/me`, `/api/v1/workspace-context`, and `/api/v1/search` endpoints. Search supports lexical PostgreSQL full-text search without an embedding service, plus optional semantic and hybrid retrieval through a separately hosted Text Embeddings Inference endpoint using the pinned BGE-M3 1024-dimensional model. Search results include source/document/version provenance and only return excerpts when the recorded source redistribution policy permits them. The RSS/Atom path persists fetch runs, raw feed objects, document versions, and extraction jobs. A continuously running worker schedules only enabled sources with reviewed retention and robots policies; the PostgreSQL queue supports SKIP LOCKED claims, retry, lease renewal/recovery, and dead-letter handling. CI verifies the end-to-end ingestion path against PostgreSQL 16. Raw objects default to a persistent local Docker volume. An S3-compatible backend can be enabled with `SATORY_OBJECT_STORAGE_BACKEND=s3` and the `SATORY_S3_*` settings; configure provider lifecycle/retention policies separately. The API now validates OIDC bearer tokens and sets transaction-scoped workspace context. Configure `SATORY_OIDC_ISSUER`, `SATORY_OIDC_AUDIENCE`, and `SATORY_OIDC_JWKS_URL` (RS256), and provision each validated token subject in `osint.app_users.external_subject` before using authenticated routes. Workspace selection is supplied through `X-Workspace-ID` and verified against `workspace_members`; RLS context is set inside the same request transaction. No user is auto-provisioned, and workspace data is not exposed when OIDC is unconfigured.
 
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
@@ -110,7 +112,7 @@ The worker supports RSS/Atom and GeoJSON REST ingestion, converts feed titles/su
 
 The database bootstrap seeds three official feeds:
 
-- **Enabled:** US National Weather Service active land alerts (Atom). The API is open data, requires an identifying User-Agent, and recommends no more than one refresh every 30 seconds; Satory polls every 60 seconds.
+- **Enabled:** US National Weather Service active land alerts (Atom). The API is open data, requires an identifying User-Agent, and recommends no more than one refresh every 30 seconds; Satori polls every 60 seconds.
 - **Enabled:** USGS earthquakes for the past hour (GeoJSON REST feed). The feed index documents real-time GeoJSON feeds and the feed lifecycle policy.
 - **Candidate, disabled:** GDACS global disaster events for the past 24 hours (RSS). GDACS refreshes its feeds every six minutes; its own terms warn that automated notifications and impact estimates may contain errors and require confirmation from official sources.
 
@@ -170,3 +172,137 @@ The authenticated `GET /api/v1/map/events` endpoint returns a GeoJSON `FeatureCo
 ```
 
 The first materialized layer supports point-based GeoJSON source events. Each event is versioned and linked to its source document; map features include the source URL, source name, event time, event type, location precision and method. Bounding-box filtering uses PostGIS and supports antimeridian-crossing extents. This is a data/API layer, not yet a complete interactive map UI or full set of planned layers.
+
+### Shared API rate limiting
+
+The authenticated OSM map endpoint uses an atomic Redis-backed sliding window when `SATORY_REDIS_URL` is configured. Docker Compose starts an ephemeral Redis 7 service for local deployments with a 256 MiB memory ceiling and `volatile-lru` eviction; all limiter and cache keys have expirations, so eviction removes only disposable state. Production replicas should point the setting at a managed or separately operated Redis service with an explicit memory budget and an eviction policy compatible with expiring keys. Redis stores only short-lived hashed subject keys and request timestamps, not user identifiers or canonical Satori data. If the shared limiter is unavailable, the API returns 503 rather than silently falling back to per-process limits. Leaving `SATORY_REDIS_URL` unset enables bounded process-local rate limiting and response caching for single-process development only. The OSM response cache also uses Redis in multi-replica deployments: normalized query keys are SHA-256 hashed, entries expire after five minutes, and each serialized payload is capped at 16 MiB. Redis cache failures are fail-open to the approved Overpass upstreams; the shared rate limiter remains fail-closed. Cache contents are disposable and are not canonical data.
+
+### Live IMF SDMX 3.0 smoke test (read-only)
+
+Before enabling an IMF endpoint for ingestion, fetch and normalize a small official response without writing to the database or object storage:
+
+```bash
+python scripts/verify_imf_live.py
+```
+
+The default request uses `IMF.STA/CPI` and the `USA.CPI._T.IX.M` series key. Optional `--start-period` and `--end-period` arguments bound the requested periods. The report includes the normalized observation count, a small sample, and a SHA-256 digest of the raw response. A successful run performs zero database writes. A provider/network/authentication error is reported as `BLOCKED`, not as a successful integration test.
+
+
+### AI Gateway (initial provider registry)
+
+The authenticated `GET /api/v1/ai/providers` endpoint lists only configured, enabled models and never returns provider credentials. Configure providers with the `SATORY_AI_PROVIDERS` JSON environment variable and set `SATORY_AI_ZERO_COST=true` (the default) to hide every model marked `paid`. Models marked `free` or `local` remain eligible in zero-cost mode. Cloud provider base URLs must use HTTPS; local inference services may use internal HTTP URLs such as Ollama on the Compose network.
+
+Example provider configuration (replace placeholders; keep real keys in the uncommitted `.env` file). The `api_key` in this example is an operator-managed shared credential; omit it when users should supply their own key:
+
+```json
+[
+  {
+    "id": "ollama",
+    "name": "Local Ollama",
+    "kind": "local",
+    "base_url": "http://ollama:11434/v1",
+    "requires_api_key": false,
+    "models": [
+      {"id": "qwen2.5-coder:3b", "name": "Qwen Coder 3B", "cost_tier": "local", "supports_tools": false, "context_window": 8192}
+    ]
+  },
+  {
+    "id": "nvidia-nim",
+    "name": "NVIDIA NIM",
+    "kind": "cloud",
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "api_key": "REPLACE_WITH_SECRET",
+    "models": [
+      {"id": "nvidia-model-id", "name": "Configured NVIDIA model", "cost_tier": "free", "supports_tools": false}
+    ]
+  }
+]
+```
+
+The initial provider registry and internal OpenAI-compatible router are implemented. The router targets one explicitly selected provider/model and never silently falls back; paid models remain blocked in ZERO-COST mode and otherwise require explicit trusted server authorization.
+
+User/workspace BYO credentials can now be stored through authenticated API routes:
+- `PUT /api/v1/ai/credentials` with JSON `{"provider_id":"nvidia-nim","api_key":"..." }` creates or replaces the caller's key.
+- `GET /api/v1/ai/credentials` lists provider IDs and only the last four key characters; plaintext and ciphertext are never returned.
+- `DELETE /api/v1/ai/credentials/{provider_id}` removes the credential.
+- Without `X-Workspace-ID`, credentials belong to the authenticated user. With that header, the credential belongs to the selected workspace; only workspace owners/admins may create, replace or delete shared keys. Members may view the shared key's masked metadata.
+- Only enabled cloud providers already defined in `SATORY_AI_PROVIDERS` can receive user keys. Arbitrary user-supplied provider URLs are not accepted.
+
+Set `SATORY_AI_CREDENTIALS_ENCRYPTION_KEY` to a URL-safe/base64-encoded 32-byte key (generate with `openssl rand -base64 32`). The API encrypts keys with AES-256-GCM, random 96-bit nonces and additional authenticated data bound to provider and tenant scope. PostgreSQL applies forced row-level security to the credential table. Keep the master key stable, secret and backed up; key rotation is not yet automated. Never commit this value.
+
+Important limitation: stored BYO keys are not yet connected to chat execution. The router still uses operator-configured provider credentials; user-key resolution, user consent, usage/cost ledger, quotas and spending caps are the next security gates. No user-paid request is made by merely saving a key.
+
+
+## Fact-checking integrations
+
+The authenticated read-only endpoints provide two distinct operations:
+
+- `GET /api/v1/fact-check/search?q=...` returns publisher-authored ClaimReview records from Google Fact Check Tools.
+- `GET /api/v1/fact-check/match?q=...` searches ClaimReview and ranks candidate records by normalized token overlap with the submitted claim or news headline. Each candidate includes a similarity score, algorithm identifier and explicit explanation that text similarity is not fact confirmation.
+
+Both operations preserve each publisher's own rating, review date and source URL. Satori does not create a unified truth verdict. A missing match does not prove a claim true or false. The matcher is intentionally lexical and language-agnostic; it is a candidate-discovery aid, not semantic entailment, event identity resolution or evidence corroboration. The Google API key is configured through `SATORY_GOOGLE_FACT_CHECK_API_KEY`; without it, requests fail closed with HTTP 503.
+
+The source catalog is deliberately conservative:
+
+- **FactCheck.org:** official feed catalogued but disabled. Its copyright policy requires attribution, a prominent link and notification before republication; obtain and record the required approval before enabling the current raw-feed storage pipeline.
+- **Snopes:** source blocked for automated ingestion. Its terms prohibit automated copying/storage and it states that no public API is available; use direct links only unless a written data license is obtained.
+- **Full Fact:** candidate only; the publisher reserves copyright and asks users to request a license.
+- **PolitiFact:** source blocked for database ingestion. Its terms prohibit storing/archiving significant portions or creating a database from site content. Its official RSS feed is catalogued but disabled.
+
+All catalogued source endpoints remain disabled. No publisher feed payload or article text is ingested. The registry records official terms URLs, policy notes and robots review state. Re-evaluate terms before changing a source to enabled. This is an engineering policy gate, not a legal opinion.
+
+
+Event-linked lookup is available at authenticated, read-only `GET /api/v1/fact-check/events/{event_id}`. It reads the current event title/description from the existing event model, queries ClaimReview, and returns candidate reviews with the same transparent text-similarity score. No event-to-review association is persisted. A disagreement is surfaced only when at least two distinct publishers attach exact, normalized-identical claim text to explicitly opposite unambiguous labels (currently a conservative allowlist of true/false-style labels). Nuanced labels such as “Misleading”, “Mixed” or “Unsubstantiated” remain unclassified and are never forced into a binary direction. A surfaced disagreement means publishers' labels differ; it is not a Satori truth verdict or proof that the reviews concern the same real-world event.
+
+
+Event source coverage is available at authenticated read-only `GET /api/v1/news/events/{event_id}/coverage`. It summarizes currently linked publication versions, registered sources, publishers and event-document relation types, preserving source URLs and publication timestamps. Repeated relation rows for one document version are deduplicated. These counts describe coverage, not truth or independent corroboration; republications may share one origin. The endpoint does not create new event links or store article text. The `limit` parameter (1–100, default 50) applies to unique publication versions after relation aggregation, not raw relation rows. The response includes `item_limit`, `items_truncated`, and `coverage_truncated`; when truncated, publication/source/publisher counts and duplicate/headline analysis describe only the returned subset and must not be treated as complete event-wide totals. It also exposes `analysis_scope` (`complete_event` or `returned_subset`) and `analysis_is_complete` so downstream clients can reliably distinguish full-event analysis from analysis of the returned page. Coverage supports bounded offset pagination (`limit` 1–100, `offset` 0–10,000), returns `page_offset`, API-calculated `previous_offset`, and `next_offset`, and uses a deterministic tie-breaker. The UI uses the server-provided previous offset rather than reconstructing pagination arithmetic. A later page is always marked as a subset even when it is the final page; clients can navigate back and forward without treating one page as complete event-wide analysis. Relation types are aggregated per document version before pagination so multiple links do not consume the publication limit.
+
+
+Near-duplicate headline discovery is a separate, conservative candidate signal in event coverage. It compares normalized article headlines across distinct publishers, requires normalized titles of 48–300 characters and at least six words, at least 0.92 character-sequence similarity, and ignores pairs published more than 72 hours apart when both timestamps are known. Pairs already identified by an exact content hash are excluded from this weaker candidate list. It does not compare or expose article bodies, does not prove that two articles contain the same reporting, and never infers a common origin; every candidate keeps `origin_status: unknown` for human review. Exact SHA-256 content matches remain a separate, stronger signal.
+
+The event coverage response also exposes explicit publication-lineage edges from `osint.source_lineage`. The edge list is capped at 200 and includes `provenance_edges_truncated: true` when more records exist; clients must not interpret a truncated list as a complete provenance graph. This endpoint does not recursively traverse lineage and does not infer a canonical origin. The News workspace renders exact-content duplicate groups, probable headline matches (clearly marked for manual review), and recorded parent/child publication links. It shows separate warnings when the publication list or lineage edge list is truncated, and escapes all publisher-controlled text while allowing only HTTP(S) source links. Confidence shown on a lineage edge is the recorded relation confidence, not a Satori verification score.
+
+
+В интерфейсе coverage рядом с пагинацией показывается порядковый диапазон публикаций текущей страницы (например, «Показаны публикации 51–100») и номер страницы. Счётчик источников и издателей относится только к текущей странице; общий размер набора не выводится, поскольку API не выполняет отдельный полный COUNT-запрос.
+
+
+
+### Global statistical provider inventory
+
+`src/satory/statistical_catalog.py` maintains a typed, filterable inventory of international and national statistical providers. It currently covers the seven existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and adds discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
+
+The inventory distinguishes `implemented`, `candidate` and `review_required`; candidate records are not enabled ingestion endpoints. Use `list_statistical_providers(region=..., domain=..., status=..., query=...)` for catalogue filtering. Every real endpoint still requires its own reviewed source policy, current provider contract, licensing/retention decision, bounded transport and integration tests. Some entries intentionally have no API root because only a public discovery page is established; do not infer an API from a landing page.
+
+
+
+### ILOSTAT data adapter
+
+A bounded read-only ILOSTAT SDMX CSV client is available in `src/satory/ilostat.py`. It fetches an explicitly selected dataflow/key/provider slice, supports start/end periods, caps response bytes and observations, pins the production host by DNS, rejects redirects and validates path selectors. The result retains the original response bytes and decoded CSV rows for a caller-controlled persistence workflow. The adapter does not approve or activate an ingestion endpoint, and no raw payload is persisted automatically. ILOSTAT remains a candidate until its terms/retention policy and canonical statistics persistence mapping are approved.
+
+WHO's legacy GHO OData endpoint is no longer treated as an active candidate: WHO states that it is deprecated and points to the newer World Health Data Hub/xMart API. The replacement is dataset-specific and requires endpoint and public-access review before integration.
+
+
+### ILOSTAT canonical statistics ingestion
+
+ILOSTAT now has a policy-gated ingestion adapter. Configure an explicitly selected endpoint with format `ilostat_sdmx_csv` and endpoint config fields `flow_ref`, `series_key`, optional `provider_ref` (default `all`), and optional `start_period` / `end_period`. The worker dispatches this format to the ILOSTAT service, which maps SDMX CSV observations (annual, semi-annual, quarterly, monthly, weekly and daily periods) into the shared dimensional statistics model used by UNdata, OECD and IMF.
+
+The adapter preserves the flow, provider and series identifiers, period, frequency and other returned dimensions, unit, observation status, and original area code. Numeric values are parsed as finite decimals; missing values remain missing and malformed values fail the fetch. Dataset snapshots remain immutable and content-hash deduplicated through the existing repository. Raw CSV storage is performed only through the existing reviewed source-policy gate, which requires a current active source policy explicitly permitting raw storage.
+
+**ILOSTAT remains a candidate and is not enabled or scheduled by default.** This integration does not approve source terms, create an endpoint, or authorize retention. A source must independently pass the source-policy review and be explicitly enabled before the worker can fetch it.
+
+
+### Statistical source integration status
+
+- ILOSTAT uses the reviewed `ilostat_sdmx_csv` endpoint format and is now accepted by the endpoint repository allowlist and worker dispatch. It remains a candidate: an endpoint must still be independently approved and enabled under the current source policy before any fetch or raw retention.
+- FAOSTAT's current developer portal documents a bearer-authenticated REST API with domain-scoped data queries and JSON/CSV output. Satori records the production API base `https://faostatservices.fao.org/api/v1` as a discovery candidate only. API credentials/tokens are not embedded in the repository; no automated login or data ingestion is enabled.
+- FAOSTAT also publishes bulk archives, but the full A–S and T–Z archives are very large. Prefer explicit bounded domain/dimension slices for a future adapter; confirm dataset-specific licensing, attribution, and redistribution conditions before retention or republication.
+
+
+### FAOSTAT transport readiness
+
+A bounded read-only FAOSTAT CSV client is available in `src/satory/faostat.py`. It requires an in-memory bearer token per request, restricts requests to the official HTTPS host and explicit domain codes, supports bounded area/year/item/element filters, rejects redirects, pins public DNS, and caps responses at 20 MiB / 10,000 rows. Tokens are not stored in endpoint configuration or logs. The canonical observation adapter and worker dispatch are implemented; FAOSTAT remains candidate-only and no source is enabled. Bulk archives are not supported. Review current FAO terms and dataset-specific reuse rights before any raw storage or redistribution.
+
+
+### FAOSTAT normalization and ingestion
+
+FAOSTAT domain CSV responses are normalized into the shared statistical observation model. Area, item, element, year, unit, flags, notes and other returned dimensions/attributes are retained. The worker supports the `faostat_csv` endpoint format; a worker-only `SATORY_FAOSTAT_API_TOKEN` supplies the bearer token and is never placed in endpoint configuration. The service checks the current reviewed source policy before any provider request or raw object write. FAOSTAT remains candidate-only: do not enable an endpoint until its source policy and dataset-specific reuse rights have been reviewed.

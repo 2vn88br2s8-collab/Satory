@@ -3,9 +3,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 import satory.main as main
 from satory.map import PostgresMapService
+from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 
 
 class FakeResult:
@@ -155,3 +157,189 @@ def test_map_time_filter_includes_events_overlapping_start_boundary():
     assert connection.params["start_at"] == start_at
     assert "COALESCE(ev.occurred_to, ev.occurred_from)" in connection.statement
     assert ">= CAST(:start_at AS timestamptz)" in connection.statement
+
+
+def test_osm_map_endpoint_returns_authenticated_cached_layer(monkeypatch):
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+    calls = []
+
+    async def fake_fetch(layer, **kwargs):
+        calls.append((layer, kwargs))
+        return SimpleNamespace(
+            elements=({"type": "node", "id": 7, "tags": {"name": "Public Office"}},),
+            cache_hit=True,
+            truncated=False,
+            candidate_count=1,
+        )
+
+    monkeypatch.setattr(main.overpass_service, "fetch", fake_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["type"] == "OSMElementCollection"
+    assert body["source"] == "OpenStreetMap"
+    assert body["cache_hit"] is True
+    assert body["candidate_count"] == 1
+    assert body["elements"][0]["id"] == 7
+    assert calls[0][0] == "government-institutions"
+
+
+def test_osm_map_endpoint_rejects_invalid_bounds(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 21,
+                "south": 40,
+                "east": 20,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
+
+
+def test_osm_map_endpoint_requires_authentication():
+    response = TestClient(main.app).get(
+        "/api/v1/map/osm",
+        params={
+            "layer": "government-institutions",
+            "west": 20,
+            "south": 40,
+            "east": 21,
+            "north": 41,
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_osm_map_endpoint_returns_retry_after_when_user_is_rate_limited(monkeypatch):
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Limited:
+        def check(self, subject):
+            assert subject == str(context.user_id)
+            return 17
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("rate-limited request must not reach Overpass")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Limited())
+    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "17"
+    assert response.json()["detail"] == "OSM map request rate limit exceeded"
+
+
+def test_osm_map_endpoint_fails_closed_when_shared_limiter_is_unavailable(monkeypatch):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Unavailable:
+        def check(self, subject):
+            raise RedisConnectionError("redis unavailable")
+
+    async def unexpected_fetch(*args, **kwargs):
+        raise AssertionError("request must not reach Overpass without shared limiter")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Unavailable())
+    monkeypatch.setattr(main.overpass_service, "fetch", unexpected_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "shared rate-limit service unavailable"
+
+
+def test_readiness_fails_when_shared_rate_limiter_is_unavailable(monkeypatch):
+    class UnavailableRedis:
+        def ping(self):
+            raise RedisConnectionError("redis unavailable")
+
+    limiter = object.__new__(RedisSlidingWindowRateLimiter)
+    limiter._client = UnavailableRedis()
+    monkeypatch.setattr(main, "osm_rate_limiter", limiter)
+    monkeypatch.setattr(main, "check_database", lambda: None)
+
+    response = TestClient(main.app).get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "shared rate-limit service unavailable"
+
+def test_osm_map_endpoint_rejects_excessive_viewport_before_upstream(monkeypatch):
+    context = SimpleNamespace(user_id=uuid4(), connection=object())
+
+    class Allowed:
+        def check(self, subject):
+            assert subject == str(context.user_id)
+            return None
+
+    async def oversized_fetch(*args, **kwargs):
+        raise ValueError("Zoom in to a regional view of at most 8 degrees")
+
+    monkeypatch.setattr(main, "osm_rate_limiter", Allowed())
+    monkeypatch.setattr(main.overpass_service, "fetch", oversized_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 10,
+                "south": 20,
+                "east": 30,
+                "north": 21,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
+

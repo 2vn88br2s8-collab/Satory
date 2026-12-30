@@ -20,6 +20,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -e ".[dev]"
+      - run: python -m compileall -q scripts/verify_imf_live.py
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
       - run: pytest
@@ -44,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
       - name: Start database
@@ -64,3 +67,22 @@ jobs:
         run: sh scripts/verify-ingestion-ci.sh
       - if: always()
         run: docker compose down -v
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        working-directory: frontend
+        run: npm run test:browser

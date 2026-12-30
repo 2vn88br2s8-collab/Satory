@@ -78,7 +78,12 @@ class PostgresIngestionRepository:
               AND se.is_enabled = true
               AND s.status = 'active'
               AND se.access_method IN ('rss', 'atom', 'rest')
-              AND se.format IN ('rss', 'atom', 'xml', 'geojson')
+              AND se.format IN (
+                  'rss', 'atom', 'xml', 'geojson',
+                  'worldbank_json', 'eurostat_jsonstat', 'ckan_catalog_json',
+                  'oecd_sdmx_csv', 'undata_sdmx_csv', 'fred_v2_release_json',
+                  'imf_sdmx3_json', 'ilostat_sdmx_csv', 'faostat_csv'
+              )
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
             """
@@ -178,6 +183,40 @@ class PostgresIngestionRepository:
                 query,
                 {"source_id": endpoint.source_id, "endpoint_id": endpoint.endpoint_id},
             ).scalar_one()
+
+    def finish_fetch_run(
+        self,
+        fetch_run_id: UUID,
+        *,
+        items_seen: int,
+        items_saved: int,
+    ) -> None:
+        """Mark a non-feed ingestion run successful with bounded counters."""
+        if items_seen < 0 or items_saved < 0 or items_saved > items_seen:
+            raise ValueError("Fetch run item counters are invalid")
+        with self._engine.begin() as connection:
+            result = connection.execute(
+                text(
+                    """
+                    UPDATE osint.fetch_runs
+                    SET status = 'succeeded',
+                        finished_at = now(),
+                        items_seen = :items_seen,
+                        items_saved = :items_saved,
+                        error_code = NULL,
+                        error_detail = NULL
+                    WHERE id = :fetch_run_id
+                      AND status IN ('running', 'queued')
+                    """
+                ),
+                {
+                    "fetch_run_id": fetch_run_id,
+                    "items_seen": items_seen,
+                    "items_saved": items_saved,
+                },
+            )
+            if result.rowcount != 1:
+                raise LookupError("Running fetch run was not found or already finalized")
 
     def finish_not_modified(
         self,

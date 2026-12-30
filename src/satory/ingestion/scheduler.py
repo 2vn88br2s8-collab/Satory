@@ -4,7 +4,7 @@ from sqlalchemy import Engine, text
 
 
 class SourceScheduler:
-    """Enqueues due, reviewed RSS/Atom endpoints while respecting source rate limits."""
+    """Enqueues due, reviewed feed and public REST endpoints while respecting source rate limits."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -69,7 +69,12 @@ class SourceScheduler:
               AND se.is_enabled = true
               AND s.status = 'active'
               AND se.access_method IN ('rss', 'atom', 'rest')
-              AND se.format IN ('rss', 'atom', 'xml', 'geojson')
+              AND se.format IN (
+                  'rss', 'atom', 'xml', 'geojson',
+                  'worldbank_json', 'eurostat_jsonstat', 'ckan_catalog_json',
+                  'oecd_sdmx_csv', 'undata_sdmx_csv', 'fred_v2_release_json',
+                  'imf_sdmx3_json'
+              )
               AND policy.robots_policy IN ('allow', 'not_applicable')
               AND policy.retention_policy->>'allow_raw_feed_storage' = 'true'
               AND NOT EXISTS (

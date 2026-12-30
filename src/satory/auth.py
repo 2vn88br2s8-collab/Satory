@@ -28,6 +28,23 @@ class AuthenticatedRequest:
     connection: Connection
 
 
+def require_platform_admin(
+    request: AuthenticatedRequest, settings: Settings | None = None
+) -> AuthenticatedRequest:
+    """Require an explicitly configured Satory platform-admin user ID.
+
+    Workspace owner/admin roles and provider/model claims never grant this role.
+    An empty or missing allowlist denies access.
+    """
+    configured = settings or get_settings()
+    if request.user_id not in configured.platform_admin_user_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Satory platform administrator privileges are required",
+        )
+    return request
+
+
 @lru_cache(maxsize=8)
 def _jwks_client(url: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(url, cache_keys=True, lifespan=300)

@@ -7,3 +7,5 @@ docker compose exec -T db bash -c \
 docker compose run --rm --entrypoint python worker scripts/verify_ingestion_integration.py
 
 docker compose run --rm --entrypoint python migrate scripts/verify_source_registry.py
+
+docker compose run --rm --entrypoint python worker scripts/verify_statistics_integration.py

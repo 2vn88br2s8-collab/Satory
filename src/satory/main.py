@@ -3,23 +3,96 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, status
-from sqlalchemy.exc import SQLAlchemyError
+from fastapi.concurrency import run_in_threadpool
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from satory.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
+from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
+from satory.community_api import router as community_router
 from satory.core.config import get_settings
 from satory.db import check_database
+from satory.factcheck_api import router as factcheck_router
 from satory.ingestion.embeddings import HttpEmbeddingProvider
+from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
+from satory.news_api import router as news_router
+from satory.overpass import OverpassService, RedisOverpassResponseCache
+from satory.rate_limit import SlidingWindowRateLimiter
+from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
+from satory.shadow_api import create_shade_router
+from satory.shadow_redis import RedisShadowSessionBroker
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
+shadow_session_broker = (
+    RedisShadowSessionBroker(settings.redis_url) if settings.redis_url else None
+)
+overpass_service = OverpassService(
+    cache=(RedisOverpassResponseCache(settings.redis_url) if settings.redis_url else None)
+)
+osm_rate_limiter = (
+    RedisSlidingWindowRateLimiter(
+        settings.redis_url,
+        limit=settings.osm_rate_limit_requests,
+        window_seconds=settings.osm_rate_limit_window_seconds,
+    )
+    if settings.redis_url
+    else SlidingWindowRateLimiter(
+        limit=settings.osm_rate_limit_requests,
+        window_seconds=settings.osm_rate_limit_window_seconds,
+    )
+)
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
-    description="Initial API foundation for the Satory platform.",
+    description="Initial API foundation for the Satori platform.",
 )
+app.include_router(community_router)
+app.include_router(news_router)
+app.include_router(factcheck_router)
+if shadow_session_broker is not None:
+    app.include_router(
+        create_shade_router(
+            shadow_session_broker,
+            allowed_origins=set(settings.cors_allowed_origins),
+        )
+    )
+if settings.cors_allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=[
+            "Accept", "Authorization", "Content-Type", "X-Workspace-ID",
+            "X-Satory-Guest-Session",
+        ],
+        max_age=600,
+    )
+
+@app.exception_handler(RequestValidationError)
+async def redact_ai_credential_validation_errors(
+    request, exc: RequestValidationError
+) -> JSONResponse:
+    errors = exc.errors()
+    if request.url.path.startswith("/api/v1/ai/credentials"):
+        for error in errors:
+            if error.get("loc", ())[-1:] == ("api_key",):
+                error["input"] = "[REDACTED]"
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": jsonable_encoder(errors)},
+    )
+
 
 
 @app.get("/health/live", tags=["health"])
@@ -33,6 +106,22 @@ def ready() -> dict[str, str]:
         check_database()
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="database unavailable") from exc
+    if isinstance(osm_rate_limiter, RedisSlidingWindowRateLimiter):
+        try:
+            osm_rate_limiter.ping()
+        except RedisError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="shared rate-limit service unavailable",
+            ) from exc
+    if shadow_session_broker is not None:
+        try:
+            shadow_session_broker.ping()
+        except RedisError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="shared Shade session service unavailable",
+            ) from exc
     return {"status": "ready", "database": "ok"}
 
 
@@ -63,6 +152,220 @@ def workspace_context(
         "role": request.workspace_role,
     }
 
+
+@app.get("/api/v1/ai/providers", tags=["ai"])
+def ai_providers(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, object]:
+    encryption_key = getattr(settings, "ai_credentials_encryption_key", None)
+    registry = AIProviderRegistry(
+        settings.ai_providers,
+        zero_cost=settings.ai_zero_cost,
+        include_uncredentialed=bool(
+            encryption_key and encryption_key.get_secret_value()
+        ),
+    )
+    return {
+        "zero_cost": registry.zero_cost,
+        "providers": registry.list_available(),
+    }
+
+
+@app.get("/api/v1/ai/credentials", tags=["ai"])
+def list_ai_credentials(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, object]:
+    if request.workspace_id is not None:
+        rows = request.connection.execute(
+            text(
+                """
+                SELECT provider_id, key_last_four, created_at, updated_at
+                FROM osint.ai_provider_credentials
+                WHERE workspace_id = :workspace_id
+                ORDER BY provider_id
+                """
+            ),
+            {"workspace_id": request.workspace_id},
+        ).mappings()
+        scope = "workspace"
+    else:
+        rows = request.connection.execute(
+            text(
+                """
+                SELECT provider_id, key_last_four, created_at, updated_at
+                FROM osint.ai_provider_credentials
+                WHERE user_id = :user_id
+                ORDER BY provider_id
+                """
+            ),
+            {"user_id": request.user_id},
+        ).mappings()
+        scope = "user"
+    return {
+        "scope": scope,
+        "credentials": [
+            {
+                "provider_id": row["provider_id"],
+                "key_last_four": row["key_last_four"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ],
+    }
+
+
+@app.put("/api/v1/ai/credentials", tags=["ai"])
+def save_ai_credential(
+    payload: AICredentialInput,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, str]:
+    provider = next(
+        (
+            item
+            for item in settings.ai_providers
+            if item.id == payload.provider_id
+            and item.enabled
+            and item.kind == "cloud"
+            and item.requires_api_key
+        ),
+        None,
+    )
+    if provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="AI provider is not available for user credentials",
+        )
+    if (
+        request.workspace_id is not None
+        and request.workspace_role not in {"owner", "admin"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="workspace owner or admin role is required to manage shared credentials",
+        )
+    try:
+        vault = AICredentialVault(settings.ai_credentials_encryption_key)
+        encrypted = vault.encrypt(
+            payload.api_key.get_secret_value(),
+            provider_id=payload.provider_id,
+            user_id=request.user_id if request.workspace_id is None else None,
+            workspace_id=request.workspace_id,
+        )
+    except CredentialVaultError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI credential vault is unavailable or misconfigured",
+        ) from exc
+
+    scope_filter = (
+        "user_id IS NOT DISTINCT FROM :user_id "
+        "AND workspace_id IS NOT DISTINCT FROM :workspace_id"
+    )
+    params = {
+        "provider_id": payload.provider_id,
+        "user_id": request.user_id if request.workspace_id is None else None,
+        "workspace_id": request.workspace_id,
+        "ciphertext": encrypted.ciphertext,
+        "nonce": encrypted.nonce,
+        "key_version": encrypted.key_version,
+        "key_last_four": payload.api_key.get_secret_value()[-4:],
+        "created_by": request.user_id,
+    }
+    existing_id = request.connection.execute(
+        text(
+            f"""
+            SELECT id
+            FROM osint.ai_provider_credentials
+            WHERE provider_id = :provider_id AND {scope_filter}
+            FOR UPDATE
+            """
+        ),
+        params,
+    ).scalar_one_or_none()
+    try:
+        if existing_id is None:
+            row = request.connection.execute(
+                text(
+                    """
+                    INSERT INTO osint.ai_provider_credentials (
+                        user_id, workspace_id, provider_id, ciphertext, nonce,
+                        key_version, key_last_four, created_by
+                    )
+                    VALUES (
+                        :user_id, :workspace_id, :provider_id, :ciphertext, :nonce,
+                        :key_version, :key_last_four, :created_by
+                    )
+                    RETURNING id
+                    """
+                ),
+                params,
+            ).scalar_one()
+        else:
+            row = request.connection.execute(
+                text(
+                    """
+                    UPDATE osint.ai_provider_credentials
+                    SET ciphertext = :ciphertext,
+                        nonce = :nonce,
+                        key_version = :key_version,
+                        key_last_four = :key_last_four,
+                        updated_at = now()
+                    WHERE id = :credential_id
+                    RETURNING id
+                    """
+                ),
+                {**params, "credential_id": existing_id},
+            ).scalar_one()
+    except IntegrityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="AI credential changed concurrently; retry the request",
+        ) from exc
+    return {
+        "status": "stored",
+        "credential_id": str(row),
+        "provider_id": payload.provider_id,
+        "scope": "workspace" if request.workspace_id else "user",
+        "key_last_four": payload.api_key.get_secret_value()[-4:],
+    }
+
+
+@app.delete("/api/v1/ai/credentials/{provider_id}", tags=["ai"])
+def delete_ai_credential(
+    provider_id: str,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, str]:
+    if (
+        request.workspace_id is not None
+        and request.workspace_role not in {"owner", "admin"}
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="workspace owner or admin role is required to manage shared credentials",
+        )
+    result = request.connection.execute(
+        text(
+            """
+            DELETE FROM osint.ai_provider_credentials
+            WHERE provider_id = :provider_id
+              AND user_id IS NOT DISTINCT FROM :user_id
+              AND workspace_id IS NOT DISTINCT FROM :workspace_id
+            RETURNING provider_id
+            """
+        ),
+        {
+            "provider_id": provider_id,
+            "user_id": request.user_id if request.workspace_id is None else None,
+            "workspace_id": request.workspace_id,
+        },
+    ).scalar_one_or_none()
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="AI credential not found",
+        )
+    return {"status": "deleted", "provider_id": result}
 
 
 @app.get("/api/v1/map/events", tags=["map"])
@@ -98,6 +401,67 @@ def map_events(
         event_type=event_type,
         limit=limit,
     )
+
+
+@app.get("/api/v1/map/osm", tags=["map"])
+async def osm_map_layer(
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+    layer: Annotated[
+        Literal[
+            "industrial-sites",
+            "government-institutions",
+            "places-and-landmarks",
+            "telephone-directory",
+        ],
+        Query(),
+    ],
+    west: Annotated[float, Query(ge=-180, le=180)],
+    south: Annotated[float, Query(ge=-90, le=90)],
+    east: Annotated[float, Query(ge=-180, le=180)],
+    north: Annotated[float, Query(ge=-90, le=90)],
+) -> dict[str, object]:
+    if west >= east or south >= north:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid map bounding box",
+        )
+    try:
+        retry_after = await run_in_threadpool(
+            osm_rate_limiter.check, str(request.user_id)
+        )
+    except RedisError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="shared rate-limit service unavailable",
+        ) from exc
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="OSM map request rate limit exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
+    try:
+        result = await overpass_service.fetch(
+            layer, west=west, south=south, east=east, north=north
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except SourceFetchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="OpenStreetMap data source unavailable",
+        ) from exc
+    return {
+        "type": "OSMElementCollection",
+        "source": "OpenStreetMap",
+        "layer": layer,
+        "cache_hit": result.cache_hit,
+        "candidate_count": result.candidate_count,
+        "truncated": result.truncated,
+        "elements": result.elements,
+    }
 
 
 @app.get("/api/v1/search", tags=["search"])
