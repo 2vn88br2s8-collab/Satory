@@ -4,7 +4,7 @@ from sqlalchemy import Engine, text
 
 
 class SourceScheduler:
-    """Enqueues due, reviewed RSS/Atom endpoints while respecting source rate limits."""
+    """Enqueues due, reviewed feed and public REST endpoints while respecting source rate limits."""
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
