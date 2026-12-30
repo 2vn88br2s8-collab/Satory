@@ -22,7 +22,7 @@ export function createSatoryMapRequest(
       south >= north || west >= east) {
     throw new Error("Invalid map bounding box.");
   }
-  const base = apiBaseUrl.replace(/\\/+$/, "");
+  const base = apiBaseUrl.replace(/\/+$/, "");
   const endpoint = new URL(base + "/api/v1/map/osm", origin);
   endpoint.search = new URLSearchParams({
     layer,
