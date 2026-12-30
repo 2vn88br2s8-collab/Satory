@@ -666,3 +666,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - CI #779 (run ID `52763102017`) passed all four jobs on exact PR head `8f87ac5c94c43be745c5f79ce942a9b8e443c2a1`: Python/Ruff/pytest, frontend build, Chromium browser smoke and PostgreSQL 16/PostGIS/pgvector plus persistent RSS ingestion.
 - This validates parity between the browser and API residential-building exclusions, including the added cabin, farm and ger regression cases.
 - PR #2 remains open, Draft and unmerged. Live OIDC, live IMF SDMX 3.0 and production deployment/operations remain separate release gates.
+
+
+## OSM phone-directory query and residential-part privacy — 30 December 2026
+
+- Telephone-directory Overpass templates now retrieve both `name` and `name:en` for `phone` and `contact:phone`, matching the existing public-POI eligibility filter and avoiding loss of English-name-only records.
+- Server and browser privacy filters now reject residential values in both `building` and `building:part` tags.
+- Added focused Python and Playwright regressions for English-only names and residential building parts.
+- Code commits: `088a6f94f9af6e26f5368accfc3037b0bd882b95`, `30caa91fdb9f4f98d57c817c2927479902d7da9d`, `52bc01544a3a45bb20b3fc1905902989cf9bfa27`, `c128fcd1bf415a5fc1ec2eca755f75e7341b9c93`.
+- Prior handoff-only CI #780 (`52763352442`) passed all four jobs on parent head `a3eacbbbbeb13ab61c2936d557a56b58fb79cd93). The code changes above are newer and await exact-head CI.
