@@ -267,3 +267,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Confirmed feature-branch `cap.py` and `geojson.py` are byte-for-byte identical to `main`; the only functional workflow difference was `workflow_dispatch`, now added to the feature branch. The more complete feature handoff was retained as the resolution of the add/add documentation divergence.
 - This resolves the known content divergence without force-pushing or dropping feature commits. The branch still needs a two-parent merge commit with current `main`; recheck GitHub mergeability and PR diff after that commit.
 - Latest feature changes and handoff are committed; no test execution or CI pass is implied by this source-level reconciliation.
+
+## Main sync completed — 30 December 2026
+
+- Reconciled feature branch with current `main` using a two-parent merge commit: `a7b1523a51e177caa0c6540649b6c25c5c2bbe8e` (first parent feature, second parent main `7b1d9703f508ba192527782e2d33757148b8c76a`). No force push was used.
+- Confirmed `cap.py` and `geojson.py` already matched main; added `workflow_dispatch` to feature CI and retained the more complete feature handoff log to resolve the documentation add/add divergence.
+- GitHub compare now reports 169 commits ahead / 0 behind; PR #2 is open, Draft and `mergeable=true`. PR body is updated to the exact head.
+- No Actions run is associated with the merge head. The GitHub connection exposes no workflow-dispatch action, so a maintainer must start Actions → CI → Run workflow on this feature branch. Do not claim CI is green.
