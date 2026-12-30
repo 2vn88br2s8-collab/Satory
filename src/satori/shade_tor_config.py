@@ -15,7 +15,7 @@ class TorTransport(StrEnum):
 _MAX_BRIDGES = 8
 _MAX_BRIDGE_LINE = 1024
 _FINGERPRINT = re.compile(r"^[A-Fa-f0-9]{40}$")
-_TOKEN = re.compile(r"^[A-Za-z0-9._:/=+,-?&@\\[\\]]+$")
+_TOKEN = re.compile(r"^[A-Za-z0-9._:/=+,?&@-]+$")
 
 
 class TorTransportConfigError(ValueError):
@@ -28,7 +28,7 @@ def _validate_endpoint(value: str) -> None:
         raise TorTransportConfigError("bridge endpoint is invalid")
     try:
         port = int(port_text)
-        ipaddress.ip_address(host.strip("[]"))
+        ipaddress.IPv4Address(host)
     except ValueError as exc:
         raise TorTransportConfigError("bridge endpoint must use an IP address") from exc
     if not 1 <= port <= 65535:
