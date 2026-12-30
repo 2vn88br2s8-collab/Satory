@@ -14,7 +14,7 @@ from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
-from satory.overpass import OverpassService
+from satory.overpass import OverpassService, RedisOverpassResponseCache
 from satory.rate_limit import SlidingWindowRateLimiter
 from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
@@ -22,7 +22,9 @@ from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
-overpass_service = OverpassService()
+overpass_service = OverpassService(
+    cache=(RedisOverpassResponseCache(settings.redis_url) if settings.redis_url else None)
+)
 osm_rate_limiter = (
     RedisSlidingWindowRateLimiter(
         settings.redis_url,
