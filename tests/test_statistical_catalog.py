@@ -53,5 +53,9 @@ def test_catalog_marks_legacy_who_endpoint_for_review() -> None:
     providers = {item.provider_id: item for item in list_statistical_providers()}
     assert providers["ilo_stat"].endpoint_url == "https://sdmx.ilo.org/rest"
     assert providers["ilo_stat"].integration_status == "candidate"
+    assert "canonical observation adapter" in providers["ilo_stat"].notes
+    assert providers["faostat"].endpoint_url == "https://faostatservices.fao.org/api/v1"
+    assert providers["faostat"].authentication == "bearer_token"
+    assert providers["faostat"].integration_status == "candidate"
     assert providers["who_gho"].endpoint_url is None
     assert providers["who_gho"].integration_status == "review_required"
