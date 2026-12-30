@@ -339,3 +339,9 @@ def test_fact_check_event_endpoint_uses_existing_event_and_preserves_source_rati
     assert payload["count"] == 2
     assert len(payload["disagreements"]) == 1
     assert payload["items"][0]["rating_text"] in {"True", "False"}
+
+
+def test_nuanced_publisher_ratings_are_not_forced_into_binary_polarity():
+    assert factcheck_api._rating_direction("Mostly true") is None
+    assert factcheck_api._rating_direction("Misleading") is None
+    assert factcheck_api._rating_direction("Unsubstantiated") is None
