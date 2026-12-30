@@ -143,6 +143,10 @@ def test_imf_service_adapts_observations_to_shared_statistics_model():
     assert observation.value == Decimal("312.4")
     assert observation.attributes["IMF_MEASURE_CODE"] == "OBS_VALUE"
     assert any(item.code == "TIME_PERIOD" for item in observation.dimensions)
+    assert any(
+        item.code == "IMF_MEASURE" and item.value == "OBS_VALUE"
+        for item in observation.dimensions
+    )
     assert ingestion.finished == (FETCH_RUN_ID, 1, 1)
     assert ingestion.failed is None
     assert store.saved[1] == b'{"synthetic":"imf"}'
