@@ -3,9 +3,9 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "satory"
+name = "satori"
 version = "0.1.0"
-description = "Global intelligence and situational awareness platform"
+description = "Satori — Global Intelligence and Situational Awareness Platform"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115,<1.0",
@@ -26,9 +26,9 @@ dependencies = [
 ]
 
 [project.scripts]
-satory-ingest-rss = "satory.ingestion.cli:main"
-satory-worker = "satory.ingestion.worker:main"
-satory-source = "satory.ingestion.registry_cli:main"
+satori-ingest-rss = "satory.ingestion.cli:main"
+satori-worker = "satory.ingestion.worker:main"
+satori-source = "satory.ingestion.registry_cli:main"
 
 [project.optional-dependencies]
 dev = [
