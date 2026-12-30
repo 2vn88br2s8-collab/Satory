@@ -29,7 +29,7 @@ def _probable_headline_candidates(items: list[dict[str, Any]]) -> list[dict[str,
         if len(left_title) < 48 or len(left_title.split()) < 6:
             continue
         for right in items[index + 1:]:
-            if left["source"]["publisher_id"] == right["source"]["publisher_id"]:
+            if (left["source"]["publisher_id"] or left["source"]["id"]) == (right["source"]["publisher_id"] or right["source"]["id"]):
                 continue
             right_title = _normalized_headline(right.get("title"))
             if len(right_title) < 48 or len(right_title.split()) < 6:
