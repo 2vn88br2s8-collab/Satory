@@ -271,3 +271,11 @@ The event coverage response also exposes explicit publication-lineage edges from
 `src/satory/statistical_catalog.py` maintains a typed, filterable inventory of international and national statistical providers. It currently covers the seven existing provider families (World Bank, Eurostat, FRED, IMF, OECD, UNdata and CKAN) and adds discovery records for ILOSTAT, FAOSTAT, WHO GHO, UNESCO UIS, UNCTAD, UNEP, IEA, ONS, Statistics Canada, ABS, INE Spain, Stats NZ and Ukraine's State Statistics Service.
 
 The inventory distinguishes `implemented`, `candidate` and `review_required`; candidate records are not enabled ingestion endpoints. Use `list_statistical_providers(region=..., domain=..., status=..., query=...)` for catalogue filtering. Every real endpoint still requires its own reviewed source policy, current provider contract, licensing/retention decision, bounded transport and integration tests. Some entries intentionally have no API root because only a public discovery page is established; do not infer an API from a landing page.
+
+
+
+### ILOSTAT data adapter
+
+A bounded read-only ILOSTAT SDMX CSV client is available in `src/satory/ilostat.py`. It fetches an explicitly selected dataflow/key/provider slice, supports start/end periods, caps response bytes and observations, pins the production host by DNS, rejects redirects and validates path selectors. The result retains the original response bytes and decoded CSV rows for a caller-controlled persistence workflow. The adapter does not approve or activate an ingestion endpoint, and no raw payload is persisted automatically. ILOSTAT remains a candidate until its terms/retention policy and canonical statistics persistence mapping are approved.
+
+WHO's legacy GHO OData endpoint is no longer treated as an active candidate: WHO states that it is deprecated and points to the newer World Health Data Hub/xMart API. The replacement is dataset-specific and requires endpoint and public-access review before integration.
