@@ -1,15 +1,14 @@
 import hashlib  # noqa: I001
-import time
 import uuid
 
 
 _CHECK_SCRIPT = """
 local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local cutoff = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-local window_ms = tonumber(ARGV[4])
-local member = ARGV[5]
+local redis_time = redis.call('TIME')
+local now = tonumber(redis_time[1]) * 1000 + math.floor(tonumber(redis_time[2]) / 1000)
+local window_ms = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local member = ARGV[3]
 redis.call('ZREMRANGEBYSCORE', key, '-inf', cutoff)
 local count = redis.call('ZCARD', key)
 if count >= limit then
@@ -48,17 +47,14 @@ class RedisSlidingWindowRateLimiter:
         )
 
     def check(self, subject: str) -> int | None:
-        now_ms = int(time.time() * 1000)
         key = "satory:rate:osm:" + hashlib.sha256(subject.encode("utf-8")).hexdigest()
         retry_after = int(
             self._client.eval(
                 _CHECK_SCRIPT,
                 1,
                 key,
-                now_ms,
-                now_ms - self._window_ms,
-                self.limit,
                 self._window_ms,
+                self.limit,
                 uuid.uuid4().hex,
             )
         )
