@@ -149,8 +149,15 @@ export function renderEventCoverage(payload: CoveragePayload): string {
   const scopeLabel = payload.analysis_is_complete && payload.analysis_scope === "complete_event"
     ? "Анализ полного набора связей"
     : "Анализ только показанной части";
+  const pageStart = payload.publication_count ? payload.page_offset + 1 : 0;
+  const pageEnd = payload.page_offset + payload.publication_count;
+  const pageLabel = payload.publication_count
+    ? "Показаны публикации " + pageStart + "–" + pageEnd
+    : "На этой странице публикаций нет";
+  const pageNumber = Math.floor(payload.page_offset / Math.max(1, payload.item_limit)) + 1;
   return '<h3>Источники события</h3><p class="coverage-summary"><b>' + scopeLabel +
-    '</b></p><p class="coverage-summary"><b>Публикаций:</b> ' +
+    '</b></p><p class="coverage-summary"><b>' + pageLabel + '</b> · страница ' + pageNumber +
+    '</p><p class="coverage-summary"><b>На странице:</b> ' +
     payload.publication_count + ' · <b>источников:</b> ' + payload.source_count +
     ' · <b>издателей:</b> ' + payload.publisher_count + '</p>' + coverageWarning +
     '<div class="coverage-section"><h4>Публикации</h4>' + itemsMarkup + '</div>' +
