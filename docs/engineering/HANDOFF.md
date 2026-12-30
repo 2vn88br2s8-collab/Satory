@@ -376,3 +376,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Found that the telephone-directory layer loaded on toggle but was omitted from the camera `moveEnd` refresh list, leaving results tied to the first viewport. Added it to the same bounded Overpass refresh path used by government and places layers. Turning the globe now refreshes public telephone POIs for the visible region; the existing 1.5° zoom cap and abort-on-new-view behavior remain in force.
 - Commit: `6c86180dbf57b89a19bad40d37de6c9ebbd74ff1`. This change requires a fresh frontend/CI run; no browser interaction test is claimed.
 - CI #619 on the prior head had Python and frontend jobs passing; PostgreSQL was still running when checked. It does not validate this new commit.
+
+
+## Globe layer stale-data guard — 30 December 2026
+
+- Fixed a viewport edge case in the industrial, government, places and telephone-directory layers. Previously, zooming out beyond a layer's supported bounding-box size left the last regional results visible and could leave an older request in flight.
+- When the view exceeds the layer's configured limit, the frontend now aborts the in-flight Overpass request, invalidates its request ID, clears the cached bbox and removes the previous data source. The user sees the existing zoom-in guidance instead of stale regional points.
+- CI #621 completed successfully on the previous head: Python, PostgreSQL and frontend all passed. This does not validate the current commit; a fresh exact-head CI is required.
+- Commit: `dfe83c055f1e7a630ddf7adafa7e92e2db5c5e76`. No browser/CORS test is claimed.
