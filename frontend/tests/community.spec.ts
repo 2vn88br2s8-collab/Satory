@@ -60,7 +60,7 @@ test("anonymous thread and feedback submissions use a short-lived guest session"
   await page.locator('[data-thread-form] input[name="title"]').fill("Test title");
   await page.locator('[data-thread-form] textarea[name="body"]').fill("Test body");
   await page.locator('[data-thread-form] button[type="submit"]').click();
-  await expect(page.locator("[data-community-status]")).toContainText("ожидает модерации");
+  await expect(page.locator("[data-community-status]")).toContainText("после модерации");
 
   await page.getByRole("tab", { name: "Обратная связь" }).click();
   await page.locator('[data-feedback-form] textarea[name="message"]').fill("Feedback text");
@@ -84,7 +84,7 @@ test("moderation tab fails closed for a non-admin identity", async ({ page }) =>
   await page.getByRole("button", { name: "Сообщество" }).click();
   await page.getByRole("tab", { name: "Модерация" }).click();
   await expect(page.locator("[data-moderation]")).toContainText("Доступ к очереди модерации закрыт");
-  await expect(page.locator("[data-community-status]")).toContainText("platform administrator required");
+  await expect(page.locator("[data-community-status]")).toContainText("вход администратора");
 });
 
 
@@ -98,13 +98,13 @@ test("layer menu groups collapse and search reveals matching layers", async ({ p
   await page.getByRole("searchbox", { name: "Быстрый поиск" }).fill("землетрясения");
   await expect(nature).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator('[data-layer="earthquakes"]')).toBeVisible();
-  await expect(page.locator('[data-layer="weather-alerts"]')).toBeHidden();
+  await expect(page.locator('[data-layer="weather-alerts"]').locator("xpath=..")).toBeHidden();
 });
 
 test("mobile layer drawer opens and closes with Escape", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const toggle = page.getByRole("button", { name: "Слои" });
+  const toggle = page.getByRole("button", { name: "Слои", exact: true });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".sidebar")).toHaveClass(/is-open/);
@@ -119,6 +119,7 @@ test("analytics filters observations before calculating standard indicators", as
   await page.getByRole("button", { name: "Аналитика" }).click();
   const panel = page.locator("#analytics-panel");
   await expect(panel).toBeVisible();
+  await panel.locator("details.analytics-data summary").click();
   await panel.locator('[data-filter="from"]').fill("2025");
   await panel.locator(".analytics-calculate").click();
   await expect(panel.locator(".analytics-result strong")).toHaveText("111");
