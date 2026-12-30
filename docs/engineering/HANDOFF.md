@@ -481,3 +481,16 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Exact-head CI #654 (run `52722404541`) passed all four jobs on `97e4a069f8990ea9f92109636069ba7a2cf3b8b7`: frontend TypeScript/Vite build, Python Ruff/pytest, Chromium/Playwright browser smoke (including cache tests), and PostgreSQL 16/PostGIS schema plus persistent RSS ingestion.
 - Scope limitation: this is a per-tab client cache, not a shared backend cache. It reduces repeated requests from the same browser session only; cross-user caching, durable refresh scheduling and production source ingestion remain open.
 - PR #2 remains open, mergeable and Draft. Next priorities: shared backend cache/ingestion for high-volume OSM layers and live official IMF SDMX 3.0 observation validation.
+
+
+## Authenticated server-side Overpass API and process cache — 30 December 2026
+
+- Added `src/satory/overpass.py` with fixed query templates for industrial sites, government institutions, places/landmarks and public telephone POIs. The API never accepts caller-supplied Overpass QL or arbitrary upstream URLs.
+- Added authenticated `GET /api/v1/map/osm` with strict geographic bounds and per-layer viewport limits. It returns an `OSMElementCollection` envelope containing source, cache status, candidate count, truncation flag and raw OSM elements.
+- Upstream requests use only two allowlisted HTTPS Overpass endpoints, public-DNS validation and pinned connections, redirects disabled, 35-second timeout and 8 MiB response cap with fallback.
+- Added process-wide LRU cache shared by authenticated requests handled by the same API process: 5-minute TTL, 8 entries, 16 MiB serialized payload budget. This is not durable and is not shared across multiple API worker processes/replicas.
+- Server enforces the public phone-directory policy again: requires a name, phone/contact:phone and public POI category; excludes residential house/building tags before the 5,000-element cap.
+- Added service tests for fixed query templates, bbox/zoom bounds, cache TTL/LRU/byte caps, phone filtering and cache hits; API tests cover authenticated access, response contract and invalid bounds.
+- CI #664 (run `52723586115`) passed all four jobs on exact code head `72af7559c4434ae7e40b34cbb7e6a6cf7b6936c9`: Ruff + full pytest, frontend build, Chromium browser smoke, PostgreSQL 16/PostGIS schema and persistent RSS ingestion.
+- Integration limitation: current Cesium preview still uses its per-tab browser cache and direct Overpass fetch. It is not yet wired to this authenticated API because frontend OIDC bearer-token/session integration is still outstanding. Next: connect the globe to the authenticated API, then evaluate a durable cross-worker cache/rate limit. Live IMF SDMX 3.0 observation validation remains a separate release gate.
+- PR #2 remains open, mergeable and Draft; do not merge until release gates are addressed.
