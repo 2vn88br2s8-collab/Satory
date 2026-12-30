@@ -18,9 +18,9 @@ from satory.fred import FREDObservation, FREDReleaseResult, FREDSeries
 from satory.fred_service import FREDIngestionService
 from satory.ingestion.repository import PostgresIngestionRepository
 from satory.ingestion.scheduler import SourceScheduler
+from satory.ingestion.storage import FileObjectStore
 from satory.imf_data import IMFDataResult
 from satory.imf_service import IMFIngestionService
-from satory.ingestion.storage import FileObjectStore
 from satory.oecd_service import OECDIngestionService
 from satory.statistics import WorldBankObservation, WorldBankResult
 from satory.statistics_repository import PostgresStatisticsRepository
