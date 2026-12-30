@@ -325,3 +325,14 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added per-layer status/error feedback, attribution and README/catalog notes on data provenance and coverage.
 - Sources: https://wiki.openstreetmap.org/wiki/Overpass_API ; https://www.usgs.gov/data/global-distribution-selected-mines-deposits-and-districts-critical-minerals ; https://datacatalog.worldbank.org/search/dataset/0037742/special-economic-zones-sez ; https://sustainablefinance.ox.ac.uk/research/spatial-finance/geoasset-databases/ ; https://api.globalenergymonitor.org/openapi.json .
 - Source changes are authored but not yet browser/CORS tested or CI-verified. Next: frontend build and full CI on exact new head; test Overpass and both ArcGIS GeoJSON endpoints, then move requests behind cached Satory ingestion/API before production.
+
+## 3D globe: government institutions and Wikimapia-like places — 30 December 2026
+
+- Added separate Cesium layers for government institutions and places/landmarks.
+- Government layer queries OSM Overpass for `office=government`, `government=*`, government buildings, town halls, courts, police/fire stations and embassies/consulates.
+- Places layer queries OSM Overpass for tourism attractions/museums/viewpoints, historic objects, libraries/theatres/community venues, parks/gardens/nature reserves, selected natural landmarks, airports and railway stations.
+- Both layers are viewport-bounded and require regional zoom (government max 18 degrees, places max 10 degrees). Two public Overpass instances are tried sequentially; requests abort on layer-off or newer view.
+- Features retain OSM type/id/source URL and expose available name, description, Wikidata ID, website, opening hours and address in GeoJSON properties. Ways/relations are represented by centre points in this prototype.
+- Wikidata SPARQL is catalogued as entity enrichment. Wikimapia API supports bbox place search and geometry/descriptions/categories, but official docs say free access is non-commercial with attribution and requires an API key. Do not enable until current licence and commercial-use eligibility are reviewed; API key must remain server-side.
+- Sources: https://wiki.openstreetmap.org/wiki/Tag:office%3Dgovernment ; https://wiki.openstreetmap.org/wiki/Tag:building%3Dgovernment ; https://query.wikidata.org/ ; https://wikimapia.org/api .
+- No browser/CORS or CI pass claimed yet. Next: check exact latest CI, test both new Overpass queries and feature detail display, then add cached backend/geometry-preserving ingestion and national official registries.
