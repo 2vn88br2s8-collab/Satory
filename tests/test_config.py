@@ -34,6 +34,11 @@ def test_cors_rejects_wildcard_and_non_origin_values(origin):
         Settings(_env_file=None, cors_allowed_origins=[origin])
 
 
+def test_redis_url_is_optional_and_configurable():
+    assert Settings(_env_file=None).redis_url is None
+    assert Settings(_env_file=None, redis_url="redis://localhost:6379/0").redis_url == "redis://localhost:6379/0"
+
+
 def test_osm_rate_limit_settings_have_safe_defaults_and_allow_overrides():
     defaults = Settings(_env_file=None)
     assert defaults.osm_rate_limit_requests == 60
