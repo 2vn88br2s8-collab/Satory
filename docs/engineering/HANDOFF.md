@@ -599,3 +599,9 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Ruff reported one overlong HTTPException line in `src/satory/main.py` and import-order issues in `src/satory/redis_rate_limit.py` and `tests/test_map.py`.
 - Applied formatting and import-order corrections in commits `82e774f66a039515b784d35d4a5a57fa567df1ae`, `329f9a2bc0b576a49253205cc279afcd99140aea`, and `f9447d3162ba2792d19eec773d35c3b5bf372815`.
 - A fresh exact-head CI run has not yet been returned. Redis readiness remains implemented but not CI-validated until Python/Ruff/pytest and the other jobs pass on the latest head.
+
+
+## Redis readiness Ruff import-order correction — 30 December 2026
+- CI run #734 (`52735307205`) confirmed database, frontend and browser jobs were still running; Python failed at Ruff before shell checks and pytest.
+- The remaining finding was import grouping in `src/satory/redis_rate_limit.py`: standard-library imports must precede a blank line and the third-party Redis import.
+- Corrected the import block in commit `f5873a2f32483b64ff1633e23edd5db9426ab79d`. A new exact-head CI run is required; do not claim validation until all jobs pass.
