@@ -98,3 +98,45 @@ def test_fact_check_search_fails_closed_without_api_key(monkeypatch):
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 503
+
+
+def test_fact_check_source_catalog_exposes_policy_gate():
+    class FakeResult:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [
+                {
+                    "name": "FactCheck.org",
+                    "source_status": "candidate",
+                    "country_code": "US",
+                    "default_language": "en",
+                    "feed_url": "https://www.factcheck.org/feed/",
+                    "ingestion_enabled": False,
+                    "policy_reviewed_at": None,
+                    "raw_feed_storage_allowed": False,
+                }
+            ]
+
+    class FakeConnection:
+        def execute(self, statement):
+            assert "source_policy_versions" in str(statement)
+            return FakeResult()
+
+    app.dependency_overrides[get_request_context] = lambda: SimpleNamespace(
+        user_id=uuid4(),
+        connection=FakeConnection(),
+    )
+    client = TestClient(app)
+    try:
+        response = client.get("/api/v1/fact-check/sources")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["feed_url"] == "https://www.factcheck.org/feed/"
+    assert item["ingestion_enabled"] is False
+    assert item["policy_reviewed"] is False
+    assert item["raw_feed_storage_allowed"] is False
