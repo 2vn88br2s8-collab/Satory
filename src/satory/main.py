@@ -27,10 +27,14 @@ from satory.overpass import OverpassService, RedisOverpassResponseCache
 from satory.rate_limit import SlidingWindowRateLimiter
 from satory.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
+from satory.shadow_redis import RedisShadowSessionBroker
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
+shadow_session_broker = (
+    RedisShadowSessionBroker(settings.redis_url) if settings.redis_url else None
+)
 overpass_service = OverpassService(
     cache=(RedisOverpassResponseCache(settings.redis_url) if settings.redis_url else None)
 )
@@ -101,6 +105,14 @@ def ready() -> dict[str, str]:
             raise HTTPException(
                 status_code=503,
                 detail="shared rate-limit service unavailable",
+            ) from exc
+    if shadow_session_broker is not None:
+        try:
+            shadow_session_broker.ping()
+        except RedisError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="shared Shadow session service unavailable",
             ) from exc
     return {"status": "ready", "database": "ok"}
 
