@@ -399,3 +399,58 @@ VALUES
     '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"candidate; read-only public API, review dataset-level licences before activating"}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Additional national CKAN catalogue candidates. Dataset licences vary individually.
+INSERT INTO osint.sources (id, name, source_type, status, default_language, coverage_geography, coverage_topics)
+VALUES
+(
+    '00000000-0000-4000-8000-000000000410',
+    'New Zealand — data.govt.nz',
+    'catalog', 'candidate', 'en',
+    '{"country_code":"NZ","scope":"national government and participating agencies"}'::jsonb,
+    ARRAY['statistics','census','population','economy','government','public_services']
+),
+(
+    '00000000-0000-4000-8000-000000000412',
+    'Australia — data.gov.au',
+    'catalog', 'candidate', 'en',
+    '{"country_code":"AU","scope":"federal portal and harvested state/agency datasets"}'::jsonb,
+    ARRAY['statistics','census','population','economy','government','public_services']
+),
+(
+    '00000000-0000-4000-8000-000000000414',
+    'United States — Data.gov',
+    'catalog', 'candidate', 'en',
+    '{"country_code":"US","scope":"federal catalog; metadata links to agency datasets"}'::jsonb,
+    ARRAY['statistics','census','population','economy','government','public_services']
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO osint.source_endpoints (
+    id, source_id, endpoint_url, access_method, format,
+    rate_limit_per_minute, rate_limit_daily, poll_interval, is_enabled, config
+)
+VALUES
+(
+    '00000000-0000-4000-8000-000000000411',
+    '00000000-0000-4000-8000-000000000410',
+    'https://catalogue.data.govt.nz/api/3/action/package_search',
+    'rest', 'ckan_catalog_json', 5, 50, interval '1 day', false,
+    '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"public CKAN metadata API; dataset-specific licence applies"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000413',
+    '00000000-0000-4000-8000-000000000412',
+    'https://data.gov.au/data/api/3/action/package_search',
+    'rest', 'ckan_catalog_json', 5, 50, interval '1 day', false,
+    '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"catalog metadata only; dataset-level licence and publisher terms vary"}'::jsonb
+),
+(
+    '00000000-0000-4000-8000-000000000415',
+    '00000000-0000-4000-8000-000000000414',
+    'https://catalog.data.gov/api/3/action/package_search',
+    'rest', 'ckan_catalog_json', 5, 50, interval '1 day', false,
+    '{"query":"statistics OR census OR population OR economy OR labour OR trade","rows":50,"max_pages":5,"status_note":"catalog metadata only; follow each agency dataset URL and licence"}'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;
