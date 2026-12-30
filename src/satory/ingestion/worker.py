@@ -12,6 +12,8 @@ from satory.core.config import get_settings
 from satory.db import get_ingestion_engine
 from satory.eurostat import EurostatStatisticsClient
 from satory.eurostat_service import EurostatIngestionService
+from satory.fred import FREDClient
+from satory.fred_service import FREDIngestionService
 from satory.ingestion.article_fetcher import PolicyAwareArticleFetcher
 from satory.ingestion.article_processing import ArticleFetchService
 from satory.ingestion.embeddings import EmbeddingService, HttpEmbeddingProvider
@@ -76,6 +78,13 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
             statistics_repository,
             object_store,
             EurostatStatisticsClient(client=client),
+        )
+        fred_service = FREDIngestionService(
+            repository,
+            statistics_repository,
+            object_store,
+            settings.fred_api_token,
+            FREDClient(settings.fred_api_token, client=client),
         )
         oecd_service = OECDIngestionService(
             repository,
@@ -159,6 +168,8 @@ async def run_worker(*, poll_seconds: int = 5) -> None:
                     endpoint = repository.get_enabled_endpoint(job.object_id)
                     if endpoint.format == "eurostat_jsonstat":
                         await eurostat_service.fetch_endpoint(job.object_id)
+                    elif endpoint.format == "fred_v2_release_json":
+                        await fred_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "oecd_sdmx_csv":
                         await oecd_service.fetch_endpoint(job.object_id)
                     elif endpoint.format == "undata_sdmx_csv":
