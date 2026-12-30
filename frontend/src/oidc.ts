@@ -48,7 +48,8 @@ function secureEndpoint(value: unknown): value is string {
 async function discovery(): Promise<OidcDiscovery> {
   if (!configured) throw new Error("OIDC не настроен: задайте VITE_OIDC_ISSUER и VITE_OIDC_CLIENT_ID.");
   discoveryPromise ??= (async () => {
-    const response = await fetch(issuer + "/.well-known/openid-configuration", {
+    const discoveryUrl = issuer.endsWith("/") ? issuer + ".well-known/openid-configuration" : issuer + "/.well-known/openid-configuration";
+    const response = await fetch(discoveryUrl, {
       headers: { Accept: "application/json" },
       credentials: "omit",
     });
@@ -114,7 +115,8 @@ export async function completeSignIn(): Promise<boolean> {
   });
   if (!response.ok) throw new Error("OIDC token exchange failed.");
   const token = await response.json() as Partial<TokenResponse>;
-  if (typeof token.access_token !== "string" || token.token_type?.toLowerCase() !== "bearer") {
+  if (typeof token.access_token !== "string" || token.token_type?.toLowerCase() !== "bearer" ||
+      !Number.isFinite(token.expires_in) || Number(token.expires_in) <= 0) {
     throw new Error("OIDC provider returned an invalid bearer token response.");
   }
   accessToken = token.access_token;
