@@ -25,10 +25,10 @@ Base branch: `main`
 
 - Main CI run #587 (run ID `52689524994`, commit `819e6bcd95564a7fed810c57bdfe7d04f120e6c6`) passed.
 - Feature run #589 (run ID `52689581569`, head `1db0da2d0d9bac42d5247357b73591279c0c347b`): Python and frontend passed; PostgreSQL failed in CKAN integration because `PostgresIngestionRepository.finish_fetch_run` was missing. Restored the shared bounded-counter finalizer and changed World Bank to use it. Commits: `61b1c622aedcfc71d666b0d17adb7a181189d04a`, `5d8b0feda1958b80ee704ba4836bc20632586978`.
-- Feature run #590 (run ID `52691449521`, head `5d8b0feda1958b80ee704ba4836bc20632586978`): Python and frontend passed; PostgreSQL was still running at last check. This run predates the Eurostat worker wiring below.
+- Feature run #590 (run ID `52691449521`, head `5d8b0feda1958b80ee704ba4836bc20632586978`): all three jobs passed (Python, frontend 3D globe, PostgreSQL). This run verifies the shared fetch-run finalizer fix, but predates Eurostat worker wiring below.
 - Eurostat worker wiring and integration coverage landed after #590: allowlisted `eurostat_jsonstat`, scheduler support, worker dispatch, synthetic privileged CI seed, and persistence/idempotency checks for one observation and three dimensions. Commits: `2641cbc680522be5102677c73c50a4607335882a`, `68a6c5251b2fa4da1bbb2a14e3360a2abbd31603`, `dab4b70dbf45ea96d14bf50d05719e2204c08f3a`, `13147acc0f60adbbe861ee66af96edcd108fc48e`, `8c7925a4b219069a334078d875a70841eb107659`.
 - Standardized Eurostat/FRED/OECD/UNdata service success finalization through the ingestion repository in commits `b52998ceb12810b7c04fe1e2c5d380a11133a2c8`, `3376b917140a70b6d28b5047ce72473b6910853a`, `145ac3e079d617cbb984c3046775ceed97497fd4`, `5f6fb784627d4416ce39e336d26495e4e809a37b`.
-- Fresh feature CI is required for the Eurostat changes. Do not merge PR #2 until Python, frontend and PostgreSQL jobs pass on the latest head.
+- Latest Eurostat feature head includes the commits listed above plus `b52998ceb12810b7c04fe1e2c5d380a11133a2c8`, `3376b917140a70b6d28b5047ce72473b6910853a`, `145ac3e079d617cbb984c3046775ceed97497fd4`, `5f6fb784627d4416ce39e336d26495e4e809a37b`, and `940ac0df1e5bcd6f3ca3b68648500e82942c0947`. These changes are not covered by #590; a fresh CI run is required before merge.
 
 ## Architecture findings
 
