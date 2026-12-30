@@ -54,7 +54,10 @@ class RedisSlidingWindowRateLimiter:
         )
 
     def check(self, subject: str) -> int | None:
-        key = f"satory:rate:{self.namespace}:" + hashlib.sha256(subject.encode("utf-8")).hexdigest()
+        key = (
+            f"satory:rate:{self.namespace}:"
+            + hashlib.sha256(subject.encode("utf-8")).hexdigest()
+        )
         retry_after = int(
             self._client.eval(
                 _CHECK_SCRIPT,
