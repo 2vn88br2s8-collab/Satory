@@ -116,6 +116,9 @@ def test_fact_check_source_catalog_exposes_policy_gate():
                     "ingestion_enabled": False,
                     "policy_reviewed_at": None,
                     "raw_feed_storage_allowed": False,
+                    "terms_url": "https://www.factcheck.org/copyright-policy/",
+                    "robots_policy": "unknown",
+                    "policy_note": "Notify publisher before republication.",
                 }
             ]
 
@@ -140,3 +143,4 @@ def test_fact_check_source_catalog_exposes_policy_gate():
     assert item["ingestion_enabled"] is False
     assert item["policy_reviewed"] is False
     assert item["raw_feed_storage_allowed"] is False
+    assert item["robots_policy"] == "unknown"
