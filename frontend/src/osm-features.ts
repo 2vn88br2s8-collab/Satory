@@ -8,7 +8,6 @@ export function overpassCollection(elements: unknown[]): {
   features: Array<{ type: "Feature"; id: string; geometry: { type: "Point"; coordinates: [number, number] }; properties: Record<string, unknown> }>;
 } {
   const features: Array<{ type: "Feature"; id: string; geometry: { type: "Point"; coordinates: [number, number] }; properties: Record<string, unknown> }> = [];
-  const features: object[] = [];
   for (const raw of elements) {
     if (!raw || typeof raw !== "object") continue;
     const element = raw as OSMElement;
