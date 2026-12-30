@@ -57,3 +57,12 @@
 - Regression test asserts the lateral lookup and deterministic latest-version ordering.
 - Commits: query `74d284e2b53d55cd12a97fe4351a70593f20b92d`; test `a189860a2c1c1a7ca625731e329da63fe8489e79`.
 - CI #969 (`52818953344`) is pending on exact head `a189860a2c1c1a7ca625731e329da63fe8489e79`; no pass claimed.
+
+## Provenance response truncation signal — 30 December 2026
+
+- Changed the lineage query to fetch at most 201 rows, return the first 200, and expose `provenance_edges_truncated` so clients can distinguish a complete short list from a capped result.
+- Added a regression test with 201 lineage rows; it verifies the response remains capped at 200 and sets the truncation flag.
+- Updated the README response contract. No schema changes, recursive traversal, or origin inference were introduced.
+- Commits: API `761d89c66f618dd66f42319fd7b3bf012dc5bbe9`; test `55db2dddc422984d6a6391a0af728f4fb1797ed1`; documentation commit follows.
+- Exact-head CI is running separately; do not claim validation until all required jobs pass.
+- PR #2 remains Draft/open/unmerged.
