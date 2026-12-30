@@ -20,7 +20,10 @@ settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
 overpass_service = OverpassService()
-osm_rate_limiter = SlidingWindowRateLimiter(limit=60, window_seconds=60)
+osm_rate_limiter = SlidingWindowRateLimiter(
+    limit=settings.osm_rate_limit_requests,
+    window_seconds=settings.osm_rate_limit_window_seconds,
+)
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
