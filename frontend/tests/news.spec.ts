@@ -34,6 +34,7 @@ test("event coverage explains partial results, duplicates and recorded provenanc
       analysis_scope: "returned_subset",
       analysis_is_complete: false,
       page_offset: 0,
+      previous_offset: null,
       next_offset: 50,
       source_count: 1,
       publisher_count: 1,
@@ -110,4 +111,31 @@ test("event coverage explains partial results, duplicates and recorded provenanc
   await expect(coverage.locator("script, img")).toHaveCount(0);
   await expect(coverage.locator('a[href^="javascript:"]')).toHaveCount(0);
   await expect(coverage.locator('a[href="https://example.org/original"]')).toHaveCount(1);
+});
+
+
+test("event coverage renders API-provided previous-page offset and empty-page state", async ({ page }) => {
+  await page.goto("/");
+  const html = await page.evaluate(async () => {
+    const coverage = await import("/src/news-coverage.ts");
+    return coverage.renderEventCoverage({
+      publication_count: 0, item_limit: 50, items_truncated: false,
+      coverage_truncated: true, analysis_scope: "returned_subset",
+      analysis_is_complete: false, page_offset: 50, previous_offset: 0,
+      next_offset: null, source_count: 0, publisher_count: 0,
+      exact_duplicate_group_count: 0, duplicate_groups: [],
+      probable_headline_candidates: [], provenance_edges: [],
+      provenance_edge_limit: 200, provenance_edges_truncated: false,
+      items: [], interpretation: "Пустая страница.",
+    });
+  });
+  await page.locator("body").evaluate((body, markup) => {
+    const node = document.createElement("section");
+    node.id = "empty-coverage-test"; node.innerHTML = markup; body.append(node);
+  }, html);
+  const coverage = page.locator("#empty-coverage-test");
+  await expect(coverage.getByText("На этой странице публикаций нет")).toBeVisible();
+  await expect(coverage.getByText("страница 2")).toBeVisible();
+  await expect(coverage.getByRole("button", { name: "Предыдущая страница" })).toHaveAttribute("data-coverage-offset", "0");
+  await expect(coverage.getByRole("button", { name: "Следующая страница" })).toHaveCount(0);
 });
