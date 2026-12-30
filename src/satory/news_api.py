@@ -268,6 +268,7 @@ def event_source_coverage(
     event_id: UUID,
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> dict[str, Any]:
     """Summarize linked publications and source diversity without scoring truth."""
     rows = request.connection.execute(
