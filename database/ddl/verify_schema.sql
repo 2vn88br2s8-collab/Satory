@@ -20,6 +20,42 @@ BEGIN
         RAISE EXCEPTION 'Expected at least 87 tables in schema osint, found %', table_count;
     END IF;
 
+
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'osint' AND table_name = 'datasets'
+          AND column_name = 'external_code'
+    ) THEN
+        RAISE EXCEPTION 'Statistical dataset external_code column is missing';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'osint' AND table_name = 'observations'
+          AND column_name = 'external_key'
+    ) OR NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'osint' AND table_name = 'observations'
+          AND column_name = 'metadata'
+    ) THEN
+        RAISE EXCEPTION 'Statistical observation provenance columns are missing';
+    END IF;
+
+    IF to_regclass('osint.observation_dimensions') IS NULL THEN
+        RAISE EXCEPTION 'Statistical observation_dimensions table is missing';
+    END IF;
+
+    IF to_regclass('osint.uq_datasets_source_external_code') IS NULL
+       OR to_regclass('osint.uq_observations_version_external_key') IS NULL
+       OR to_regclass('osint.uq_places_country_code') IS NULL THEN
+        RAISE EXCEPTION 'Statistical idempotency indexes are missing';
+    END IF;
+
+    IF NOT has_table_privilege('satory_worker', 'osint.observation_dimensions', 'INSERT')
+       OR NOT has_table_privilege('satory_worker', 'osint.observations', 'INSERT') THEN
+        RAISE EXCEPTION 'Worker lacks statistical persistence privileges';
+    END IF;
+
     RAISE NOTICE 'Satory schema check passed: % tables; required extensions present.', table_count;
 END
 $$;
