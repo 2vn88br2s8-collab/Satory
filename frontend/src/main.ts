@@ -356,7 +356,7 @@ viewer.camera.moveEnd.addEventListener(() => {
     "° / " + (center.longitude * 180 / Math.PI).toFixed(2) + "°";
   if (active["industrial-sites"]) void refreshIndustrial().catch((error: unknown) =>
     status("Не удалось обновить предприятия: " + (error instanceof Error ? error.message : "Unknown error"), true));
-  for (const id of ["government-institutions", "places-and-landmarks"] as const) {
+  for (const id of ["government-institutions", "places-and-landmarks", "telephone-directory"] as const) {
     if (active[id]) void refreshThematicLayer(id).catch((error: unknown) =>
       status("Не удалось обновить слой: " + (error instanceof Error ? error.message : "Unknown error"), true));
   }
