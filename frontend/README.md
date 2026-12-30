@@ -110,3 +110,7 @@ Register the exact redirect URI and enable Authorization Code with PKCE (S256) f
 - Authenticated read-only search via Google Fact Check Tools Claim Search API (`ClaimReview`). The API aggregates reviews from participating independent publishers; users can filter by publisher domain and language.
 - Configure `SATORY_GOOGLE_FACT_CHECK_API_KEY` in the server environment. The key is passed only to the API container and never to the browser. The endpoint returns each publisher's original rating and review URL; Satory does not synthesize a unified verdict. No matching review means only that none was found in this index.
 - Search endpoint: `GET /api/v1/fact-check/search`. ClaimReview coverage depends on participating publishers and their markup; it is not a complete index of every fact-check organization.
+
+
+- Each news event can open a source-coverage view through authenticated read-only `GET /api/v1/news/events/{event_id}/coverage`. It lists currently linked publication versions, publisher/source provenance, publication time, relation types and link relevance; repeated relation rows for one publication are deduplicated.
+- Coverage counts distinguish publications, registered sources and publishers. These are reach/diversity indicators only: multiple outlets may republish one origin, and source count is not evidence of truth or independent corroboration. The endpoint does not infer new event links or persist new claims.
