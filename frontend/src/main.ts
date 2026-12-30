@@ -90,7 +90,7 @@ async function readBoundedJson<T>(response: Response): Promise<T> {
       total += value.byteLength;
       if (total > MAX_MAP_RESPONSE_BYTES) {
         await reader.cancel("Response size limit exceeded");
-        throw new Error("Overpass response exceeds the 8 MiB limit.");
+        throw new Error("Map API response exceeds the 8 MiB limit.");
       }
       chunks.push(value);
     }
