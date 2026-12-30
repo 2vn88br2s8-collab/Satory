@@ -154,7 +154,8 @@ class ShadeDockerEngine:
             raise DockerEngineError("Docker Engine returned invalid inventory") from exc
         if not isinstance(rows, list):
             raise DockerEngineError("Docker Engine returned invalid inventory")
-        managed = []
+
+        grouped: dict[str, dict[str, str | float]] = {}
         for row in rows:
             if not isinstance(row, dict):
                 continue
@@ -165,22 +166,42 @@ class ShadeDockerEngine:
                 continue
             digest = labels.get("io.satori.shade.session", "")
             expiry = labels.get("io.satori.shade.expires-at", "")
+            kind = labels.get("io.satori.shade.kind", "")
             if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                continue
+            if kind not in {"browser", "gateway"}:
                 continue
             try:
                 expires_at = float(int(expiry))
             except (TypeError, ValueError):
                 continue
             name = str(names[0]).lstrip("/") if names else ""
-            prefix = "satori-shade-browser-"
-            if not name.startswith(prefix):
+            suffix = digest[:24]
+            expected_prefix = (
+                "satori-shade-browser-" if kind == "browser" else "satori-shade-tor-"
+            )
+            if name != expected_prefix + suffix:
                 continue
-            suffix = name.removeprefix(prefix)
-            if suffix != digest[:24]:
-                continue
-            managed.append(ManagedRuntime(
-                digest, f"satori-shade-net-{suffix}",
-                f"satori-shade-egress-{suffix}", f"satori-shade-tor-{suffix}",
-                name, expires_at,
-            ))
-        return managed
+            item = grouped.setdefault(
+                digest,
+                {
+                    "expires_at": expires_at,
+                    "network_name": f"satori-shade-net-{suffix}",
+                    "egress_network_name": f"satori-shade-egress-{suffix}",
+                    "gateway_name": "",
+                    "browser_name": "",
+                },
+            )
+            item["gateway_name" if kind == "gateway" else "browser_name"] = name
+
+        return [
+            ManagedRuntime(
+                session_digest=digest,
+                network_name=str(item["network_name"]),
+                egress_network_name=str(item["egress_network_name"]),
+                gateway_name=str(item["gateway_name"]),
+                browser_name=str(item["browser_name"]),
+                expires_at=float(item["expires_at"]),
+            )
+            for digest, item in grouped.items()
+        ]
