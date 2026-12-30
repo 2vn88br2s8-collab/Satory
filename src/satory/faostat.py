@@ -23,8 +23,8 @@ FAOSTAT_HOST = "faostatservices.fao.org"
 FAOSTAT_BASE_URL = "https://faostatservices.fao.org/api/v1"
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 10_000
-_CODE = re.compile(r"[A-Za-z0-9_.-]{1,64}\\Z")
-_YEAR = re.compile(r"(?:19|20|21)\\d{2}\\Z")
+_CODE = re.compile(r"[A-Za-z0-9_.-]{1,64}\Z")
+_YEAR = re.compile(r"(?:19|20|21)\d{2}\Z")
 _ALLOWED_LANGUAGES = frozenset({"en", "fr", "es"})
 
 
