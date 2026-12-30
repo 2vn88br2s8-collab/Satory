@@ -62,8 +62,13 @@ class PostModerationAction(CommunityInput):
     reason: str | None = Field(default=None, max_length=1000)
 
 
-class QueueItemAction(CommunityInput):
-    action: Literal["mark_reviewing", "resolve", "dismiss", "close"]
+class ReportQueueAction(CommunityInput):
+    action: Literal["mark_reviewing", "resolve", "dismiss"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class FeedbackQueueAction(CommunityInput):
+    action: Literal["mark_reviewing", "resolve", "close"]
     reason: str | None = Field(default=None, max_length=1000)
 
 
