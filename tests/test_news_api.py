@@ -36,6 +36,18 @@ class _Connection:
         self.parameter_history.append(parameters)
         if "osint.source_lineage" in statement_text:
             return _Result(self.lineage_rows)
+        if "WITH linked_documents AS" in statement_text:
+            offset = parameters.get("offset", 0)
+            fetch_limit = parameters.get("fetch_limit", len(self.rows))
+            page_rows = self.rows[offset:offset + fetch_limit]
+            if not page_rows and self.rows:
+                page_rows = [{
+                    "event_id": self.rows[0]["event_id"],
+                    "event_title": self.rows[0].get("event_title"),
+                    "document_version_id": None,
+                    "source_id": None,
+                }]
+            return _Result(page_rows)
         return _Result(self.rows)
 
 
