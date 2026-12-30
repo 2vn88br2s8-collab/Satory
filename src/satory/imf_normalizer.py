@@ -1,0 +1,264 @@
+"""Normalize IMF SDMX-JSON data messages without losing dimension or attribute levels."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from satory.ingestion.models import SourceFetchError
+
+
+@dataclass(frozen=True, slots=True)
+class IMFObservation:
+    measure_code: str
+    value: Decimal | None
+    period: str | None
+    dimensions: dict[str, str]
+    attributes: dict[str, Any]
+    dataset_attributes: dict[str, Any]
+    series_attributes: dict[str, Any]
+    observation_attributes: dict[str, Any]
+    dimension_group_attributes: dict[str, Any]
+    dataset_index: int
+    series_key: str | None
+    observation_key: str
+
+
+def _component_list(parent: dict[str, Any], level: str) -> list[dict[str, Any]]:
+    raw = parent.get(level, [])
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or any(not isinstance(item, dict) for item in raw):
+        raise SourceFetchError(f"Invalid SDMX component list at {level} level")
+    return raw
+
+
+def _components(container: dict[str, Any], kind: str, level: str) -> list[dict[str, Any]]:
+    group = container.get(kind, {})
+    if not isinstance(group, dict):
+        raise SourceFetchError(f"Invalid SDMX {kind} structure")
+    return _component_list(group, level)
+
+
+def _component_id(component: dict[str, Any]) -> str:
+    identifier = component.get("id")
+    if not isinstance(identifier, str) or not identifier:
+        raise SourceFetchError("SDMX component has no identifier")
+    return identifier
+
+
+def _decode_value(component: dict[str, Any], raw: Any) -> Any:
+    values = component.get("values")
+    if values is None:
+        return raw
+    if not isinstance(values, list):
+        raise SourceFetchError("SDMX component values must be an array")
+    if not isinstance(raw, int) or isinstance(raw, bool) or raw < 0 or raw >= len(values):
+        raise SourceFetchError("SDMX component value index is out of range")
+    item = values[raw]
+    if not isinstance(item, dict):
+        raise SourceFetchError("SDMX component value entry must be an object")
+    if "id" in item:
+        return item["id"]
+    if "value" in item:
+        return item["value"]
+    raise SourceFetchError("SDMX component value has neither id nor value")
+
+
+def _decode_level_values(
+    components: list[dict[str, Any]],
+    indexes: list[str],
+) -> dict[str, str]:
+    if len(indexes) != len(components):
+        raise SourceFetchError("SDMX dimension key does not match its component count")
+    result: dict[str, str] = {}
+    for component, raw_index in zip(components, indexes, strict=True):
+        if not raw_index.isdigit():
+            raise SourceFetchError("SDMX dimension index is not a non-negative integer")
+        value = _decode_value(component, int(raw_index))
+        if not isinstance(value, (str, int, float, bool)):
+            raise SourceFetchError("SDMX dimension value is not scalar")
+        result[_component_id(component)] = str(value)
+    return result
+
+
+def _decode_attributes(
+    components: list[dict[str, Any]],
+    raw_values: Any,
+) -> dict[str, Any]:
+    if not components:
+        return {}
+    if raw_values is None:
+        raw_values = []
+    if not isinstance(raw_values, list):
+        raise SourceFetchError("SDMX attributes must be an array")
+    decoded: dict[str, Any] = {}
+    for index, component in enumerate(components):
+        raw = raw_values[index] if index < len(raw_values) else component.get("default")
+        if raw is None:
+            continue
+        decoded[_component_id(component)] = _decode_value(component, raw)
+    return decoded
+
+
+def _ordered_dimensions(structure: dict[str, Any], level: str) -> list[dict[str, Any]]:
+    components = _components(structure, "dimensions", level)
+    positions = [item.get("keyPosition") for item in components]
+    if any(not isinstance(position, int) or isinstance(position, bool) for position in positions):
+        raise SourceFetchError(f"SDMX {level} dimensions require integer keyPosition values")
+    if len(set(positions)) != len(positions):
+        raise SourceFetchError(f"SDMX {level} dimension positions are duplicated")
+    return sorted(components, key=lambda item: item["keyPosition"])
+
+
+def _dataset_dimensions(structure: dict[str, Any]) -> dict[str, str]:
+    components = _components(structure, "dimensions", "dataSet")
+    result: dict[str, str] = {}
+    for component in components:
+        values = component.get("values")
+        if not isinstance(values, list) or len(values) != 1:
+            raise SourceFetchError("Dataset-level SDMX dimensions must have one value")
+        result[_component_id(component)] = str(_decode_value(component, 0))
+    return result
+
+
+def _measure_components(structure: dict[str, Any]) -> list[dict[str, Any]]:
+    components = _components(structure, "measures", "observation")
+    if components:
+        return components
+    return [{"id": "OBS_VALUE"}]
+
+
+def _measure_value(component: dict[str, Any], raw: Any) -> Decimal | None:
+    if raw is None:
+        return None
+    value = _decode_value(component, raw)
+    if isinstance(value, bool) or isinstance(value, (dict, list)):
+        raise SourceFetchError("SDMX observation measure must be numeric or null")
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise SourceFetchError("SDMX observation measure is not numeric") from exc
+    if not parsed.is_finite():
+        raise SourceFetchError("SDMX observation measure must be finite")
+    return parsed
+
+
+def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation, ...]:
+    """Decode series and flat observations using structure-provided indexes."""
+    data = message.get("data")
+    if not isinstance(data, dict):
+        raise SourceFetchError("IMF SDMX message has no data object")
+    structures = data.get("structures")
+    datasets = data.get("dataSets")
+    if not isinstance(structures, list) or not isinstance(datasets, list):
+        raise SourceFetchError("IMF SDMX message has no structures or data sets")
+
+    normalized: list[IMFObservation] = []
+    for dataset_index, dataset in enumerate(datasets):
+        if not isinstance(dataset, dict):
+            raise SourceFetchError("IMF SDMX data set must be an object")
+        structure_index = dataset.get("structure", 0)
+        if (
+            not isinstance(structure_index, int)
+            or isinstance(structure_index, bool)
+            or structure_index < 0
+            or structure_index >= len(structures)
+        ):
+            raise SourceFetchError("IMF SDMX data set references an unknown structure")
+        structure = structures[structure_index]
+        if not isinstance(structure, dict):
+            raise SourceFetchError("IMF SDMX structure must be an object")
+
+        dataset_dims = _dataset_dimensions(structure)
+        series_dims = _ordered_dimensions(structure, "series")
+        observation_dims = _ordered_dimensions(structure, "observation")
+        dataset_attr_defs = _components(structure, "attributes", "dataSet")
+        series_attr_defs = _components(structure, "attributes", "series")
+        observation_attr_defs = _components(structure, "attributes", "observation")
+        measure_defs = _measure_components(structure)
+        dataset_attrs = _decode_attributes(dataset_attr_defs, dataset.get("attributes"))
+        group_attrs_raw = dataset.get("dimensionGroupAttributes", {})
+        if group_attrs_raw is None:
+            group_attrs_raw = {}
+        if not isinstance(group_attrs_raw, dict):
+            raise SourceFetchError("SDMX dimensionGroupAttributes must be an object")
+
+        def append_observations(
+            observation_map: Any,
+            *,
+            series_key: str | None,
+            base_dimensions: dict[str, str],
+            series_attrs: dict[str, Any],
+        ) -> None:
+            if not isinstance(observation_map, dict):
+                raise SourceFetchError("SDMX observations must be an object")
+            for observation_key, values in observation_map.items():
+                if not isinstance(observation_key, str):
+                    raise SourceFetchError("SDMX observation key must be a string")
+                indexes = observation_key.split(":") if observation_key else []
+                observation_values = _decode_level_values(observation_dims, indexes)
+                dimensions = {**dataset_dims, **base_dimensions, **observation_values}
+                if not isinstance(values, list):
+                    raise SourceFetchError("SDMX observation values must be an array")
+                if len(values) < len(measure_defs):
+                    raise SourceFetchError("SDMX observation omits a required measure slot")
+                measure_values = values[: len(measure_defs)]
+                attribute_slots = values[len(measure_defs) :]
+                observation_attrs = _decode_attributes(
+                    observation_attr_defs,
+                    attribute_slots[: len(observation_attr_defs)],
+                )
+                for measure, raw_value in zip(measure_defs, measure_values, strict=True):
+                    measure_code = _component_id(measure)
+                    value = _measure_value(measure, raw_value)
+                    combined_attrs = {
+                        **dataset_attrs,
+                        **series_attrs,
+                        **observation_attrs,
+                    }
+                    normalized.append(
+                        IMFObservation(
+                            measure_code=measure_code,
+                            value=value,
+                            period=dimensions.get("TIME_PERIOD"),
+                            dimensions=dimensions,
+                            attributes=combined_attrs,
+                            dataset_attributes=dataset_attrs,
+                            series_attributes=series_attrs,
+                            observation_attributes=observation_attrs,
+                            dimension_group_attributes={"raw": group_attrs_raw},
+                            dataset_index=dataset_index,
+                            series_key=series_key,
+                            observation_key=observation_key,
+                        )
+                    )
+
+        series_map = dataset.get("series")
+        if series_map is not None:
+            if not isinstance(series_map, dict):
+                raise SourceFetchError("SDMX series must be an object")
+            for series_key, series in series_map.items():
+                if not isinstance(series_key, str) or not isinstance(series, dict):
+                    raise SourceFetchError("SDMX series entry has an invalid shape")
+                series_indexes = series_key.split(":") if series_key else []
+                series_values = _decode_level_values(series_dims, series_indexes)
+                series_attrs = _decode_attributes(series_attr_defs, series.get("attributes"))
+                append_observations(
+                    series.get("observations", {}),
+                    series_key=series_key,
+                    base_dimensions=series_values,
+                    series_attrs=series_attrs,
+                )
+        elif "observations" in dataset:
+            append_observations(
+                dataset.get("observations"),
+                series_key=None,
+                base_dimensions={},
+                series_attrs={},
+            )
+        else:
+            raise SourceFetchError("IMF SDMX data set contains no observations")
+
+    return tuple(normalized)
