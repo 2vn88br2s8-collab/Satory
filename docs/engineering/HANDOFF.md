@@ -526,3 +526,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commit: `c6ab878e9d92252cc17e838888f4b715e7a287cf`.
 - GitHub PR metadata confirms this is the current PR #2 head. No Actions run or status check was returned for this exact commit at the time of this update; the regression is committed but not yet CI-validated. The test does not replace a live identity-provider/JWKS network round-trip.
 - PR #2 remains open, mergeable and Draft. Live OIDC deployment validation and live IMF SDMX 3.0 observation normalization/persistence remain release gates.
+
+
+## OIDC discovery retry resilience — 30 December 2026
+
+- Fixed a transient-failure trap in the browser OIDC client: a rejected discovery-document request was cached forever in the module-level promise, preventing later sign-in attempts from recovering without a page reload.
+- Extracted a small discovery fetch helper with injectable fetch transport and clear validation of exact issuer plus HTTPS authorization/token endpoints. The cached discovery promise is now cleared on rejection so subsequent sign-in attempts retry.
+- Added a Playwright browser regression that simulates HTTP 503 followed by a valid discovery document and asserts recovery on the second attempt.
+- Commits: `553e5c83cc819bc58d06c72cd7258d73a973a42c`, `ebf507eee5c7a18d2e30bc3660434784d2b02895`.
+- Exact-head CI has not yet been observed for this increment. This is deterministic browser coverage, not a live identity-provider round-trip.
+- PR #2 remains Draft; deployment-specific OIDC validation and live IMF SDMX 3.0 ingestion remain open release gates.
