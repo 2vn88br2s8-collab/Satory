@@ -79,3 +79,9 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - The shared CI script already invokes this integration verifier. The new checks are committed but have not yet been executed by GitHub Actions.
 - Commits: `77b6ee8a0ca76e29292e69b4239d1c8c99ee9531`, `b159fdeb970de3e299cee5c96f8914c7d8086c8e`, `f02d01405c7daac70260b0df3002726b2216c43d`.
 - Validation limitation: source files have been reviewed, but this environment has not run Python/Ruff/PostgreSQL locally. Await fresh CI before merge or enabling live endpoints.
+
+## SDMX fixture formatting and static checks — 30 December 2026
+
+- Corrected Ruff line-length issues in the new OECD/UNdata PostgreSQL integration fixture. Commit: `8c0d4cf5f5b3ef032bab07a7300879a746057d3d`.
+- Re-fetched the verifier and checked all its lines are at most 100 characters; confirmed both endpoint IDs are seeded and both formats appear in repository/scheduler allowlists and worker dispatch.
+- This is a source-level inspection only, not a substitute for Ruff, pytest or PostgreSQL execution. Await fresh CI.
