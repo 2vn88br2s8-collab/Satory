@@ -98,6 +98,15 @@ function overpassCollection(elements: unknown[]): object {
         name: tags.name ?? tags["name:en"] ?? "Unnamed facility",
         industrial: tags.industrial ?? "", man_made: tags.man_made ?? "",
         power: tags.power ?? "", product: tags.product ?? "", operator: tags.operator ?? "",
+        government: tags.government ?? "", office: tags.office ?? "", amenity: tags.amenity ?? "",
+        diplomatic: tags.diplomatic ?? "", tourism: tags.tourism ?? "", historic: tags.historic ?? "",
+        leisure: tags.leisure ?? "", natural: tags.natural ?? "", aeroway: tags.aeroway ?? "",
+        railway: tags.railway ?? "", man_made: tags.man_made ?? "",
+        description: tags.description ?? tags["description:en"] ?? "", website: tags.website ?? "",
+        wikidata: tags.wikidata ?? "", wikipedia: tags.wikipedia ?? "",
+        opening_hours: tags.opening_hours ?? "",
+        addr_street: tags["addr:street"] ?? "", addr_housenumber: tags["addr:housenumber"] ?? "",
+        addr_city: tags["addr:city"] ?? "",
         source: "OpenStreetMap", osm_type: element.type ?? "", osm_id: element.id ?? "",
         osm_url: "https://www.openstreetmap.org/" + String(element.type ?? "node") + "/" + String(element.id ?? ""),
         location_precision: element.type === "node" ? "node coordinate" : "way/relation centre",
@@ -174,7 +183,7 @@ async function refreshIndustrial(): Promise<void> {
 const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string; title: string; max: number }>> = {
   "government-institutions": {
     title: "Государственные учреждения",
-    max: 18,
+    max: 8,
     query: (bbox) => '[out:json][timeout:25];(' +
       'nwr["office"="government"](' + bbox + ');' +
       'nwr["government"](' + bbox + ');' +
@@ -185,7 +194,7 @@ const overpassQueries: Partial<Record<LayerId, { query: (bbox: string) => string
   },
   "places-and-landmarks": {
     title: "Места и достопримечательности",
-    max: 10,
+    max: 3,
     query: (bbox) => '[out:json][timeout:25];(' +
       'nwr["tourism"~"attraction|museum|gallery|viewpoint|zoo|theme_park|artwork|information"](' + bbox + ');' +
       'nwr["historic"](' + bbox + ');' +
