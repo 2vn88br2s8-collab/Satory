@@ -71,3 +71,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Commits: `a42d203bceebbd38b5c23454d5bf7b284d883f94`, `c968cb5e269cd11ba400b23f9a76be1357f60c35`, `81bb0b114dbf250accd746c6a4c2f5ee26a7dc2d`, `eeffaf1d89dba571d2f5a4d7aa11ecd5d3333174`.
 - This wiring slice has not yet received a fresh CI run or PostgreSQL synthetic integration coverage. Do not enable provider endpoints or merge PR #2 until CI and representative endpoint fixtures validate dispatch, persistence, and idempotence.
 - Next: add synthetic OECD/UNdata service integration checks (or a batched shared SDMX integration fixture), trigger and verify fresh PR CI, then continue FRED token configuration and IMF data ingestion.
+
+## OECD and UNdata PostgreSQL fixture coverage — 30 December 2026
+
+- Added isolated CI endpoints 127 (OECD SDMX CSV) and 128 (UNdata SDMX CSV), both attached to the approved synthetic CI source and explicit dataflow/series selectors.
+- Extended `scripts/verify_statistics_integration.py` with deterministic provider clients and persistence checks for scheduling, one observation plus three dimensions, and duplicate-snapshot suppression for both providers.
+- The shared CI script already invokes this integration verifier. The new checks are committed but have not yet been executed by GitHub Actions.
+- Commits: `77b6ee8a0ca76e29292e69b4239d1c8c99ee9531`, `b159fdeb970de3e299cee5c96f8914c7d8086c8e`, `f02d01405c7daac70260b0df3002726b2216c43d`.
+- Validation limitation: source files have been reviewed, but this environment has not run Python/Ruff/PostgreSQL locally. Await fresh CI before merge or enabling live endpoints.
