@@ -25,3 +25,16 @@
 - Still not implemented: CAPTCHA/adaptive challenge, upload handling, feedback status lookup for anonymous users, thumbs-up/down usefulness feedback, and full end-to-end runtime verification.
 - Build and Playwright tests have not been run locally or by exact-head CI yet. Do not mark the UI verified or public-ready.
 - PR #2 remains Draft/open/unmerged.
+
+
+## Geolocated multi-source news workspace — 30 December 2026
+
+- Added authenticated read-only `GET /api/v1/news/events` over the active source registry's current article versions. Articles are returned even when no canonical event has yet been extracted.
+- When a document version is linked to a canonical event, the API includes event classification/timing and the latest available PostGIS location geometry with location role, precision and accuracy. No coordinates are inferred or fabricated from article text.
+- Filters: text, publisher/source name or UUID, event type, country, date range, geolocated-only, bounding box (including antimeridian crossing), and limit capped at 100.
+- Added the Cesium News workspace: source/publisher, source URL, reliability grade, language, event/publication/collection time, location status, filters for source/category/country/date and current globe viewport, plus map selection for geolocated items.
+- Source URLs are restricted to HTTP(S); source/title/summary content is escaped before rendering. API access requires the existing OIDC bearer token. No ingestion/admin write actions are exposed.
+- The feed only includes articles from active approved source endpoints. Actual coverage depends on the source registry and its licence/robots/policy approval; this does not mean all global news sources are already connected.
+- Files: `src/satory/news_api.py`, `src/satory/main.py`, `frontend/src/news.ts`, `frontend/src/main.ts`, `frontend/src/style.css`, `tests/test_news_api.py`, `frontend/tests/news.spec.ts`.
+- Branch `feature/reintegrate-global-statistics`, PR #2 remains Draft/open/unmerged.
+- CI run #910 (`52793494322`) was in progress for the latest code head when this note was added. Earlier CI #892 failed: Ruff reported pre-existing import/line-length issues, and Playwright had stale selectors/fixtures. Do not claim a green CI until all jobs pass on the latest head. Live DB, OIDC and multi-source ingestion verification remain outstanding.
