@@ -71,6 +71,38 @@ class PostgresStatisticsRepository:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
+    def assert_raw_storage_allowed(self, endpoint: SourceEndpoint) -> None:
+        """Fail before a provider fetch or object-store write unless policy is current."""
+        if endpoint.policy_version_id is None:
+            raise PermissionError("Statistical source has no reviewed policy version")
+        with self._engine.connect() as connection:
+            approved = connection.execute(
+                text(
+                    """
+                    SELECT 1
+                    FROM osint.source_policy_versions AS spv
+                    JOIN osint.sources AS source ON source.id = spv.source_id
+                    WHERE spv.id = :policy_version_id
+                      AND spv.source_id = :source_id
+                      AND source.status = 'active'
+                      AND spv.reviewed_at IS NOT NULL
+                      AND spv.recorded_to IS NULL
+                      AND spv.valid_from <= now()
+                      AND (spv.valid_to IS NULL OR spv.valid_to > now())
+                      AND spv.robots_policy IN ('allow', 'not_applicable')
+                      AND spv.retention_policy->>'allow_raw_feed_storage' = 'true'
+                    """
+                ),
+                {
+                    "policy_version_id": endpoint.policy_version_id,
+                    "source_id": endpoint.source_id,
+                },
+            ).scalar_one_or_none()
+        if approved is None:
+            raise PermissionError(
+                "Statistical source policy does not permit raw storage or is no longer current"
+            )
+
     def persist_world_bank_result(
         self,
         endpoint: SourceEndpoint,
