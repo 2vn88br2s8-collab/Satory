@@ -659,3 +659,10 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Added a browser regression that checks the full exclusion set and confirms named public POIs with phone numbers remain eligible; expanded the backend parameterized regression for the same newly covered values.
 - Commits: `3fca93dc7f5e01189eae506abe2e7d6ac474dcfc`, `0cb0b40dbc04b70f907bcec102d3f4f97931a2b0`, `3ab50b8fc16ab43cb918802701ef813ce65d17b9`.
 - CI #776 passed all four jobs on parent head `49d73579cd7373ad2ee0ac0c80a0c026d1061108). These privacy-parity changes are newer and require exact-head CI before being marked validated.
+
+
+## OSM telephone-directory privacy parity — exact-head CI verified — 30 December 2026
+
+- CI #779 (run ID `52763102017`) passed all four jobs on exact PR head `8f87ac5c94c43be745c5f79ce942a9b8e443c2a1`: Python/Ruff/pytest, frontend build, Chromium browser smoke and PostgreSQL 16/PostGIS/pgvector plus persistent RSS ingestion.
+- This validates parity between the browser and API residential-building exclusions, including the added cabin, farm and ger regression cases.
+- PR #2 remains open, Draft and unmerged. Live OIDC, live IMF SDMX 3.0 and production deployment/operations remain separate release gates.
