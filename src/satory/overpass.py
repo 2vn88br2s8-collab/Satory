@@ -152,6 +152,23 @@ def _build_query(layer: str, bbox: str) -> str:
     raise ValueError("Unsupported OpenStreetMap layer")
 
 
+_RESIDENTIAL_BUILDING_TYPES = {
+    "apartments",
+    "bungalow",
+    "cabin",
+    "detached",
+    "dormitory",
+    "farm",
+    "ger",
+    "house",
+    "houseboat",
+    "residential",
+    "semidetached_house",
+    "static_caravan",
+    "terrace",
+}
+
+
 def _is_public_phone_poi(element: dict[str, Any]) -> bool:
     tags = element.get("tags")
     if not isinstance(tags, dict):
@@ -160,7 +177,7 @@ def _is_public_phone_poi(element: dict[str, Any]) -> bool:
         return False
     if not (tags.get("phone") or tags.get("contact:phone")):
         return False
-    if tags.get("building") in {"house", "residential"}:
+    if tags.get("building") in _RESIDENTIAL_BUILDING_TYPES:
         return False
     public_keys = {
         "amenity", "shop", "office", "tourism", "healthcare", "craft",
