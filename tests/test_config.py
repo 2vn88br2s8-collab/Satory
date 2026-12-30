@@ -32,3 +32,31 @@ def test_cors_origins_are_exact_and_normalized():
 def test_cors_rejects_wildcard_and_non_origin_values(origin):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, cors_allowed_origins=[origin])
+
+
+def test_osm_rate_limit_settings_have_safe_defaults_and_allow_overrides():
+    defaults = Settings(_env_file=None)
+    assert defaults.osm_rate_limit_requests == 60
+    assert defaults.osm_rate_limit_window_seconds == 60
+
+    configured = Settings(
+        _env_file=None,
+        osm_rate_limit_requests=120,
+        osm_rate_limit_window_seconds=30,
+    )
+    assert configured.osm_rate_limit_requests == 120
+    assert configured.osm_rate_limit_window_seconds == 30
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"osm_rate_limit_requests": 0},
+        {"osm_rate_limit_requests": 10_001},
+        {"osm_rate_limit_window_seconds": 0},
+        {"osm_rate_limit_window_seconds": 3601},
+    ],
+)
+def test_osm_rate_limit_settings_reject_out_of_range_values(overrides):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **overrides)
