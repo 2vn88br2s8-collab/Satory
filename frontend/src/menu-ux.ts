@@ -74,6 +74,7 @@ export function mountMenuUX(): void {
       });
       const heading = group.previousElementSibling as HTMLButtonElement | null;
       const visible = groupVisible > 0;
+      if (visible && (query || filterActive) && heading) heading.setAttribute("aria-expanded", "true");
       group.hidden = !visible || heading?.getAttribute("aria-expanded") !== "true";
       if (heading) heading.hidden = !visible;
     });
