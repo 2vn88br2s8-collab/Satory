@@ -268,3 +268,27 @@ test("OSM feature normalization preserves coordinates and source metadata", asyn
   });
   expect(result.features[1].properties.name).toBe("English name");
 });
+
+
+test("OSM response-body abort is treated as cancellation, not a layer error", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { readMapPayload } = await import("/src/map-response.ts");
+    const aborter = new AbortController();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+        controller.enqueue(new TextEncoder().encode("{"));
+      },
+    });
+    const response = new Response(stream);
+    const pending = readMapPayload<{ elements: unknown[] }>(response, aborter.signal);
+    await Promise.resolve();
+    aborter.abort();
+    streamController?.error(new DOMException("Aborted", "AbortError"));
+    const cancelled = await pending;
+    return { cancelled: cancelled === null };
+  });
+  expect(result.cancelled).toBe(true);
+});
