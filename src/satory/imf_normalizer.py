@@ -346,6 +346,7 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             base_dimensions: dict[str, str],
             base_dimension_indexes: dict[str, int],
             series_attrs: dict[str, Any],
+            current_series_annotations: tuple[dict[str, Any], ...] = (),
         ) -> None:
             if not isinstance(observation_map, dict):
                 raise SourceFetchError("SDMX observations must be an object")
