@@ -16,6 +16,7 @@ from satory.ai_credentials import AICredentialInput, AICredentialVault, Credenti
 from satory.ai_gateway import AIProviderRegistry
 from satory.auth import AuthenticatedRequest, get_request_context
 from satory.core.config import get_settings
+from satory.community_api import router as community_router
 from satory.db import check_database
 from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
@@ -48,13 +49,14 @@ app = FastAPI(
     version="0.1.0",
     description="Initial API foundation for the Satory platform.",
 )
+app.include_router(community_router)
 if settings.cors_allowed_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "PUT", "DELETE"],
-        allow_headers=["Accept", "Authorization", "Content-Type", "X-Workspace-ID"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Accept", "Authorization", "Content-Type", "X-Workspace-ID", "X-Satory-Guest-Session"],
         max_age=600,
     )
 
