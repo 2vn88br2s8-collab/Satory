@@ -155,3 +155,62 @@ def test_map_time_filter_includes_events_overlapping_start_boundary():
     assert connection.params["start_at"] == start_at
     assert "COALESCE(ev.occurred_to, ev.occurred_from)" in connection.statement
     assert ">= CAST(:start_at AS timestamptz)" in connection.statement
+
+
+def test_osm_map_endpoint_returns_authenticated_cached_layer(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    calls = []
+
+    async def fake_fetch(layer, **kwargs):
+        calls.append((layer, kwargs))
+        return SimpleNamespace(
+            elements=({"type": "node", "id": 7, "tags": {"name": "Public Office"}},),
+            cache_hit=True,
+            truncated=False,
+            candidate_count=1,
+        )
+
+    monkeypatch.setattr(main.overpass_service, "fetch", fake_fetch)
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 20,
+                "south": 40,
+                "east": 21,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["type"] == "FeatureCollection"
+    assert body["source"] == "OpenStreetMap"
+    assert body["cache_hit"] is True
+    assert body["candidate_count"] == 1
+    assert body["elements"][0]["id"] == 7
+    assert calls[0][0] == "government-institutions"
+
+
+def test_osm_map_endpoint_rejects_invalid_bounds(monkeypatch):
+    context = SimpleNamespace(connection=object())
+    main.app.dependency_overrides[main.get_request_context] = lambda: context
+    try:
+        response = TestClient(main.app).get(
+            "/api/v1/map/osm",
+            params={
+                "layer": "government-institutions",
+                "west": 21,
+                "south": 40,
+                "east": 20,
+                "north": 41,
+            },
+        )
+    finally:
+        main.app.dependency_overrides.pop(main.get_request_context, None)
+
+    assert response.status_code == 422
