@@ -130,7 +130,6 @@ class IMFIngestionService:
                 unit = (
                     item.attributes.get("UNIT_MEASURE")
                     or item.attributes.get("UNIT")
-                    or item.attributes.get("UNIT_MULT")
                 )
                 status = (
                     item.attributes.get("OBS_STATUS")
