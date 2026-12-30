@@ -26,7 +26,8 @@ Base branch: `main`
 - Main CI run #576 (run ID `52689090116`, commit `bdcd24efe7aaed77bb129f2c20e49e5cf8a882bc`) passed all three jobs: Python tests, frontend 3D globe build, and PostgreSQL integration.
 - The two regressions found in main run #568 were fixed: CAP timestamps are normalized to UTC ISO format; NASA EONET canonical URLs prefer provider links. The green #576 run includes both fixes.
 - Feature PR runs #549–#580 were superseded/cancelled as additional fixes and integration checks landed. No feature-branch green result is claimed yet.
-- Latest feature head: `c0329b68a1613147e2ad141814e44efbd90ab4c7`; PR CI run #582 (run ID `52689344385`) is queued. This run includes World Bank and CKAN persistence integration checks.
+- Feature run #584 (run ID `52689379880`) reached Ruff and reported 2 long SQL allowlist lines plus 1 FRED test import-order issue. Fixed in feature commits `216fdfd96c413de52ad46446d740bdd29f81621a`, `36820d31cf2eaaaa4716470789b5e47f2828be81`, and `dde6c019ac179cff34604bcf77c5eb34e93dcc5b`. A fresh run is required before pytest/database results can be claimed.
+- Latest feature head after these fixes: `dde6c019ac179cff34604bcf77c5eb34e93dcc5b`.
 - Latest main handoff-doc commit: `353b2877d5b1e80c68adf622e5e534a600e6e144`; main CI run #581 is queued for documentation-only changes.
 - PR #2 remains draft/open and must not be merged until the latest Python, frontend and database jobs pass.
 
