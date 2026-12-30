@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
+from satory import faostat
 from satory.ingestion.models import SourceFetchError
-from satory.faostat import FAOSTATDataClient, parse_faostat_csv
 
 
 CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\n"
@@ -12,7 +12,7 @@ CSV += b"USA,United States,15,Wheat,5510,Production,2024,tonnes,123.5,A\n"
 
 
 def test_parse_faostat_csv_preserves_domain_dimensions():
-    columns, rows = parse_faostat_csv(CSV)
+    columns, rows = faostat.parse_faostat_csv(CSV)
     assert "Area Code" in columns
     assert rows[0]["Area"] == "United States"
     assert rows[0]["Value"] == "123.5"
@@ -34,7 +34,7 @@ def test_faostat_request_is_authenticated_and_dimension_bounded():
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
+            return await faostat.FAOSTATDataClient(client=client, pin_dns=False).fetch_data(
                 "QCL",
                 bearer_token="opaque-test-token",
                 area=("USA",),
