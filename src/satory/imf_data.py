@@ -150,7 +150,7 @@ class IMFDataClient:
 
         url = (
             f"{IMF_DATA_BASE_URL}/data/dataflow/{quote(agency, safe='')}/"
-            f"{quote(dataflow_id, safe='')}/+/{quote(series_key, safe='.+*-')}"
+            f"{quote(dataflow_id, safe='')}/~/{quote(series_key, safe='.+*-')}"
         )
         params = {
             "dimensionAtObservation": dimension_at_observation,
