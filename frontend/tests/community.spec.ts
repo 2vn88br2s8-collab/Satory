@@ -141,3 +141,14 @@ test("domain formulas calculate density and market concentration", async ({ page
   await panel.locator(".analytics-calculate").click();
   await expect(panel.locator(".analytics-result strong")).toHaveText("3 450");
 });
+
+
+test("standard moving average uses the last filtered observations", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Аналитика" }).click();
+  const panel = page.locator("#analytics-panel");
+  await panel.locator(".analytics-formula").selectOption("moving-average");
+  await panel.locator('[data-formula-input="window"]').fill("2");
+  await panel.locator(".analytics-calculate").click();
+  await expect(panel.locator(".analytics-result strong")).toHaveText("111");
+});
