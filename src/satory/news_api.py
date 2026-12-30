@@ -290,6 +290,12 @@ def event_source_coverage(
                   ON linked_s.id = linked_d.source_id AND linked_s.status = 'active'
                 WHERE ed.event_id = :event_id
                 GROUP BY ed.document_version_id
+            ),
+            paged_documents AS (
+                SELECT *
+                FROM linked_documents
+                ORDER BY relevance DESC NULLS LAST, document_version_id ASC
+                LIMIT :fetch_limit OFFSET :offset
             )
             SELECT
                 e.id AS event_id,
@@ -316,7 +322,7 @@ def event_source_coverage(
                 ORDER BY ev.recorded_from DESC
                 LIMIT 1
             ) AS current_event ON true
-            LEFT JOIN linked_documents
+            LEFT JOIN paged_documents AS linked_documents
               ON TRUE
             LEFT JOIN osint.document_versions AS dv
               ON dv.id = linked_documents.document_version_id
@@ -331,10 +337,7 @@ def event_source_coverage(
                 SELECT osint.article_content_fingerprint(dv.id) AS content_sha256
             ) AS latest_fetch ON true
             WHERE e.id = :event_id
-            ORDER BY linked_documents.relevance DESC NULLS LAST,
-                     dv.published_at DESC NULLS LAST, dv.captured_at DESC NULLS LAST,
-                     dv.id ASC NULLS LAST
-            LIMIT :fetch_limit OFFSET :offset
+
             """
         ),
         {"event_id": event_id, "fetch_limit": limit + 1, "offset": offset},
