@@ -98,6 +98,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = 1024
     embedding_batch_size: int = 16
     fred_api_token: str | None = None
+    faostat_api_token: SecretStr | None = None
     google_fact_check_api_key: SecretStr | None = None
     ai_zero_cost: bool = True
     ai_providers: list[AIProviderConfig] = Field(default_factory=list)
