@@ -223,8 +223,6 @@ def _dimension_group_values(
     indexes: dict[str, int],
     annotation_table: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], tuple[dict[str, Any], ...]]:
-    if not components:
-        return {}, ()
     resolved: dict[str, Any] = {}
     annotations: list[dict[str, Any]] = []
     for group_key, raw_values in raw_groups.items():
@@ -367,7 +365,9 @@ def normalize_imf_data_message(message: dict[str, Any]) -> tuple[IMFObservation,
             dataset_attrs: dict[str, Any] = dataset_attrs,
             structure_annotations: tuple[dict[str, Any], ...] = structure_annotations,
             component_annotations: dict[str, tuple[dict[str, Any], ...]] = component_annotations,
-            component_value_annotations: dict[str, dict[str, tuple[dict[str, Any], ...]]] = component_value_annotations,
+            component_value_annotations: dict[
+                str, dict[str, tuple[dict[str, Any], ...]]
+            ] = component_value_annotations,
             dataset_annotations: tuple[dict[str, Any], ...] = dataset_annotations,
             dataset_index: int = dataset_index,
         ) -> None:
