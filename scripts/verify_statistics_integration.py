@@ -240,7 +240,7 @@ class StaticSDMXClient:
 
 class StaticIMFClient:
     async def fetch_data(self, agency, dataflow_id, *, series_key, **kwargs):
-        if agency != "IMF.STA" or dataflow_id != "IFS" or series_key != "A.USA.PCPI":
+        if agency != "IMF.STA" or dataflow_id != "CPI" or series_key != "USA.CPI._T.IX.M":
             raise AssertionError("Unexpected IMF integration-test request")
         message = {
             "data": {
@@ -248,12 +248,14 @@ class StaticIMFClient:
                     "dimensions": {
                         "dataSet": [],
                         "series": [
-                            {"id": "FREQ", "keyPosition": 0, "values": [{"id": "M"}]},
-                            {"id": "REF_AREA", "keyPosition": 1, "values": [{"id": "US"}]},
-                            {"id": "INDICATOR", "keyPosition": 2, "values": [{"id": "PCPI"}]},
+                            {"id": "COUNTRY", "keyPosition": 0, "values": [{"id": "USA"}]},
+                            {"id": "INDEX_TYPE", "keyPosition": 1, "values": [{"id": "CPI"}]},
+                            {"id": "COICOP_1999", "keyPosition": 2, "values": [{"id": "_T"}]},
+                            {"id": "TYPE_OF_TRANSFORMATION", "keyPosition": 3, "values": [{"id": "IX"}]},
+                            {"id": "FREQUENCY", "keyPosition": 4, "values": [{"id": "M"}]},
                         ],
                         "observation": [
-                            {"id": "TIME_PERIOD", "keyPosition": 3,
+                            {"id": "TIME_PERIOD", "keyPosition": 5,
                              "values": [{"id": "2024-M01"}]},
                         ],
                     },
@@ -269,7 +271,7 @@ class StaticIMFClient:
                 }],
                 "dataSets": [{
                     "series": {
-                        "0:0:0": {"observations": {"0": [312.4, 313.4]}},
+                        "0:0:0:0:0": {"observations": {"0": [312.4, 313.4]}},
                     }
                 }],
             }
@@ -648,7 +650,7 @@ async def run_check() -> None:
     imf_endpoint = ingestion_repository.get_enabled_endpoint(IMF_ENDPOINT_ID)
     if imf_endpoint.format != "imf_sdmx3_json" or imf_endpoint.policy_version_id is None:
         raise AssertionError("Approved IMF endpoint was not resolved")
-    if imf_endpoint.config.get("series_key") != "A.USA.PCPI":
+    if imf_endpoint.config.get("series_key") != "USA.CPI._T.IX.M":
         raise AssertionError("IMF series selector was not loaded")
     SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
     with engine.connect() as connection:
@@ -680,7 +682,7 @@ async def run_check() -> None:
             text(
                 """SELECT
                     (SELECT count(*) FROM osint.datasets
-                     WHERE source_id = :source_id AND external_code = 'IMF.STA:IFS'),
+                     WHERE source_id = :source_id AND external_code = 'IMF.STA:CPI'),
                     (SELECT count(*) FROM osint.dataset_versions dv
                      JOIN osint.datasets d ON d.id = dv.dataset_id
                      WHERE d.source_id = :source_id AND d.external_code = 'IMF.STA:IFS'),
@@ -696,7 +698,7 @@ async def run_check() -> None:
             ),
             {"source_id": APPROVED_SOURCE_ID},
         ).one()
-    if tuple(imf_counts) != (1, 1, 2, 10):
+    if tuple(imf_counts) != (1, 1, 2, 14):
         raise AssertionError(f"Unexpected IMF persistence counts: {tuple(imf_counts)}")
 
     engine.dispose()
