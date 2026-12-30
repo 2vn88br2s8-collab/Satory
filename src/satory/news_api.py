@@ -1,4 +1,4 @@
-"""Authenticated, read-only news and geolocated event feed."""
+"""Authenticated, read-only news feed over ingested articles and geolocated events."""
 
 from datetime import datetime
 from typing import Annotated, Any
@@ -28,7 +28,7 @@ def news_events(
     geolocated_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, Any]:
-    """Return event-linked public source articles with provenance and optional geometry."""
+    """List ingested news articles; attach event analysis and coordinates when available."""
     if start_at is not None and end_at is not None and start_at > end_at:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -52,10 +52,10 @@ def news_events(
             """
             SELECT
                 e.id AS event_id,
-                ev.title,
-                ev.description,
+                ev.title AS event_title,
+                ev.description AS event_description,
                 ev.event_type,
-                ev.status AS event_status,
+                e.event_status,
                 ev.occurred_from,
                 ev.occurred_to,
                 dv.id AS document_version_id,
@@ -74,31 +74,47 @@ def news_events(
                 loc.location_role,
                 loc.precision_level,
                 loc.accuracy_m
-            FROM osint.events AS e
-            JOIN osint.event_versions AS ev
-              ON ev.event_id = e.id AND ev.recorded_to IS NULL
-            JOIN osint.event_documents AS ed ON ed.event_id = e.id
-            JOIN osint.document_versions AS dv ON dv.id = ed.document_version_id
-            JOIN osint.documents AS d ON d.id = dv.document_id AND d.status = 'active'
+            FROM osint.documents AS d
             JOIN osint.sources AS s ON s.id = d.source_id AND s.status = 'active'
+            JOIN osint.document_versions AS dv ON dv.id = d.current_version_id
+            LEFT JOIN LATERAL (
+                SELECT
+                    e.id,
+                    e.event_status,
+                    ev.title,
+                    ev.description,
+                    ev.event_type,
+                    ev.occurred_from,
+                    ev.occurred_to,
+                    ev.metadata
+                FROM osint.event_documents AS ed
+                JOIN osint.events AS e ON e.id = ed.event_id
+                JOIN osint.event_versions AS ev
+                  ON ev.event_id = e.id AND ev.recorded_to IS NULL
+                WHERE ed.document_version_id = dv.id
+                ORDER BY ed.relevance DESC NULLS LAST, e.id
+                LIMIT 1
+            ) AS ev ON true
             LEFT JOIN LATERAL (
                 SELECT el.geom, el.location_role, el.precision_level, el.accuracy_m
                 FROM osint.event_locations AS el
-                WHERE el.event_id = e.id AND el.geom IS NOT NULL
+                WHERE el.event_id = ev.id AND el.geom IS NOT NULL
                 ORDER BY el.id DESC
                 LIMIT 1
             ) AS loc ON true
-            WHERE (
-                CAST(:q AS text) IS NULL
-                OR concat_ws(' ', ev.title, ev.description, dv.title, dv.body_text)
-                    ILIKE '%' || CAST(:q AS text) || '%'
-            )
+            WHERE d.status = 'active'
+              AND d.document_type = 'article'
+              AND (
+                  CAST(:q AS text) IS NULL
+                  OR concat_ws(' ', ev.title, ev.description, dv.title, dv.body_text)
+                      ILIKE '%' || CAST(:q AS text) || '%'
+              )
               AND (CAST(:event_type AS text) IS NULL OR ev.event_type = :event_type)
               AND (CAST(:source_id AS uuid) IS NULL OR s.id = :source_id)
               AND (CAST(:country_code AS text) IS NULL OR s.country_code = :country_code)
               AND (
                   CAST(:start_at AS timestamptz) IS NULL
-                  OR COALESCE(ev.occurred_to, ev.occurred_from, dv.published_at)
+                  OR COALESCE(ev.occurred_to, ev.occurred_from, dv.published_at, dv.captured_at)
                       >= CAST(:start_at AS timestamptz)
               )
               AND (
@@ -147,10 +163,11 @@ def news_events(
         geometry = row["geometry"]
         items.append(
             {
-                "event_id": str(row["event_id"]),
-                "title": row["title"] or row["article_title"] or "Без заголовка",
-                "description": row["description"] or row["article_summary"],
-                "event_type": row["event_type"],
+                "event_id": str(row["event_id"]) if row["event_id"] else None,
+                "document_version_id": str(row["document_version_id"]),
+                "title": row["event_title"] or row["article_title"] or "Без заголовка",
+                "description": row["event_description"] or row["article_summary"],
+                "event_type": row["event_type"] or "unclassified",
                 "event_status": row["event_status"],
                 "occurred_from": row["occurred_from"],
                 "occurred_to": row["occurred_to"],
