@@ -110,7 +110,10 @@ def news_events(
                   OR concat_ws(' ', ev.title, ev.description, dv.title, dv.body_text)
                       ILIKE '%' || CAST(:q AS text) || '%'
               )
-              AND (CAST(:event_type AS text) IS NULL OR ev.event_type = :event_type)
+              AND (
+                  CAST(:event_type AS text) IS NULL
+                  OR ev.event_type = :event_type
+              )
               AND (CAST(:source_id AS uuid) IS NULL OR s.id = :source_id)
               AND (CAST(:source AS text) IS NULL OR s.name ILIKE '%' || CAST(:source AS text) || '%')
               AND (CAST(:country_code AS text) IS NULL OR s.country_code = :country_code)
