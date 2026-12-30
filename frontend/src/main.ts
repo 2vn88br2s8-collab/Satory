@@ -9,6 +9,7 @@ import { OverpassResponseCache } from "./overpass-cache";
 import { beginSignIn, completeSignIn, getAccessToken, isOidcConfigured, signOut } from "./oidc";
 import { createSatoryMapRequest, type SatoryOsmLayer } from "./satory-map";
 import { overpassCollection } from "./osm-features";
+import { readMapPayload } from "./map-response";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -75,42 +76,6 @@ const styles: Record<LayerId, { color: Color; size: number }> = {
 const MAX_MAP_RESPONSE_BYTES = 8 * 1024 * 1024;
 const API_BASE_URL = (import.meta.env.VITE_SATORY_API_BASE_URL ?? "").replace(/\/+$/, "");
 
-async function readBoundedJson<T>(response: Response): Promise<T> {
-  const declaredLength = Number(response.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_MAP_RESPONSE_BYTES) {
-    throw new Error("Map API response exceeds the 8 MiB limit.");
-  }
-  if (!response.body) throw new Error("Map API returned an empty response.");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_MAP_RESPONSE_BYTES) {
-        await reader.cancel("Response size limit exceeded");
-        throw new Error("Map API response exceeds the 8 MiB limit.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as T;
-  } catch {
-    throw new Error("Map API returned invalid JSON.");
-  }
-}
-
 type OverpassPayload = {
   elements: unknown[];
   cache_hit?: boolean;
@@ -157,17 +122,8 @@ async function fetchSatoryOsm(
   if (!response.ok) {
     throw new Error("Satory API: HTTP " + response.status);
   }
-  let payload: OverpassPayload;
-  try {
-    payload = await readBoundedJson<OverpassPayload>(response);
-  } catch (error) {
-    // A viewport refresh or logout can abort after fetch() resolves, while
-    // the response body is still being streamed. Treat that as cancellation,
-    // not as a failed layer load.
-    if (signal.aborted) return null;
-    throw error;
-  }
-  if (signal.aborted) return null;
+  const payload = await readMapPayload<OverpassPayload>(response, signal);
+  if (!payload) return null;
   if (!payload || !Array.isArray(payload.elements)) {
     throw new Error("Satory API вернул некорректный список объектов.");
   }
