@@ -1,7 +1,10 @@
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { defineConfig } from "vite";
 
+const basePath = process.env.VITE_BASE_PATH ?? "/";
+
 export default defineConfig({
+  base: basePath,
   plugins: [
     viteStaticCopy({
       targets: [
@@ -12,7 +15,7 @@ export default defineConfig({
       ],
     }),
   ],
-  define: { CESIUM_BASE_URL: JSON.stringify("/cesium/") },
+  define: { CESIUM_BASE_URL: JSON.stringify(`${basePath}cesium/`) },
   server: {
     proxy: {
       "/api": { target: "http://127.0.0.1:8000", changeOrigin: true },
