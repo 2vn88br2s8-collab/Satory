@@ -487,6 +487,7 @@ def test_event_source_coverage_limits_unique_publications_and_signals_partial_co
     assert payload["analysis_scope"] == "returned_subset"
     assert payload["analysis_is_complete"] is False
     assert payload["page_offset"] == 0
+    assert payload["previous_offset"] is None
     assert payload["next_offset"] == 2
     assert len(payload["items"]) == 2
     assert any(
@@ -536,6 +537,7 @@ def test_event_source_coverage_marks_complete_result_when_within_limit():
     assert payload["analysis_scope"] == "complete_event"
     assert payload["analysis_is_complete"] is True
     assert payload["page_offset"] == 0
+    assert payload["previous_offset"] is None
     assert payload["next_offset"] is None
     assert set(payload["items"][0]["relation_types"]) == {"reports", "updates"}
 
@@ -572,6 +574,7 @@ def test_event_source_coverage_later_page_is_not_marked_complete():
     assert response.status_code == 200
     payload = response.json()
     assert payload["page_offset"] == 2
+    assert payload["previous_offset"] == 0
     assert payload["next_offset"] is None
     assert payload["coverage_truncated"] is True
     assert payload["analysis_scope"] == "returned_subset"
