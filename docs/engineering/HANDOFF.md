@@ -141,5 +141,7 @@
 - Each record captures publisher, geographic scope, subject domains, access method, format, endpoint (when established), documentation, authentication expectation, integration readiness and caveats.
 - Candidate and review-required entries are discovery metadata only; they do not enable ingestion or bypass source-policy review. Entries without a confirmed machine endpoint deliberately keep `endpoint_url=None`.
 - Added focused tests for metadata integrity, HTTPS links, region/domain/status filtering, search and candidate-state separation.
-- Commits: catalog `080eba04a857e8e43776c7ce3891d4fb6975d70c`; tests `e7be57ad8af850e99b9456548df7e60e0273116a`; README `[this commit]`.
+- Commits: catalog `080eba04a857e8e43776c7ce3891d4fb6975d70c`; tests `e7be57ad8af850e99b9456548df7e60e0273116a`; README `f7415762b7c008ca951643b97cd59723e0d69d0c`.
 - Exact-head CI must be checked before claiming validation. PR #2 remains Draft/open/unmerged.
+
+- Follow-up formatting commit: `ac2eadee28b3a54761c46aa26f2157b6c6729a97` (Ruff line-length compliance).
