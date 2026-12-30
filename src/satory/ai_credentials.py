@@ -123,3 +123,70 @@ class AICredentialInput(BaseModel):
         if secret != secret.strip() or any(ord(char) < 32 for char in secret):
             raise ValueError("API key must not contain surrounding or control whitespace")
         return value
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedAICredential:
+    """A decrypted credential held only for the lifetime of one server request."""
+
+    secret: SecretStr
+    scope: str
+
+
+def resolve_ai_credential(
+    connection,
+    vault: AICredentialVault,
+    *,
+    provider_id: str,
+    user_id: UUID,
+    workspace_id: UUID | None,
+) -> ResolvedAICredential | None:
+    """Resolve the caller's personal key, then an authorized workspace key.
+
+    The caller's transaction-local PostgreSQL RLS context is mandatory. The
+    function never falls back to an operator key; the router owns that policy.
+    """
+    from sqlalchemy import text
+
+    candidates = []
+    if workspace_id is not None:
+        candidates.append(
+            (
+                "workspace",
+                {"user_id": None, "workspace_id": workspace_id},
+            )
+        )
+    candidates.append(
+        (
+            "user",
+            {"user_id": user_id, "workspace_id": None},
+        )
+    )
+
+    # Personal credentials take precedence over shared workspace credentials.
+    candidates.reverse()
+    for scope, owner in candidates:
+        row = connection.execute(
+            text(
+                """
+                SELECT ciphertext, nonce, key_version
+                FROM osint.ai_provider_credentials
+                WHERE provider_id = :provider_id
+                  AND user_id IS NOT DISTINCT FROM :user_id
+                  AND workspace_id IS NOT DISTINCT FROM :workspace_id
+                """
+            ),
+            {"provider_id": provider_id, **owner},
+        ).mappings().first()
+        if row is None:
+            continue
+        plaintext = vault.decrypt(
+            bytes(row["ciphertext"]),
+            bytes(row["nonce"]),
+            provider_id=provider_id,
+            user_id=owner["user_id"],
+            workspace_id=owner["workspace_id"],
+            key_version=row["key_version"],
+        )
+        return ResolvedAICredential(secret=SecretStr(plaintext), scope=scope)
+    return None
