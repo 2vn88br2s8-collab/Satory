@@ -157,7 +157,17 @@ async function fetchSatoryOsm(
   if (!response.ok) {
     throw new Error("Satory API: HTTP " + response.status);
   }
-  const payload = await readBoundedJson<OverpassPayload>(response);
+  let payload: OverpassPayload;
+  try {
+    payload = await readBoundedJson<OverpassPayload>(response);
+  } catch (error) {
+    // A viewport refresh or logout can abort after fetch() resolves, while
+    // the response body is still being streamed. Treat that as cancellation,
+    // not as a failed layer load.
+    if (signal.aborted) return null;
+    throw error;
+  }
+  if (signal.aborted) return null;
   if (!payload || !Array.isArray(payload.elements)) {
     throw new Error("Satory API вернул некорректный список объектов.");
   }
