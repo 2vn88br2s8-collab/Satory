@@ -1,5 +1,8 @@
 """Authenticated, read-only news feed over ingested articles and geolocated events."""
 
+import re
+import unicodedata
+from difflib import SequenceMatcher
 from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
@@ -10,6 +13,41 @@ from sqlalchemy import text
 from satory.auth import AuthenticatedRequest, get_request_context
 
 router = APIRouter(prefix="/api/v1/news", tags=["news"])
+
+
+def _normalized_headline(value: str | None) -> str:
+    if not value:
+        return ""
+    folded = unicodedata.normalize("NFKC", value).casefold()
+    return " ".join(re.findall(r"[\w]+", folded, flags=re.UNICODE))
+
+
+def _probable_headline_candidates(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    candidates = []
+    for index, left in enumerate(items):
+        left_title = _normalized_headline(left.get("title"))
+        if len(left_title) < 48 or len(left_title.split()) < 6:
+            continue
+        for right in items[index + 1:]:
+            if left["source"]["publisher_id"] == right["source"]["publisher_id"]:
+                continue
+            right_title = _normalized_headline(right.get("title"))
+            if len(right_title) < 48 or len(right_title.split()) < 6:
+                continue
+            left_time, right_time = left.get("published_at"), right.get("published_at")
+            if left_time is not None and right_time is not None and abs((left_time-right_time).total_seconds()) > 259200:
+                continue
+            score = SequenceMatcher(None, left_title, right_title).ratio()
+            if score >= 0.92:
+                candidates.append({
+                    "method": "normalized_headline_similarity_v1",
+                    "similarity": round(score, 4),
+                    "document_version_ids": [left["document_version_id"], right["document_version_id"]],
+                    "publisher_names": [left["source"]["publisher_name"], right["source"]["publisher_name"]],
+                    "origin_status": "unknown",
+                    "interpretation": "Похожий заголовок требует ручной проверки и не доказывает общий первоисточник.",
+                })
+    return candidates
 
 
 @router.get("/events")
@@ -351,6 +389,7 @@ def event_source_coverage(
         "publisher_count": len(publisher_keys),
         "exact_duplicate_group_count": len(duplicate_groups),
         "duplicate_groups": duplicate_groups,
+        "probable_headline_candidates": _probable_headline_candidates(items),
         "items": items,
         "interpretation": (
             "Количество публикаций и издателей показывает охват источниками, "
