@@ -155,8 +155,10 @@ def _dimension_group_values(
         if not isinstance(group_key, str):
             raise SourceFetchError("SDMX dimension-group key must be a string")
         key_parts = group_key.split(":")
-        if len(key_parts) != len(dimensions):
-            raise SourceFetchError("SDMX dimension-group key has an invalid length")
+        if len(key_parts) != len(dimensions) or any(
+            part and not part.isdigit() for part in key_parts
+        ):
+            raise SourceFetchError("SDMX dimension-group key has an invalid shape")
         matches = all(
             not part or indexes.get(_component_id(dimension)) == int(part)
             for dimension, part in zip(dimensions, key_parts, strict=True)
