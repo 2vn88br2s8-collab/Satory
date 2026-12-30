@@ -27,7 +27,14 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
                 "measures": {"observation": [{"id": "OBS_VALUE"}]},
                 "attributes": {
                     "dataSet": [{"id": "UNIT", "values": [{"id": "INDEX"}]}],
-                    "series": [{"id": "FREQUENCY", "values": [{"id": "M"}]}],
+                    "series": [
+                        {"id": "FREQUENCY", "values": [{"id": "M"}]},
+                        {
+                            "id": "SOURCE",
+                            "default": "IMF",
+                            "values": [{"id": "IMF"}],
+                        },
+                    ],
                     "observation": [{"id": "STATUS", "values": [{"id": "P"}]}],
                 },
             }],
@@ -53,7 +60,7 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
         "INDICATOR": "CPI", "COUNTRY": "USA", "TIME_PERIOD": "2024-M01"
     }
     assert observations[0].attributes == {
-        "UNIT": "INDEX", "FREQUENCY": "M", "STATUS": "P"
+        "UNIT": "INDEX", "FREQUENCY": "M", "SOURCE": "IMF", "STATUS": "P"
     }
     assert observations[1].value is None
     assert observations[1].period == "2024-M02"
