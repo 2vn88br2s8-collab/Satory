@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
+    cors_allowed_origins: list[str] = []
     object_storage_backend: str = "file"
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
