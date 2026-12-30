@@ -68,3 +68,71 @@ def test_invalid_access_token_returns_401(monkeypatch):
     with pytest.raises(HTTPException) as error:
         verify_access_token("invalid", _settings())
     assert error.value.status_code == 401
+
+
+def test_access_token_signature_and_registered_claims_are_verified_cryptographically(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = private_key.public_key()
+
+    class SigningKey:
+        key = public_key
+
+    class JwksClient:
+        def get_signing_key_from_jwt(self, token):
+            header = jwt.get_unverified_header(token)
+            assert header["kid"] == "satory-test-key"
+            return SigningKey()
+
+    monkeypatch.setattr("satory.auth._jwks_client", lambda url: JwksClient())
+    now = datetime.now(UTC)
+    claims = {
+        "sub": "oidc|integration-test-user",
+        "iss": "https://identity.example.test/",
+        "aud": "satory-api",
+        "iat": now,
+        "exp": now + timedelta(minutes=5),
+    }
+    token = jwt.encode(
+        claims,
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "satory-test-key"},
+    )
+
+    verified = verify_access_token(token, _settings())
+    assert verified["sub"] == "oidc|integration-test-user"
+
+    wrong_audience = jwt.encode(
+        {**claims, "aud": "another-api"},
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "satory-test-key"},
+    )
+    with pytest.raises(HTTPException) as audience_error:
+        verify_access_token(wrong_audience, _settings())
+    assert audience_error.value.status_code == 401
+
+    wrong_issuer = jwt.encode(
+        {**claims, "iss": "https://attacker.example.test/"},
+        private_key,
+        algorithm="RS256",
+        headers={"kid": "satory-test-key"},
+    )
+    with pytest.raises(HTTPException) as issuer_error:
+        verify_access_token(wrong_issuer, _settings())
+    assert issuer_error.value.status_code == 401
+
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    forged = jwt.encode(
+        claims,
+        other_key,
+        algorithm="RS256",
+        headers={"kid": "satory-test-key"},
+    )
+    with pytest.raises(HTTPException) as signature_error:
+        verify_access_token(forged, _settings())
+    assert signature_error.value.status_code == 401
