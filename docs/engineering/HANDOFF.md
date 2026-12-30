@@ -636,3 +636,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Documented the command and default `IMF.STA/CPI`, `USA.CPI._T.IX.M` selector in the root README.
 - The live call itself is not confirmed from this session: the IMF API endpoint could not be retrieved through the available web transport, which is not evidence that the IMF service is down. Run `python scripts/verify_imf_live.py` from a network-enabled Satory environment; treat HTTP/auth/network errors as blocked, and do not enable/persist the feed until a real response normalizes successfully.
 - CI #744 (`52740329839`) passed all four jobs, including the explicit Docker Compose configuration check, on the then-current head. The live-test script and README/handoff follow-up are newer commits and need their own exact-head CI result.
+
+
+## OSM response-body cancellation — 30 December 2026
+
+- Fixed a browser race where an OSM request could be aborted after the HTTP response headers arrived but while the response body was still streaming. The resulting body-read rejection was previously surfaced as a layer-load failure.
+- The map fetch path now treats body-read errors as normal cancellation when the request's AbortSignal is set, and checks cancellation before validating/caching the payload. This prevents a stale viewport request or logout cleanup from being reported as a failed data load.
+- Commit: `0b95fee47bdfbd1a2cfebbf0e4ab463bfb091da0`.
+- Exact-head CI has not yet been returned; do not treat this change as validated until the full required workflow passes.
