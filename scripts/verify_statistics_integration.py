@@ -63,32 +63,6 @@ class StaticWorldBankClient:
 
 async def run_check() -> None:
     engine = get_ingestion_engine()
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                """
-                INSERT INTO osint.source_endpoints (
-                    id, source_id, endpoint_url, access_method, format, is_enabled, config
-                )
-                VALUES (
-                    :id, :source_id, 'https://api.worldbank.org/v2/country/all/indicator/SP.POP.TOTL',
-                    'rest', 'worldbank_json', true,
-                    CAST(:config AS jsonb)
-                )
-                ON CONFLICT (id) DO NOTHING
-                """
-            ),
-            {
-                "id": STATISTICS_ENDPOINT_ID,
-                "source_id": APPROVED_SOURCE_ID,
-                "config": (
-                    '{"indicators":"SP.POP.TOTL","country":"all",'
-                    '"dataset_external_code":"WDI-CI",'
-                    '"dataset_name":"World Development Indicators CI"}'
-                ),
-            },
-        )
-
     ingestion_repository = PostgresIngestionRepository(engine)
     endpoint = ingestion_repository.get_enabled_endpoint(STATISTICS_ENDPOINT_ID)
     if endpoint.format != "worldbank_json" or endpoint.policy_version_id is None:
