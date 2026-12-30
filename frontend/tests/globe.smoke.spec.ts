@@ -221,3 +221,50 @@ test("OIDC discovery retries after a temporary provider failure", async ({ page 
     tokenEndpoint: "https://identity.example.test/token",
   });
 });
+
+
+test("OSM feature normalization preserves coordinates and source metadata", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { overpassCollection } = await import("/src/osm-features.ts");
+    return overpassCollection([
+      {
+        type: "way",
+        id: 123,
+        center: { lat: 46.4825, lon: 30.7233 },
+        tags: {
+          name: "Public Research Centre",
+          website: "https://example.org",
+          "addr:street": "Deribasivska",
+          "addr:housenumber": "1",
+          "addr:city": "Odesa",
+          phone: "+380000000000",
+          "contact:fax": "+380000000001",
+          wikidata: "Q123",
+        },
+      },
+      { type: "node", id: 124, lat: 91, lon: 30, tags: { name: "Invalid latitude" } },
+      { type: "node", id: 125, lat: 46, lon: Number.NaN, tags: { name: "Invalid longitude" } },
+      { type: "node", id: 126, lat: 46.5, lon: 30.7, tags: { "name:en": "English name" } },
+    ]);
+  });
+  expect(result.features).toHaveLength(2);
+  expect(result.features[0]).toMatchObject({
+    id: "way/123",
+    geometry: { type: "Point", coordinates: [30.7233, 46.4825] },
+    properties: {
+      name: "Public Research Centre",
+      address: "Deribasivska 1, Odesa",
+      website: "https://example.org",
+      phone: "+380000000000",
+      fax: "+380000000001",
+      wikidata: "Q123",
+      source: "OpenStreetMap",
+      osm_type: "way",
+      osm_id: 123,
+      osm_url: "https://www.openstreetmap.org/way/123",
+      location_precision: "way/relation centre",
+    },
+  });
+  expect(result.features[1].properties.name).toBe("English name");
+});
