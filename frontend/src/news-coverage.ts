@@ -25,6 +25,8 @@ export type CoveragePayload = {
   item_limit: number;
   items_truncated: boolean;
   coverage_truncated: boolean;
+  analysis_scope: "returned_subset" | "complete_event";
+  analysis_is_complete: boolean;
   source_count: number;
   publisher_count: number;
   exact_duplicate_group_count: number;
@@ -87,8 +89,8 @@ function sourceLink(url: string | null, label: string): string {
 export function renderEventCoverage(payload: CoveragePayload): string {
   const coverageWarning = payload.coverage_truncated
     ? '<p class="coverage-warning" role="status">Показана только часть публикаций: ' +
-      payload.publication_count + ' из доступных в пределах лимита ' + payload.item_limit +
-      '. Числа источников и издателей, а также поиск совпадений рассчитаны только по показанной части.</p>'
+      payload.publication_count + ' публикаций показано (лимит ' + payload.item_limit +
+      '). Числа источников и издателей, а также поиск совпадений рассчитаны только по показанной части.</p>'
     : "";
   const duplicateMarkup = payload.duplicate_groups.length
     ? '<section class="coverage-section"><h4>Точные совпадения содержимого</h4>' +
@@ -142,7 +144,11 @@ export function renderEventCoverage(payload: CoveragePayload): string {
       '</small><div class="coverage-links">' + sourceLink(item.url, "Открыть источник") +
       '</div>' + duplicate + '</article>';
   }).join("");
-  return '<h3>Источники события</h3><p class="coverage-summary"><b>Публикаций:</b> ' +
+  const scopeLabel = payload.analysis_is_complete && payload.analysis_scope === "complete_event"
+    ? "Анализ полного набора связей"
+    : "Анализ только показанной части";
+  return '<h3>Источники события</h3><p class="coverage-summary"><b>' + scopeLabel +
+    '</b></p><p class="coverage-summary"><b>Публикаций:</b> ' +
     payload.publication_count + ' · <b>источников:</b> ' + payload.source_count +
     ' · <b>издателей:</b> ' + payload.publisher_count + '</p>' + coverageWarning +
     '<div class="coverage-section"><h4>Публикации</h4>' + itemsMarkup + '</div>' +
