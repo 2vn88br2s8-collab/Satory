@@ -117,8 +117,15 @@ class FakeIngestion:
 
 
 class FakeStatistics:
-    def __init__(self):
+    def __init__(self, *, allowed=True):
         self.saved = None
+        self.allowed = allowed
+        self.preflight_calls = 0
+
+    def assert_raw_storage_allowed(self, endpoint):
+        self.preflight_calls += 1
+        if not self.allowed:
+            raise PermissionError("raw storage not approved")
 
     def persist_undata_result(self, endpoint, fetch_run_id, result, *, storage_uri):
         self.saved = (endpoint, fetch_run_id, result, storage_uri)
@@ -185,6 +192,7 @@ def test_service_routes_explicit_slice_into_shared_snapshot_repository():
             "end_period": "2024",
         },
     )
+    assert statistics.preflight_calls == 1
     assert statistics.saved[2].provider_metadata["provider"] == "ILOSTAT"
     assert statistics.saved[2].observations[0].value == Decimal("4.25")
     assert store.payload[1] == _result().raw_payload
@@ -201,3 +209,20 @@ def test_service_rejects_other_endpoint_formats_before_fetch():
     )
     with pytest.raises(ValueError, match="not an ILOSTAT"):
         asyncio.run(service.fetch_endpoint(ENDPOINT_ID))
+
+
+
+def test_service_fails_closed_before_network_or_object_storage_without_policy():
+    ingestion = FakeIngestion(_endpoint())
+    statistics = FakeStatistics(allowed=False)
+    store = FakeStore()
+    client = FakeClient(_result())
+    service = ILOSTATIngestionService(ingestion, statistics, store, client)
+
+    with pytest.raises(PermissionError, match="raw storage not approved"):
+        asyncio.run(service.fetch_endpoint(ENDPOINT_ID))
+
+    assert client.request is None
+    assert store.payload is None
+    assert statistics.saved is None
+    assert ingestion.failed is not None
