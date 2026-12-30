@@ -9,6 +9,7 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from satory.shadow_redis import (
@@ -100,17 +101,19 @@ def create_shadow_router(
         try:
             session = broker.validate(token)
         except ShadowSessionError as exc:
-            response.delete_cookie(
+            invalid = JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Shadow session is missing or expired"},
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            )
+            invalid.delete_cookie(
                 COOKIE_NAME,
                 path=COOKIE_PATH,
                 secure=secure_cookie,
                 httponly=True,
                 samesite="strict",
             )
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Shadow session is missing or expired",
-            ) from exc
+            return invalid
         except RedisError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
