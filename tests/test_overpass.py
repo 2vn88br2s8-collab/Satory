@@ -1,10 +1,8 @@
 import asyncio
-import json
 
 import httpx
 import pytest
-from fastapi import HTTPException
-
+from satory.ingestion.models import SourceFetchError
 from satory.overpass import (
     OverpassResponseCache,
     OverpassService,
@@ -108,7 +106,7 @@ def test_overpass_rejects_oversized_response_without_caching(monkeypatch):
         return ("203.0.113.10",)
 
     service = OverpassService(resolver=resolver, max_response_bytes=10)
-    with pytest.raises(Exception, match="All approved Overpass endpoints failed"):
+    with pytest.raises(SourceFetchError, match="All approved Overpass endpoints failed"):
         asyncio.run(service.fetch(
             "government-institutions", west=10, south=20, east=11, north=21
         ))
