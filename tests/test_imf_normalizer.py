@@ -18,9 +18,11 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
         "data": {
             "structures": [{
                 "dimensions": {
-                    "dataSet": [_component("INDICATOR", ["CPI"])],
-                    "series": [_component("COUNTRY", ["USA"], position=0)],
-                    "observation": [_component("TIME_PERIOD", ["2024-M01", "2024-M02"], position=1)],
+                    "dataSet": [_component("INDICATOR", ["CPI"], position=0)],
+                    "series": [_component("COUNTRY", ["USA"], position=1)],
+                    "observation": [
+                        _component("TIME_PERIOD", ["2024-M01", "2024-M02"], position=2)
+                    ],
                 },
                 "measures": {"observation": [{"id": "OBS_VALUE"}]},
                 "attributes": {
@@ -31,6 +33,7 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
             }],
             "dataSets": [{
                 "attributes": [0],
+                "dimensionGroupAttributes": {"0::": ["REGIONAL"]},
                 "series": {
                     "0": {
                         "attributes": [0],
@@ -54,6 +57,7 @@ def test_normalizes_series_dimensions_and_all_attribute_levels():
     }
     assert observations[1].value is None
     assert observations[1].period == "2024-M02"
+    assert observations[0].dimension_group_attributes["raw"] == {"0::": ["REGIONAL"]}
 
 
 def test_normalizes_flat_observation_keys_and_multiple_measures():
