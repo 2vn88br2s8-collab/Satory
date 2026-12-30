@@ -221,7 +221,7 @@ BEGIN
         RAISE EXCEPTION 'Workspace owner should be able to rotate shared AI credentials';
     END IF;
 END
-$;
+$$;
 
 RESET ROLE;
 ROLLBACK;
