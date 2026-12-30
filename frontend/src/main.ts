@@ -317,7 +317,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   if (!payload || !Array.isArray(payload.elements)) {
     throw lastError instanceof Error ? lastError : new Error("Overpass returned invalid data");
   }
-  let elements = payload.elements.slice(0, 5000);
+  let elements = payload.elements;
   if (id === "telephone-directory") {
     elements = elements.filter((raw) => {
       if (!raw || typeof raw !== "object") return false;
@@ -329,6 +329,8 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
       return hasPhone && isPublicPoi && tags.building !== "house" && tags.building !== "residential";
     });
   }
+  const wasTruncated = elements.length > 5000;
+  elements = elements.slice(0, 5000);
   const collection = overpassCollection(elements) as {
     features: Array<{ properties: Record<string, unknown> }>;
   };
@@ -356,7 +358,7 @@ async function refreshThematicLayer(id: LayerId): Promise<void> {
   sources.set(id, source);
   thematicBboxes.set(id, bbox);
   status(config.title + ": " + collection.features.length +
-    (payload.elements.length > 5000 ? " (первые 5 000)" : "") + ". OpenStreetMap.");
+    (wasTruncated ? " (первые 5 000)" : "") + ". OpenStreetMap.");
 }
 
 async function setLayer(id: LayerId, enabled: boolean): Promise<void> {
