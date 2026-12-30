@@ -283,7 +283,7 @@ WHO's legacy GHO OData endpoint is no longer treated as an active candidate: WHO
 
 ### ILOSTAT canonical statistics ingestion
 
-ILOSTAT now has a policy-gated ingestion adapter. Configure an explicitly selected endpoint with format `ilostat_sdmx_csv` and endpoint config fields `flow_ref`, `series_key`, optional `provider_ref` (default `all`), and optional `start_period` / `end_period`. The worker dispatches this format to the ILOSTAT service, which maps SDMX CSV observations into the shared dimensional statistics model used by UNdata, OECD and IMF.
+ILOSTAT now has a policy-gated ingestion adapter. Configure an explicitly selected endpoint with format `ilostat_sdmx_csv` and endpoint config fields `flow_ref`, `series_key`, optional `provider_ref` (default `all`), and optional `start_period` / `end_period`. The worker dispatches this format to the ILOSTAT service, which maps SDMX CSV observations (annual, semi-annual, quarterly, monthly, weekly and daily periods) into the shared dimensional statistics model used by UNdata, OECD and IMF.
 
 The adapter preserves the flow, provider and series identifiers, period, frequency and other returned dimensions, unit, observation status, and original area code. Numeric values are parsed as finite decimals; missing values remain missing and malformed values fail the fetch. Dataset snapshots remain immutable and content-hash deduplicated through the existing repository. Raw CSV storage is performed only through the existing reviewed source-policy gate, which requires a current active source policy explicitly permitting raw storage.
 
