@@ -52,9 +52,13 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
     await engine.create_gateway(
         "shade-tor", "satori-shade-tor:test", "shade-egress",
         "172.30.1.0/28", {}, memory_bytes=536_870_912, pids_limit=128,
+        transport="direct", bridge_lines=(),
     )
     _, _, payload = engine._client.calls[-1]
-    assert payload["Env"] == ["SHADE_SESSION_CIDR=172.30.1.0/28"]
+    assert payload["Env"] == [
+        "SHADE_SESSION_CIDR=172.30.1.0/28",
+        "SHADE_TOR_TRANSPORT=direct",
+    ]
     assert payload["HostConfig"]["PortBindings"] == {}
     assert payload["HostConfig"]["Binds"] == []
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
