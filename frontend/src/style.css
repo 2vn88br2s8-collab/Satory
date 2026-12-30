@@ -117,7 +117,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .menu-group-toggle::after{content:"";width:7px;height:7px;margin-right:4px;border-right:1.5px solid #aeb3b9;border-bottom:1.5px solid #aeb3b9;transform:rotate(45deg);transition:transform .15s ease}
 .menu-group-toggle[aria-expanded="false"]::after{transform:rotate(-45deg)}
 .menu-group-content{display:block}
-.menu-group-content[hidden],.menu-group-toggle[hidden],.menu-empty[hidden]{display:none}
+.menu-group-content[hidden],.menu-group-toggle[hidden],.menu-empty[hidden],.menu-group-content .layer-row[hidden],.menu-group-content .catalog-row[hidden]{display:none}
 .menu-group-content .layer-row,.menu-group-content .catalog-row{min-height:56px}
 .menu-group-toggle:focus-visible,.menu-search:focus-visible,.menu-filter:focus-visible,.menu-mobile-toggle:focus-visible{outline:2px solid #d7d9dc;outline-offset:3px}
 .menu-mobile-toggle{display:none;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid #41464d;border-radius:5px;background:#24272b;color:#e0e2e5;font:inherit;font-size:11px;cursor:pointer}
