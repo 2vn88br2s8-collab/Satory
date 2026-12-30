@@ -390,3 +390,5 @@ viewer.camera.moveEnd.addEventListener(() => {
   }
 });
 window.addEventListener("beforeunload", () => { industrialAbort?.abort(); for (const controller of thematicAbort.values()) controller.abort(); viewer.destroy(); }, { once: true });
+
+}
