@@ -8,8 +8,8 @@ from uuid import UUID
 
 from sqlalchemy import Engine, text
 
-from satory.ingestion.content_policy import is_approved_content_url
-from satory.ingestion.models import FetchResult
+from satori.ingestion.content_policy import is_approved_content_url
+from satori.ingestion.models import FetchResult
 
 
 @dataclass(frozen=True, slots=True)

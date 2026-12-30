@@ -7,9 +7,9 @@ from xml.etree import ElementTree
 
 import httpx
 
-from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
-from satory.ingestion.cap import parse_cap_alert
-from satory.ingestion.models import FeedItem, FetchResult, SourceFetchError
+from satori.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
+from satori.ingestion.cap import parse_cap_alert
+from satori.ingestion.models import FeedItem, FetchResult, SourceFetchError
 
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 

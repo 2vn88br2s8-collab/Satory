@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID
 
-from satory.ingestion.models import SourceFetchError
-from satory.ingestion.repository import PostgresIngestionRepository
-from satory.ingestion.storage import ObjectStore
+from satori.ingestion.models import SourceFetchError
+from satori.ingestion.repository import PostgresIngestionRepository
+from satori.ingestion.storage import ObjectStore
 
 
 class SourceAdapter(Protocol):
