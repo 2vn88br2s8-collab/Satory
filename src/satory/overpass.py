@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
+from redis.exceptions import RedisError
 
 from satory.ingestion.article_fetcher import _PinnedHTTPTransport, resolve_public_host
 from satory.ingestion.models import SourceFetchError
@@ -169,6 +170,50 @@ def _is_public_phone_poi(element: dict[str, Any]) -> bool:
     return any(tags.get(key) for key in public_keys)
 
 
+class RedisOverpassResponseCache:
+    """Cross-replica Overpass cache backed by the shared Redis service."""
+
+    def __init__(self, redis_url: str, *, ttl_seconds: int = 300,
+                 max_bytes: int = 16 * 1024 * 1024, client=None) -> None:
+        import redis
+
+        if ttl_seconds < 1 or max_bytes < 1:
+            raise ValueError("Redis Overpass cache limits must be positive")
+        self._client = client or redis.Redis.from_url(
+            redis_url, decode_responses=False, socket_connect_timeout=2,
+            socket_timeout=2, health_check_interval=30,
+        )
+        self._ttl = ttl_seconds
+        self._max_bytes = max_bytes
+        self._prefix = "satory:osm:v1:"
+
+    def _key(self, key: str) -> str:
+        import hashlib
+        return self._prefix + hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+    def get(self, key: str) -> tuple[dict[str, Any], ...] | None:
+        redis_key = self._key(key)
+        raw = self._client.get(redis_key)
+        if raw is None:
+            return None
+        try:
+            payload = json.loads(raw)
+        except (TypeError, UnicodeDecodeError, json.JSONDecodeError):
+            self._client.delete(redis_key)
+            return None
+        if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+            self._client.delete(redis_key)
+            return None
+        return tuple(payload)
+
+    def set(self, key: str, payload: tuple[dict[str, Any], ...], byte_size: int) -> None:
+        if not key or byte_size <= 0 or byte_size > self._max_bytes:
+            return
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        if len(encoded) <= self._max_bytes:
+            self._client.set(self._key(key), encoded, ex=self._ttl)
+
+
 class OverpassService:
     """Fetch reviewed OSM query templates; never accepts arbitrary URLs or QL."""
 
@@ -196,12 +241,18 @@ class OverpassService:
             raise ValueError(f"Zoom in to a regional view of at most {max_width:g} degrees")
         query = _build_query(layer, bbox)
         cache_key = layer + ":" + bbox + ":" + query
-        cached = self.cache.get(cache_key)
+        try:
+            cached = self.cache.get(cache_key)
+        except RedisError:
+            cached = None
         cache_hit = cached is not None
         if cached is None:
             cached = await self._fetch_query(query)
             byte_size = len(json.dumps(cached, ensure_ascii=False, separators=(",", ":")).encode())
-            self.cache.set(cache_key, cached, byte_size)
+            try:
+                self.cache.set(cache_key, cached, byte_size)
+            except RedisError:
+                pass
 
         if layer == "telephone-directory":
             eligible = tuple(item for item in cached if _is_public_phone_poi(item))
