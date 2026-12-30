@@ -65,3 +65,11 @@ def test_osm_rate_limit_settings_have_safe_defaults_and_allow_overrides():
 def test_osm_rate_limit_settings_reject_out_of_range_values(overrides):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **overrides)
+
+def test_faostat_bearer_token_is_secret_and_optional():
+    defaults = Settings(_env_file=None)
+    assert defaults.faostat_api_token is None
+
+    configured = Settings(_env_file=None, faostat_api_token="sensitive-test-token")
+    assert configured.faostat_api_token.get_secret_value() == "sensitive-test-token"
+    assert "sensitive-test-token" not in repr(configured)
