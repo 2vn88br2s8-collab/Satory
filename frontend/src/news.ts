@@ -33,6 +33,7 @@ type NewsResponse = { count: number; items: NewsItem[] };
 let panel: HTMLElement | null = null;
 let activeSource: GeoJsonDataSource | null = null;
 let requestController: AbortController | null = null;
+let factCheckController: AbortController | null = null;
 
 function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -126,6 +127,84 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
     if (controller.signal.aborted) return;
     setStatus(error instanceof Error ? error.message : "Не удалось загрузить новости.", true);
     renderItems([], viewer);
+  }
+}
+type FactCheckItem = {
+  claim_text: string | null;
+  claimant: string | null;
+  claim_date: string | null;
+  review_title: string | null;
+  review_url: string | null;
+  review_date: string | null;
+  publisher_name: string | null;
+  publisher_site: string | null;
+  rating_text: string | null;
+  language_code: string | null;
+};
+async function loadFactChecks(apiBaseUrl: string): Promise<void> {
+  const root = panel;
+  const output = root?.querySelector<HTMLElement>("[data-factcheck-results]");
+  const status = root?.querySelector<HTMLElement>("[data-factcheck-status]");
+  if (!root || !output || !status) return;
+  factCheckController?.abort();
+  const controller = new AbortController();
+  factCheckController = controller;
+  const token = getAccessToken();
+  if (!token) {
+    status.textContent = "Для проверки утверждений войдите в Satory.";
+    output.replaceChildren();
+    return;
+  }
+  const query = root.querySelector<HTMLInputElement>('[name="factcheck_q"]')?.value.trim();
+  const site = root.querySelector<HTMLInputElement>('[name="factcheck_site"]')?.value.trim();
+  if (!query && !site) {
+    status.textContent = "Введите утверждение или домен фактчекера.";
+    return;
+  }
+  const params = new URLSearchParams({ page_size: "20" });
+  if (query) params.set("q", query);
+  if (site) params.set("publisher_site", site);
+  const language = root.querySelector<HTMLInputElement>('[name="factcheck_language"]')?.value.trim();
+  if (language) params.set("language_code", language);
+  status.textContent = "Ищем независимые проверки ClaimReview…";
+  try {
+    const response = await fetch(apiBaseUrl + "/api/v1/fact-check/search?" + params, {
+      headers: { Accept: "application/json", Authorization: "Bearer " + token },
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    if (response.status === 401) {
+      signOut();
+      status.textContent = "Сессия истекла. Войдите снова.";
+      return;
+    }
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({})) as { detail?: string };
+      throw new Error(detail.detail || "Fact-check API: HTTP " + response.status);
+    }
+    const payload = await response.json() as {
+      count: number; items: FactCheckItem[]; notice: string;
+    };
+    if (controller.signal.aborted) return;
+    output.innerHTML = payload.items.length ? payload.items.map((item) => {
+      const url = safeExternalUrl(item.review_url);
+      return '<article class="factcheck-item"><div class="news-meta"><b>' +
+        escapeHtml(item.publisher_name || item.publisher_site || "Фактчекер") +
+        '</b><time>' + escapeHtml(dateLabel(item.review_date)) + '</time></div><h4>' +
+        escapeHtml(item.review_title || item.claim_text || "Проверка утверждения") +
+        '</h4><p class="factcheck-claim">' + escapeHtml(item.claim_text || "Текст утверждения не указан") +
+        '</p><p><b>Оценка издателя:</b> ' +
+        escapeHtml(item.rating_text || "не указана") + '</p>' +
+        (item.claimant ? '<small>Автор утверждения: ' + escapeHtml(item.claimant) + '</small>' : "") +
+        (url ? '<a href="' + escapeHtml(url) +
+          '" target="_blank" rel="noopener noreferrer">Читать проверку ↗</a>' : "") +
+        '</article>';
+    }).join("") : '<p class="news-empty">Совпадающих проверок не найдено.</p>';
+    status.textContent = "Найдено проверок: " + payload.count +
+      ". Оценки принадлежат самим издателям; единого вердикта Satory нет.";
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    status.textContent = error instanceof Error ? error.message : "Ошибка поиска фактчеков.";
   }
 }
 function renderItems(items: NewsItem[], viewer: Viewer): void {
@@ -229,6 +308,23 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
       <label class="news-check"><input name="current_view_only" type="checkbox"> Только в текущей области глобуса</label>
       <button type="submit">Применить фильтры</button>
     </form>
+    <section class="news-factcheck" aria-label="Проверка утверждений">
+      <h3>Проверка утверждений</h3>
+      <form data-factcheck-form>
+        <label>Утверждение<input name="factcheck_q" type="search" maxlength="300"
+          placeholder="Вставьте проверяемое утверждение…"></label>
+        <div class="news-filter-grid">
+          <label>Фактчекер (домен)<input name="factcheck_site" maxlength="253"
+            placeholder="например, stopfake.org"></label>
+          <label>Язык<input name="factcheck_language" maxlength="35" placeholder="uk, en, ru"></label>
+        </div>
+        <button type="submit">Найти независимые проверки</button>
+      </form>
+      <div class="news-status" data-factcheck-status role="status" aria-live="polite">
+        Поиск по базе ClaimReview; требуется ключ Google Fact Check Tools API.
+      </div>
+      <div data-factcheck-results></div>
+    </section>
     <div class="news-status" data-news-status role="status" aria-live="polite">Лента ещё не загружена.</div>
     <div class="news-feed" data-news-feed aria-live="polite"></div>`;
   shell.append(panel);
@@ -244,6 +340,11 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
     panel.hidden = true;
     trigger.setAttribute("aria-expanded", "false");
     requestController?.abort();
+    factCheckController?.abort();
+  });
+  panel.querySelector<HTMLFormElement>("[data-factcheck-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void loadFactChecks(apiBaseUrl);
   });
   panel.querySelector<HTMLFormElement>("[data-news-filters]")?.addEventListener("submit", (event) => {
     event.preventDefault();
