@@ -83,6 +83,7 @@ services:
 
   shade-tor:
     profiles: ["shade-infra"]
+    image: satori-shade-tor:dev
     build:
       context: .
       dockerfile: infra/shade/tor/Dockerfile
