@@ -56,6 +56,28 @@ BEGIN
         RAISE EXCEPTION 'Worker lacks statistical persistence privileges';
     END IF;
 
+    IF to_regclass('osint.ai_provider_credentials') IS NULL THEN
+        RAISE EXCEPTION 'Encrypted AI provider credential table is missing';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_class AS relation
+        JOIN pg_namespace AS schema ON schema.oid = relation.relnamespace
+        WHERE schema.nspname = 'osint'
+          AND relation.relname = 'ai_provider_credentials'
+          AND relation.relrowsecurity
+          AND relation.relforcerowsecurity
+    ) THEN
+        RAISE EXCEPTION 'AI provider credentials must enforce row-level security';
+    END IF;
+
+    IF NOT has_table_privilege(
+        'satory_app', 'osint.ai_provider_credentials', 'SELECT,INSERT,UPDATE,DELETE'
+    ) THEN
+        RAISE EXCEPTION 'Application role lacks AI credential management privileges';
+    END IF;
+
     RAISE NOTICE 'Satory schema check passed: % tables; required extensions present.', table_count;
 END
 $$;
