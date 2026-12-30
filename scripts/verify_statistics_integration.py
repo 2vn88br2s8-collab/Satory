@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from satory.db import get_ingestion_engine
 from satory.ingestion.repository import PostgresIngestionRepository
+from satory.ingestion.scheduler import SourceScheduler
 from satory.ingestion.storage import FileObjectStore
 from satory.statistics import WorldBankObservation, WorldBankResult
 from satory.statistics_repository import PostgresStatisticsRepository
@@ -92,6 +93,20 @@ async def run_check() -> None:
     endpoint = ingestion_repository.get_enabled_endpoint(STATISTICS_ENDPOINT_ID)
     if endpoint.format != "worldbank_json" or endpoint.policy_version_id is None:
         raise AssertionError("Approved World Bank endpoint was not resolved")
+
+    SourceScheduler(engine).enqueue_due_endpoints(source_ids=(APPROVED_SOURCE_ID,))
+    with engine.connect() as connection:
+        scheduled = connection.execute(
+            text(
+                """
+                SELECT count(*) FROM osint.processing_jobs
+                WHERE job_type = 'fetch_source' AND object_id = :endpoint_id
+                """
+            ),
+            {"endpoint_id": STATISTICS_ENDPOINT_ID},
+        ).scalar_one()
+    if scheduled != 1:
+        raise AssertionError("World Bank REST endpoint was not scheduled exactly once")
 
     with TemporaryDirectory(prefix="satory-statistics-ci-") as temp_root:
         object_store = FileObjectStore(Path(temp_root))
