@@ -436,3 +436,11 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - All three jobs passed: Python (Ruff + full pytest), frontend production build, and PostgreSQL 16/PostGIS integration.
 - This is the first CI run validating the handoff-only documentation commit after CI #634. It does not validate external-provider browser CORS behavior or a live IMF SDMX 3.0 observation payload.
 - PR #2 remains Draft. Next release gates: repeatable browser smoke test for external data providers and globe layer interactions; obtain and normalize one representative live IMF response.
+
+## Public phone-directory result cap correction — 30 December 2026
+
+- Fixed the telephone-directory result pipeline: previously the first 5,000 raw Overpass elements were selected before public-POI/phone filtering, so unrelated records could consume the cap and hide valid public organization contacts later in the response.
+- The layer now filters to named public POIs with `phone` or `contact:phone` first, excludes residential building types, then applies the 5,000-feature display cap. The truncation status now reflects the filtered candidate set.
+- Commit: `3d9eb43fe9d0a7af0d46599a6bf0cde90a7e548e`. Exact-head CI is required; no test pass is claimed for this change yet.
+- CI #642 (run `52719769029`) passed all four jobs on the previous exact head `21172b5b57697fd34a53654edeffdc4619c7058b`: Ruff + pytest, frontend build, PostgreSQL 16/PostGIS + persistent RSS integration, and Chromium/Playwright browser smoke tests. This run does not validate the new phone-directory correction.
+- PR #2 remains Draft. Live official IMF SDMX 3.0 observation validation and cached backend ingestion for high-volume external sources remain open release gates.
