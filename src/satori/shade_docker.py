@@ -64,11 +64,19 @@ class ShadeDockerEngine:
 
     async def create_gateway(self, name: str, image: str, egress_network: str,
                              subnet: str, labels: dict[str, str], *,
-                             memory_bytes: int, pids_limit: int) -> None:
+                             memory_bytes: int, pids_limit: int, transport: str = "direct",
+                             bridge_lines: tuple[str, ...] = ()) -> None:
+        from satori.shade_tor_config import build_tor_transport_directives
+
+        directives = build_tor_transport_directives(transport, bridge_lines)
         await self._request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
-                "Image": image, "Env": [f"SHADE_SESSION_CIDR={subnet}"],
+                "Image": image, "Env": [
+                    f"SHADE_SESSION_CIDR={subnet}",
+                    f"SHADE_TOR_TRANSPORT={transport}",
+                    *( [f"SHADE_BRIDGE_LINES={chr(10).join(bridge_lines)}"] if bridge_lines else [] ),
+                ],
                 "Labels": labels, "ExposedPorts": {"9050/tcp": {}},
                 "HostConfig": {
                     "NetworkMode": egress_network, "ReadonlyRootfs": True,
