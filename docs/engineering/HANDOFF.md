@@ -733,3 +733,13 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Important: this is a resolution/transport foundation, not a user-facing execution path. No public endpoint currently invokes the resolver and router together. Paid execution remains unavailable to ordinary users pending explicit external-data consent, per-user/workspace quotas and spend caps, durable usage/cost ledger, and auditable authorization. ZERO-COST remains the default and must never silently fall back to a paid model.
 - CI #833 validates the preceding head only. No exact-head CI run has yet been returned for `840d3c2de875579a77fb77ed7aed548dd78912fb`; do not mark the new resolver/router override increment validated until all four jobs pass.
 - PR #2 remains Draft/open/unmerged.
+
+
+## AI tenant credential transport boundary — 30 December 2026
+
+- Tightened `AIChatRouter.complete`: a tenant credential override is accepted only as a non-empty Pydantic `SecretStr`, and only for an explicitly configured cloud provider that requires an API key.
+- The router now rejects attempts to send a tenant key to a local provider (for example, Ollama), or to pass an untyped/empty override. This prevents a user BYO secret from being forwarded to a local inference endpoint.
+- Added mocked no-network regressions for both rejection paths.
+- Commits: gateway guard `61001b545783cb8bf4d1022dd7c7d21944dd3593`; tests/latest head `973697b8b3caaa19711b5c397b9e27809747b641`.
+- Exact-head CI has not yet appeared for `973697b8b3caaa19711b5c397b9e27809747b641`. Do not mark this increment validated until all required jobs pass.
+- This remains an internal transport guard. No public AI execution endpoint exists; consent, quotas/spend caps, usage ledger, audit, task-scoped read-only tools and verified administrator identity mapping remain prerequisites before user-facing BYO execution.
