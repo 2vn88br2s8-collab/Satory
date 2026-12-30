@@ -47,6 +47,7 @@ function secureEndpoint(value: unknown): value is string {
 
 async function discovery(): Promise<OidcDiscovery> {
   if (!configured) throw new Error("OIDC не настроен: задайте VITE_OIDC_ISSUER и VITE_OIDC_CLIENT_ID.");
+  if (!secureEndpoint(issuer)) throw new Error("OIDC issuer must use HTTPS (or localhost for development).");
   discoveryPromise ??= (async () => {
     const discoveryUrl = issuer.endsWith("/") ? issuer + ".well-known/openid-configuration" : issuer + "/.well-known/openid-configuration";
     const response = await fetch(discoveryUrl, {
@@ -91,6 +92,8 @@ export async function completeSignIn(): Promise<boolean> {
   const code = params.get("code");
   const providerError = params.get("error");
   if (providerError) {
+    sessionStorage.removeItem(STATE_KEY);
+    sessionStorage.removeItem(VERIFIER_KEY);
     window.history.replaceState({}, document.title, window.location.pathname);
     throw new Error("OIDC authorization was rejected by the identity provider.");
   }
