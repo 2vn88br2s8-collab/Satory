@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
-    cors_allowed_origins: list[str] = []
+    cors_allowed_origins: list[str] = Field(default_factory=list)
     object_storage_backend: str = "file"
     s3_bucket: str | None = None
     s3_endpoint_url: str | None = None
