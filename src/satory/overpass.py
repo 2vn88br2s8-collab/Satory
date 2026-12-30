@@ -240,20 +240,34 @@ class OverpassService:
                         raise SourceFetchError("Overpass redirects are disabled", retryable=False)
                     response.raise_for_status()
                     declared = response.headers.get("content-length")
-                    if declared and declared.isdecimal() and int(declared) > self._max_response_bytes:
-                        raise SourceFetchError("Overpass response exceeds the 8 MiB limit", retryable=False)
+                    if (
+                        declared
+                        and declared.isdecimal()
+                        and int(declared) > self._max_response_bytes
+                    ):
+                        raise SourceFetchError(
+                            "Overpass response exceeds the 8 MiB limit", retryable=False
+                        )
                     body = bytearray()
                     async for chunk in response.aiter_bytes():
                         if len(body) + len(chunk) > self._max_response_bytes:
-                            raise SourceFetchError("Overpass response exceeds the 8 MiB limit", retryable=False)
+                            raise SourceFetchError(
+                                "Overpass response exceeds the 8 MiB limit", retryable=False
+                            )
                         body.extend(chunk)
                 try:
                     payload = json.loads(body)
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    raise SourceFetchError("Overpass returned invalid JSON", retryable=False) from exc
+                    raise SourceFetchError(
+                        "Overpass returned invalid JSON", retryable=False
+                    ) from exc
                 elements = payload.get("elements") if isinstance(payload, dict) else None
-                if not isinstance(elements, list) or any(not isinstance(item, dict) for item in elements):
-                    raise SourceFetchError("Overpass returned an invalid element collection", retryable=False)
+                if not isinstance(elements, list) or any(
+                    not isinstance(item, dict) for item in elements
+                ):
+                    raise SourceFetchError(
+                        "Overpass returned an invalid element collection", retryable=False
+                    )
                 return tuple(elements)
             except Exception as exc:
                 last_error = exc
