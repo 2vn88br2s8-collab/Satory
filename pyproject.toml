@@ -26,9 +26,9 @@ dependencies = [
 ]
 
 [project.scripts]
-satori-ingest-rss = "satory.ingestion.cli:main"
-satori-worker = "satory.ingestion.worker:main"
-satori-source = "satory.ingestion.registry_cli:main"
+satori-ingest-rss = "satori.ingestion.cli:main"
+satori-worker = "satori.ingestion.worker:main"
+satori-source = "satori.ingestion.registry_cli:main"
 
 [project.optional-dependencies]
 dev = [
