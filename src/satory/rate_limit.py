@@ -30,22 +30,21 @@ class SlidingWindowRateLimiter:
         now = self._clock()
         cutoff = now - self.window_seconds
         with self._lock:
-            # Expire idle subjects first, keeping memory bounded under churn.
-            for key in list(self._requests):
-                timestamps = self._requests[key]
+            timestamps = self._requests.get(subject)
+            if timestamps is not None:
                 while timestamps and timestamps[0] <= cutoff:
                     timestamps.popleft()
                 if not timestamps:
-                    del self._requests[key]
+                    del self._requests[subject]
+                    timestamps = None
+                else:
+                    self._requests.move_to_end(subject)
 
-            timestamps = self._requests.get(subject)
             if timestamps is None:
                 if len(self._requests) >= self.max_subjects:
                     self._requests.popitem(last=False)
                 timestamps = deque()
                 self._requests[subject] = timestamps
-            else:
-                self._requests.move_to_end(subject)
 
             if len(timestamps) >= self.limit:
                 return max(1, ceil(self.window_seconds - (now - timestamps[0])))
