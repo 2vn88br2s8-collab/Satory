@@ -139,3 +139,16 @@ test("Overpass response cache expires entries and enforces LRU and byte limits",
     expired: true,
   });
 });
+
+
+test("OIDC browser client fails closed when public-client configuration is absent", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const oidc = await import("/src/oidc.ts");
+    return {
+      configured: oidc.isOidcConfigured(),
+      token: oidc.getAccessToken(),
+    };
+  });
+  expect(result).toEqual({ configured: false, token: null });
+});
