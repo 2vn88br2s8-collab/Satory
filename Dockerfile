@@ -13,8 +13,8 @@ COPY scripts ./scripts
 RUN pip install --no-cache-dir ".[ingestion]"
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /var/lib/satori/raw \
-    && chown -R appuser:appuser /var/lib/satori
+    && mkdir -p /var/lib/satory/raw \
+    && chown -R appuser:appuser /var/lib/satory
 USER appuser
 
 EXPOSE 8000
