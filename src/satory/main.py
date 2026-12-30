@@ -13,12 +13,14 @@ from satory.ingestion.embeddings import HttpEmbeddingProvider
 from satory.ingestion.models import SourceFetchError
 from satory.map import PostgresMapService
 from satory.overpass import OverpassService
+from satory.rate_limit import SlidingWindowRateLimiter
 from satory.search import BGE_M3_MODEL_KEY, PostgresSearchService
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
 overpass_service = OverpassService()
+osm_rate_limiter = SlidingWindowRateLimiter(limit=60, window_seconds=60)
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
@@ -134,6 +136,13 @@ async def osm_map_layer(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid map bounding box",
+        )
+    retry_after = osm_rate_limiter.check(str(request.user_id))
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="OSM map request rate limit exceeded",
+            headers={"Retry-After": str(retry_after)},
         )
     try:
         result = await overpass_service.fetch(
