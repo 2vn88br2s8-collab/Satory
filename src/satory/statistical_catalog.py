@@ -95,11 +95,11 @@ _PROVIDERS = (
     StatisticalProvider(
         "ilo_stat", "ILOSTAT", "International Labour Organization",
         ("global",), ("labor", "wages", "employment", "unemployment", "social_protection"),
-        "SDMX REST / bulk", "SDMX/CSV", "https://sdmx.ilo.org/rest/v1",
+        "SDMX REST / bulk", "SDMX/CSV", "https://sdmx.ilo.org/rest",
         "https://ilostat.ilo.org/data/",
         "none_or_provider_policy",
         "candidate",
-        "Candidate only; confirm current API contract, dataset keys and reuse terms.",
+        "Bounded CSV data client added; source approval and persistence integration remain pending.",
     ),
     StatisticalProvider(
         "faostat", "FAOSTAT", "Food and Agriculture Organization of the UN",
@@ -113,11 +113,11 @@ _PROVIDERS = (
     StatisticalProvider(
         "who_gho", "Global Health Observatory", "World Health Organization",
         ("global",), ("health", "mortality", "disease", "health_systems"),
-        "OData REST", "JSON", "https://ghoapi.azureedge.net/api",
+        "OData REST", "JSON", None,
         "https://www.who.int/data/gho/info/gho-odata-api",
         "none",
-        "candidate",
-        "Candidate only; review indicator metadata and WHO dataset-specific reuse terms.",
+        "review_required",
+        "Legacy GHO OData endpoint is deprecated; identify and review the replacement xMart API before use.",
     ),
     StatisticalProvider(
         "unesco_uis", "UIS Data Browser", "UNESCO Institute for Statistics",
