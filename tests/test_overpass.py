@@ -2,6 +2,7 @@ import asyncio
 
 import httpx
 import pytest
+
 from satory.ingestion.models import SourceFetchError
 from satory.overpass import (
     OverpassResponseCache,
@@ -50,8 +51,19 @@ def test_phone_layer_filters_to_named_public_contacts_and_uses_shared_cache(monk
         "elements": [
             {"id": 1, "tags": {"name": "Unclassified", "phone": "+100"}},
             {"id": 2, "tags": {"name": "Public Cafe", "amenity": "cafe", "phone": "+101"}},
-            {"id": 3, "tags": {"name": "Residential", "amenity": "cafe", "phone": "+102", "building": "house"}},
-            {"id": 4, "tags": {"name": "Public Office", "office": "company", "contact:phone": "+103"}},
+            {
+                "id": 3,
+                "tags": {
+                    "name": "Residential", "amenity": "cafe",
+                    "phone": "+102", "building": "house",
+                },
+            },
+            {
+                "id": 4,
+                "tags": {
+                    "name": "Public Office", "office": "company", "contact:phone": "+103",
+                },
+            },
             {"id": 5, "tags": {"name": "Unnamed", "amenity": "cafe", "phone": "+104"}},
         ]
     }
