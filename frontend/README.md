@@ -15,6 +15,7 @@ Open the Vite URL shown in the terminal (normally http://localhost:5173).
 ## Implemented
 
 - Interactive CesiumJS WGS84 globe, OpenStreetMap imagery and optional Cesium World Terrain.
+- Accessible layer navigation with category accordions, instant search, active-layer filtering, selected-layer count and a responsive mobile drawer.
 - USGS all-hour earthquakes and NWS active weather warnings.
 - Industrial facilities from OpenStreetMap Overpass, queried by current globe viewport.
 - Global critical-mineral deposits, mines and districts from the USGS ArcGIS feature service.
