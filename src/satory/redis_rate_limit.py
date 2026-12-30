@@ -1,6 +1,6 @@
-from hashlib import sha256
-from time import time
-from uuid import uuid4
+import hashlib
+import time
+import uuid
 
 
 _CHECK_SCRIPT = """
@@ -48,8 +48,8 @@ class RedisSlidingWindowRateLimiter:
         )
 
     def check(self, subject: str) -> int | None:
-        now_ms = int(time() * 1000)
-        key = "satory:rate:osm:" + sha256(subject.encode("utf-8")).hexdigest()
+        now_ms = int(time.time() * 1000)
+        key = "satory:rate:osm:" + hashlib.sha256(subject.encode("utf-8")).hexdigest()
         retry_after = int(
             self._client.eval(
                 _CHECK_SCRIPT,
@@ -59,7 +59,7 @@ class RedisSlidingWindowRateLimiter:
                 now_ms - self._window_ms,
                 self.limit,
                 self._window_ms,
-                uuid4().hex,
+                uuid.uuid4().hex,
             )
         )
         return retry_after or None
