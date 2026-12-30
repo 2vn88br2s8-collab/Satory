@@ -546,3 +546,12 @@ The restored clients and schema extension are a bounded subsystem, not a complet
 - Implementation commits: `bc53be00a0ad4796327438a089af515d55ada7f2`, `46e598dcc4f7dd2e52c980c4ee421f04c3bccdc2`, `cce7be83dbec1fb1d4663acafcc027d7f7915686`, `124bddf33b9cb5d958ba3cea826713c05fcf5dad`, `3f5ae1f93315434a4d3e02431263ffe27a2c6dd9`.
 - This limiter is process-local. Production deployments with multiple API workers/replicas still need a shared Redis/database-backed limiter or equivalent edge rate limiting; this increment does not claim cross-replica enforcement.
 - Exact-head CI is pending. PR #2 remains Draft; live OIDC and live IMF SDMX 3.0 ingestion remain release gates.
+
+
+### Rate-limit configuration follow-up — 30 December 2026
+
+- Exposed validated settings `SATORY_OSM_RATE_LIMIT_REQUESTS` (1–10,000; default 60) and `SATORY_OSM_RATE_LIMIT_WINDOW_SECONDS` (>0–3,600; default 60).
+- API startup now uses these settings; `.env.example` and root README document defaults and the process-local deployment limitation.
+- Added configuration tests for defaults, overrides and rejected out-of-range values.
+- Commits: `14e5f38b96e272bcdb516ad7101142694beadefb`, `098501eec3f591c2ffb36910448980bcc70088fc`, `dda358c41ad864fd0305a9e72d5768d1072ff651`, `0d60f0d316cf80f46bb12be6a1c9cae17c0c335b`, `bda707c6bc1934d1c130ef82839e218052e95b26`.
+- CI run `52730147053` is in progress; poll all four jobs before reporting final status.
