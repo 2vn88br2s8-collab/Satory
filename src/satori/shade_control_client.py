@@ -87,6 +87,16 @@ class ShadeControlClient:
             raise ShadeControlClientError("Shade controller returned an invalid response")
         return ShadeControlSession(capability, expires_at)
 
+    async def ping(self) -> bool:
+        """Check the private controller readiness endpoint without sending secrets."""
+        try:
+            response = await self._client.get("health/ready")
+        except httpx.HTTPError as exc:
+            raise ShadeControlClientError("Shade controller is unavailable") from exc
+        if response.status_code != 200:
+            raise ShadeControlClientError("Shade controller is not ready")
+        return True
+
     async def create(self) -> ShadeControlSession:
         response = await self._request("POST", "sessions")
         return self._session(response)
