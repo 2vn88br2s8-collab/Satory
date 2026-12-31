@@ -102,7 +102,16 @@ assert "--requirepass" in services["redis"]["command"]
 assert services["redis"]["command"][-1] == "ci-only-redis-password-0123456789abcdef"
 assert services["shade-docker-gateway"]["environment"]["SATORI_SHADE_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
 assert services["shade-controller"]["environment"]["SATORI_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
+assert api["environment"]["SATORI_SHADE_CONTROL_URL"] == "https://caddy:8443"
+assert api["environment"]["SATORI_SHADE_CONTROL_CA_FILE"] == "/run/shade-control-tls/api-server-ca.crt"
+assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_CERT_FILE"] == "/run/shade-control-tls/api-client.crt"
+assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_KEY_FILE"] == "/run/shade-control-tls/api-client.key"
+assert "shade_control" not in set(api.get("networks", {}))
+assert "shade_control" in set(services["caddy"].get("networks", {}))
+assert services["caddy"]["environment"]["SATORI_SHADE_CONTROL_CLIENT_CA"] == "/run/shade-control-tls/api-client-ca.crt"
+assert any(mount.get("target") == "/run/shade-control-tls" for mount in api.get("volumes", []))
+assert any(mount.get("target") == "/run/shade-control-tls" for mount in services["caddy"].get("volumes", []))
 assert "shade_gateway" not in set(api.get("networks", {}))
 assert set(gateway.get("networks", {})) == {"shade_gateway"}
-print("Shade production mTLS/image pinning and Docker socket boundary rendered correctly")
+print("Shade production API/controller mTLS, gateway mTLS, image pinning and Docker socket boundary rendered correctly")
 '
