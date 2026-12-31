@@ -475,6 +475,14 @@ def _valid_container_create_payload(
     return True
 
 
+def _remaining_operation_time(deadline: float, *, now: float | None = None) -> float:
+    """Return remaining wall-clock budget or fail once the operation deadline expires."""
+    remaining = deadline - (time.monotonic() if now is None else now)
+    if remaining <= 0:
+        raise TimeoutError("Shade Docker operation deadline exceeded")
+    return remaining
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
@@ -669,6 +677,7 @@ def create_shade_docker_gateway_app(
             raise HTTPException(503, "Fencing authority unavailable") from exc
         if not admitted:
             raise HTTPException(409, "Fencing lease is stale")
+        operation_deadline = time.monotonic() + max_operation_seconds
 
         try:
             def owned_labels(labels: object) -> bool:
@@ -681,8 +690,11 @@ def create_shade_docker_gateway_app(
                 ):
                     raise HTTPException(403, "Container is outside this Shade session")
                 try:
-                    inspected = await client.get(
-                        f"/{api_version}/containers/{quote(container_ref, safe='')}/json"
+                    inspected = await asyncio.wait_for(
+                        client.get(
+                            f"/{api_version}/containers/{quote(container_ref, safe='')}/json"
+                        ),
+                        timeout=_remaining_operation_time(operation_deadline),
                     )
                     data = inspected.json() if inspected.status_code == 200 else None
                     labels = (
@@ -701,8 +713,11 @@ def create_shade_docker_gateway_app(
                 ):
                     raise HTTPException(403, "Network is outside this Shade session")
                 try:
-                    inspected = await client.get(
-                        f"/{api_version}/networks/{quote(network_ref, safe='')}"
+                    inspected = await asyncio.wait_for(
+                        client.get(
+                            f"/{api_version}/networks/{quote(network_ref, safe='')}"
+                        ),
+                        timeout=_remaining_operation_time(operation_deadline),
                     )
                     data = inspected.json() if inspected.status_code == 200 else None
                     labels = data.get("Labels") if isinstance(data, dict) else None
@@ -777,8 +792,11 @@ def create_shade_docker_gateway_app(
             elif route_path.startswith("/exec/"):
                 exec_id = route_path.split("/")[2]
                 try:
-                    inspected = await client.get(
-                        f"/{api_version}/exec/{quote(exec_id, safe='')}/json"
+                    inspected = await asyncio.wait_for(
+                        client.get(
+                            f"/{api_version}/exec/{quote(exec_id, safe='')}/json"
+                        ),
+                        timeout=_remaining_operation_time(operation_deadline),
                     )
                     data = inspected.json() if inspected.status_code == 200 else None
                     container_ref = data.get("ContainerID") if isinstance(data, dict) else None
@@ -809,7 +827,8 @@ def create_shade_docker_gateway_app(
                 request.method, query_target, content=body or None, headers=upstream_headers
             )
             upstream = await asyncio.wait_for(
-                client.send(upstream_request, stream=True), timeout=max_operation_seconds
+                client.send(upstream_request, stream=True),
+                timeout=_remaining_operation_time(operation_deadline),
             )
             if 300 <= upstream.status_code < 400:
                 await upstream.aclose()
@@ -831,11 +850,11 @@ def create_shade_docker_gateway_app(
 
         async def stream() -> AsyncIterator[bytes]:
             total = 0
-            deadline = time.monotonic() + max_operation_seconds
             try:
-                if route_path in {"/containers/json", "/networks"}:
-                    listing = bytearray()
-                    async for chunk in upstream.aiter_bytes():
+                async with asyncio.timeout_at(operation_deadline):
+                    if route_path in {"/containers/json", "/networks"}:
+                        listing = bytearray()
+                        async for chunk in upstream.aiter_bytes():
                         if time.monotonic() > deadline:
                             raise RuntimeError("Docker response deadline exceeded")
                         total += len(chunk)
