@@ -392,3 +392,12 @@ operations still do not enforce fencing tokens individually.
 - Added regressions for cancellation during session creation and identity replacement.
 - If controller lease ownership is lost, cleanup remains fail-closed and is left to the leased reconciliation path; the single-controller production restriction remains.
 - Exact-head CI is pending; no local test result is claimed.
+
+
+## Cancellation-safe Docker mutation requests — 31 December 2026
+
+- The Docker adapter serializes mutating Engine requests within one process. Network/container create, network connect, container start/remove, network removal and tmpfs secret archive upload all use the same mutation gate.
+- Each request runs in a shielded task. If its caller is cancelled, the adapter waits for the request to settle before propagating cancellation, so the caller's rollback cannot race a still-running request from that adapter.
+- Added regressions proving that cancellation does not escape while the first mutation remains in flight, and that a second mutation cannot overlap it.
+- Commits: 0d0b204235270745086200ccf61016b753cfa01c, 35cdd47b5f10323fb5c9418bca1433a8a7535787, e7cb78960045d4b5e4818821df349086e67c8f16, f02f04035d625bdf6cc1c73f6f1fc5caceaadcf2.
+- This is process-local cancellation and serialization hardening, not a Docker-daemon fencing mechanism. An old controller in a separate process can still have a request already accepted by Docker; Redis generations are not checked by the daemon. Keep one controller replica until a true boundary-enforced fencing design is implemented. CI on the latest exact head is pending.
