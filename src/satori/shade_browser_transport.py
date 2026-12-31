@@ -118,7 +118,7 @@ class ShadeDockerBrowserTransport:
             if len(data) - offset < 8:
                 raise ShadeBrowserTransportError("truncated Docker exec stream")
             stream_type = data[offset]
-            if data[offset + 1:offset + 4] != b"\\x00\\x00\\x00":
+            if data[offset + 1:offset + 4] != b"\x00\x00\x00":
                 raise ShadeBrowserTransportError("invalid Docker exec stream header")
             size = int.from_bytes(data[offset + 4:offset + 8], "big")
             offset += 8
