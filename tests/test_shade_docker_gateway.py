@@ -583,3 +583,107 @@ def test_gateway_rejects_unconfigured_container_images():
         payload, session_digest=digest, name=name,
         browser_image=None, gateway_image=None,
     )
+
+
+def _valid_shade_network_payload(role: str, digest: str) -> dict:
+    suffix = digest[:24]
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1798761600",
+        "io.satori.shade.kind": role,
+    }
+    payload = {
+        "Name": f"satori-shade-{'net' if role == 'session' else 'egress'}-{suffix}",
+        "CheckDuplicate": True,
+        "Driver": "bridge",
+        "Internal": role == "session",
+        "Attachable": False,
+        "EnableIPv6": False,
+        "Labels": labels,
+    }
+    if role == "session":
+        payload["IPAM"] = {
+            "Driver": "default", "Config": [{"Subnet": "172.30.0.0/28"}]
+        }
+    return payload
+
+
+@pytest.mark.parametrize("role", ["session", "egress"])
+def test_gateway_accepts_only_expected_shade_bridge_networks(role):
+    from satori.shade_docker_gateway import _valid_network_create_payload
+
+    digest = "d" * 64
+    payload = _valid_shade_network_payload(role, digest)
+    assert _valid_network_create_payload(payload, session_digest=digest)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda p: p.update({"Driver": "host"}),
+        lambda p: p.update({"Internal": False}),
+        lambda p: p.update({"Attachable": True}),
+        lambda p: p.update({"EnableIPv6": True}),
+        lambda p: p.update({"Options": {"com.docker.network.bridge.name": "docker0"}}),
+        lambda p: p.update({"Ingress": True}),
+        lambda p: p["Labels"].update({"io.satori.shade.kind": "egress"}),
+        lambda p: p["IPAM"].update({"Options": {"driver": "evil"}}),
+        lambda p: p["IPAM"]["Config"][0].update({"Gateway": "172.30.0.1"}),
+        lambda p: p["IPAM"]["Config"][0].update({"Subnet": "0.0.0.0/0"}),
+    ],
+)
+def test_gateway_rejects_network_driver_and_ipam_escape_payloads(mutate):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _valid_network_create_payload
+
+    digest = "d" * 64
+    payload = deepcopy(_valid_shade_network_payload("session", digest))
+    mutate(payload)
+    assert not _valid_network_create_payload(payload, session_digest=digest)
+
+
+@pytest.mark.parametrize(
+    ("network_ref", "payload", "expected"),
+    [
+        (
+            NETWORK_NAME,
+            {"Container": f"satori-shade-tor-{'d' * 24}",
+             "EndpointConfig": {"Aliases": ["shade-tor"]}},
+            True,
+        ),
+        (
+            NETWORK_NAME,
+            {"Container": f"satori-shade-browser-{'d' * 24}",
+             "EndpointConfig": {"Aliases": ["shade-tor"]}},
+            False,
+        ),
+        (
+            NETWORK_NAME,
+            {"Container": f"satori-shade-tor-{'d' * 24}",
+             "EndpointConfig": {"Aliases": ["other"]}},
+            False,
+        ),
+        (
+            "other-network",
+            {"Container": f"satori-shade-tor-{'d' * 24}",
+             "EndpointConfig": {"Aliases": ["shade-tor"]}},
+            False,
+        ),
+        (
+            NETWORK_NAME,
+            {"Container": f"satori-shade-tor-{'d' * 24}",
+             "EndpointConfig": {"Aliases": ["shade-tor"]}, "Links": ["host"]},
+            False,
+        ),
+    ],
+)
+def test_gateway_only_connects_session_tor_to_private_browser_network(
+    network_ref, payload, expected
+):
+    from satori.shade_docker_gateway import _valid_network_attachment
+
+    assert _valid_network_attachment(
+        network_ref, payload, session_digest="d" * 64
+    ) is expected
