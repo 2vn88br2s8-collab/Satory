@@ -74,6 +74,14 @@ def create_shade_controller_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        # Hold one exclusive controller epoch for the process lifetime. Browser
+        # operations then share this epoch while independent session leases retain
+        # cross-session concurrency; a second controller cannot start alongside it.
+        process_lease = session_broker.controller_lease()
+        await process_lease.__aenter__()
+        pin_lease = getattr(session_broker, "pin_controller_lease", None)
+        if pin_lease is not None:
+            pin_lease(process_lease)
         stop_event = asyncio.Event()
         janitor = ShadeRuntimeJanitor(
             orchestrator,
@@ -87,13 +95,19 @@ def create_shade_controller_app(
             yield
         finally:
             stop_event.set()
-            await janitor_task
-            if browser_transport is None:
-                await browser_client.aclose()
-            if engine is None:
-                await docker_engine.aclose()
-            if broker is None:
-                session_broker.close()
+            try:
+                await janitor_task
+            finally:
+                unpin_lease = getattr(session_broker, "unpin_controller_lease", None)
+                if unpin_lease is not None:
+                    unpin_lease(process_lease)
+                await process_lease.__aexit__(None, None, None)
+                if browser_transport is None:
+                    await browser_client.aclose()
+                if engine is None:
+                    await docker_engine.aclose()
+                if broker is None:
+                    session_broker.close()
 
     app = FastAPI(
         title="Satori Shade Private Controller",
