@@ -135,7 +135,12 @@ class ShadeDockerBrowserTransport:
             size = int.from_bytes(data[offset + 4:offset + 8], "big")
             offset += 8
             frames += 1
-            if frames > 4096 or stream_type not in {1, 2} or size > limit or offset + size > len(data):
+            if (
+                frames > 4096
+                or stream_type not in {1, 2}
+                or size > limit
+                or offset + size > len(data)
+            ):
                 raise ShadeBrowserTransportError("invalid Docker exec stream frame")
             if stream_type == 1:
                 output.extend(data[offset:offset + size])
