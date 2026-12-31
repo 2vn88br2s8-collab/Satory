@@ -252,6 +252,14 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Satori Shade Browser Agent", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
+@app.middleware("http")
+async def no_store_browser_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
 @app.get("/health")
 async def health():
     if _BROWSER is None or _BROWSER.returncode is not None:
