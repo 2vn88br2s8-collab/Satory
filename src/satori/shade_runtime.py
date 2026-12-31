@@ -485,6 +485,7 @@ class ShadeSessionOrchestrator:
                     if not active:
                         expired.append(item)
             removed = 0
+            failures = 0
             for runtime in expired:
                 if assert_owned is not None:
                     await assert_owned()
@@ -496,8 +497,13 @@ class ShadeSessionOrchestrator:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
+                    failures += 1
                     continue
                 removed += 1
+            if failures:
+                raise ShadeRuntimeError(
+                    f"Shade expired-runtime cleanup incomplete for {failures} runtime(s)"
+                )
             return removed
 
     async def cleanup_inactive(
@@ -511,6 +517,7 @@ class ShadeSessionOrchestrator:
         """Remove managed runtimes whose volatile Redis capability no longer exists."""
         async with self._start_lock:
             removed = 0
+            failures = 0
             if assert_owned is not None:
                 await assert_owned()
             inventory = await self._engine.list_managed()
@@ -536,8 +543,13 @@ class ShadeSessionOrchestrator:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
+                    failures += 1
                     continue
                 removed += 1
+            if failures:
+                raise ShadeRuntimeError(
+                    f"Shade inactive-runtime cleanup incomplete for {failures} runtime(s)"
+                )
             return removed
 
     async def cleanup_incomplete(
@@ -568,6 +580,7 @@ class ShadeSessionOrchestrator:
                 )
             ]
             removed = 0
+            failures = 0
             for runtime in incomplete:
                 if assert_owned is not None:
                     await assert_owned()
@@ -579,8 +592,13 @@ class ShadeSessionOrchestrator:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
+                    failures += 1
                     continue
                 removed += 1
+            if failures:
+                raise ShadeRuntimeError(
+                    f"Shade incomplete-runtime cleanup incomplete for {failures} runtime(s)"
+                )
             return removed
 
     async def cleanup_orphan_networks(
@@ -604,6 +622,7 @@ class ShadeSessionOrchestrator:
             if assert_owned is not None:
                 await assert_owned()
             removed = 0
+            failures = 0
             for network in networks:
                 if network.session_digest in active:
                     continue
@@ -619,9 +638,15 @@ class ShadeSessionOrchestrator:
                             network.network_id or network.name
                         )
                     except Exception:
-                        # A partially-created/attached network is retried next pass.
+                        # Keep reconciling other resources, but report the incomplete
+                        # pass so operators and the next retry can see the failure.
+                        failures += 1
                         continue
                     if assert_owned is not None:
                         await assert_owned()
                 removed += 1
+            if failures:
+                raise ShadeRuntimeError(
+                    f"Shade orphan-network cleanup incomplete for {failures} network(s)"
+                )
             return removed
