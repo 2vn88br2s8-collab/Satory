@@ -80,3 +80,37 @@ def test_redis_shadow_rejects_unsafe_configuration(monkeypatch):
     ):
         with pytest.raises(ValueError):
             RedisShadowSessionBroker("redis://localhost:6379/0", **kwargs)
+
+
+def test_redis_shadow_rotate_atomically_replaces_digest_and_preserves_expiry(monkeypatch):
+    broker, fake = make_broker(monkeypatch, [1_800_000_900_000])
+
+    new_token, session = broker.rotate("old-capability")
+
+    call = fake.calls[0]
+    assert call[1] == 1
+    assert call[2] == "satory:shadow:test:sessions:v1"
+    assert call[3] == sha256(b"old-capability").hexdigest()
+    assert call[4] == sha256(new_token.encode("ascii")).hexdigest()
+    assert new_token not in repr(call)
+    assert session.expires_at == 1_800_000_900.0
+
+
+def test_redis_shadow_rotate_rejects_expired_or_missing_capability(monkeypatch):
+    broker, fake = make_broker(monkeypatch, [0])
+
+    with pytest.raises(ShadowSessionError):
+        broker.rotate("expired-capability")
+
+    assert fake.calls[0][3] == sha256(b"expired-capability").hexdigest()
+
+
+def test_redis_shadow_rotate_retries_digest_collision(monkeypatch):
+    broker, fake = make_broker(monkeypatch, [-1, 1_800_000_900_000])
+
+    new_token, session = broker.rotate("old-capability")
+
+    assert len(fake.calls) == 2
+    assert new_token
+    assert session.expires_at == 1_800_000_900.0
+
