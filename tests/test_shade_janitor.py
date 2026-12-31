@@ -113,3 +113,22 @@ async def test_janitor_records_transient_failure_for_retry():
 async def test_janitor_requires_redis_digest_validator():
     with pytest.raises(ValueError):
         ShadeRuntimeJanitor(FakeOrchestrator(), lease_provider, None)
+
+
+
+@pytest.mark.asyncio
+async def test_janitor_checks_lease_before_mutating_incomplete_runtime_state():
+    class LostLease(FakeLease):
+        async def assert_owned(self):
+            raise RuntimeError("lease lost")
+
+    orchestrator = FakeOrchestrator()
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, LostLease, is_digest_active, interval_seconds=10
+    )
+
+    with pytest.raises(RuntimeError, match="lease lost"):
+        await janitor.run_once()
+
+    assert orchestrator.calls == []
+    assert janitor.last_pass_failed is True
