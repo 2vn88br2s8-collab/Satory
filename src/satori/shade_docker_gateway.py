@@ -99,7 +99,7 @@ class ShadeDockerGatewayClient:
             follow_redirects=False,
         )
 
-    async def request(self, method: str, path: str, **kwargs):
+    def _gateway_args(self, path: str, **kwargs):
         parsed = urlsplit(path)
         if parsed.scheme or parsed.netloc or parsed.fragment:
             raise ValueError("Docker Engine path must be relative")
@@ -119,7 +119,15 @@ class ShadeDockerGatewayClient:
             "X-Shade-Session-Lease": session,
             "X-Shade-Session-Digest": digest,
         })
-        return await self._client.request(method, "/v1/engine", headers=headers, **kwargs)
+        return "/v1/engine", {"headers": headers, **kwargs}
+
+    async def request(self, method: str, path: str, **kwargs):
+        endpoint, args = self._gateway_args(path, **kwargs)
+        return await self._client.request(method, endpoint, **args)
+
+    def stream(self, method: str, path: str, **kwargs):
+        endpoint, args = self._gateway_args(path, **kwargs)
+        return self._client.stream(method, endpoint, **args)
 
     async def ping(self) -> bool:
         response = await self._client.get("/health/ready")
