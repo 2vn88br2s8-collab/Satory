@@ -102,6 +102,9 @@ assert gateway["environment"]["SATORI_SHADE_RUNTIME_GATEWAY_IMAGE"].endswith("@s
 assert services["redis"]["environment"]["REDIS_PASSWORD"] == "ci-only-redis-password-0123456789abcdef"
 redis_healthcheck = services["redis"]["healthcheck"]["test"]
 assert '"$REDIS_PASSWORD"' in redis_healthcheck[1], redis_healthcheck
+assert "REDISCLI_AUTH=" in redis_healthcheck[1], redis_healthcheck
+assert "redis-cli ping" in redis_healthcheck[1], redis_healthcheck
+assert "-a " not in redis_healthcheck[1], redis_healthcheck
 assert "--requirepass" in services["redis"]["command"]
 assert services["redis"]["command"][-1] == "ci-only-redis-password-0123456789abcdef"
 assert services["shade-docker-gateway"]["environment"]["SATORI_SHADE_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
