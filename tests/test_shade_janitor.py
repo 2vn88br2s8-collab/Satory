@@ -45,7 +45,7 @@ def is_digest_active(_digest):
 
 
 @pytest.mark.asyncio
-async def test_janitor_runs_expired_and_orphan_cleanup_under_lease():
+async def test_janitor_reconciles_expired_inactive_and_orphan_resources_under_lease():
     orchestrator = FakeOrchestrator()
     janitor = ShadeRuntimeJanitor(
         orchestrator, lease_provider, is_digest_active, interval_seconds=10
@@ -94,9 +94,17 @@ async def test_janitor_stops_cleanly_when_signalled():
 @pytest.mark.asyncio
 async def test_janitor_records_transient_failure_for_retry():
     orchestrator = FakeOrchestrator(fail=True)
-    janitor = ShadeRuntimeJanitor(orchestrator, lease_provider, interval_seconds=10)
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, lease_provider, is_digest_active, interval_seconds=10
+    )
 
     with pytest.raises(RuntimeError):
         await janitor.run_once()
 
     assert janitor.last_pass_failed is True
+
+
+@pytest.mark.asyncio
+async def test_janitor_requires_redis_digest_validator():
+    with pytest.raises(ValueError):
+        ShadeRuntimeJanitor(FakeOrchestrator(), lease_provider, None)
