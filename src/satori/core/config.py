@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     shade_runtime_gateway_image: str | None = None
     shade_runtime_max_sessions: int = Field(default=64, ge=1, le=4096)
     shade_docker_socket_path: str = "/var/run/docker.sock"
+    shade_docker_gateway_url: str | None = None
+    shade_docker_gateway_secret: SecretStr | None = None
     shade_controller_bind_host: str = "127.0.0.1"
     shade_controller_port: int = Field(default=8081, ge=1024, le=65535)
     cors_allowed_origins: list[str] = Field(default_factory=list)
@@ -159,6 +161,12 @@ class Settings(BaseSettings):
             )
         if secret and len(secret) < 32:
             raise ValueError("Shade controller secret must contain at least 256 bits")
+        if bool(self.shade_docker_gateway_url) != bool(self.shade_docker_gateway_secret):
+            raise ValueError("Shade Docker gateway URL and secret must be configured together")
+        if self.shade_docker_gateway_secret and len(
+            self.shade_docker_gateway_secret.get_secret_value()
+        ) < 32:
+            raise ValueError("Shade Docker gateway secret must contain at least 256 bits")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         if (
