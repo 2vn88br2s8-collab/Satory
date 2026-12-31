@@ -15,7 +15,17 @@ class FakeBroker:
 
 
 class FakeEngine:
-    pass
+    def __init__(self, *, available=True):
+        self.available = available
+
+    async def ping(self):
+        return self.available
+
+    async def list_managed(self):
+        return []
+
+    async def list_managed_networks(self):
+        return []
 
 
 def settings(**overrides):
