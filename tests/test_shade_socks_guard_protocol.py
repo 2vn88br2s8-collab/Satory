@@ -41,8 +41,7 @@ def reader_for(payload: bytes) -> asyncio.StreamReader:
 def domain_connect(host: str, port: int = 443, *, command: int = 1) -> bytes:
     encoded = host.encode("ascii")
     return (
-        b"\x05\x01\x00"
-        + bytes((5, command, 0, 3, len(encoded)))
+        bytes((5, command, 0, 3, len(encoded)))
         + encoded
         + port.to_bytes(2, "big")
     )
