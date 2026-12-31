@@ -91,12 +91,22 @@ jobs:
           docker run -d --name shade-browser-ci \
             --network "$shade_session_network" \
             --read-only \
+            --init \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --memory 1g \
+            --cpus 1 \
+            --pids-limit 256 \
             --tmpfs /tmp:rw,noexec,nosuid,size=128m,mode=1777 \
             --tmpfs /home/shade:rw,noexec,nosuid,size=128m,mode=0700,uid=10001,gid=10001 \
             --mount type=bind,src=/tmp/shade-ci-token,dst=/run/shade,readonly \
             satori-shade-browser:ci
           for i in $(seq 1 60); do
             if docker exec shade-browser-ci python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)" 2>/dev/null; then
+              break
+            fi
+            state="$(docker inspect --format '{{.State.Status}}' shade-browser-ci 2>/dev/null || true)"
+            if [ "$state" = "exited" ] || [ "$state" = "dead" ]; then
               break
             fi
             sleep 2
