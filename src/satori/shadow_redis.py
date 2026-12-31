@@ -147,7 +147,7 @@ class RedisShadeControllerLease:
     """
 
     def __init__(
-        self, client: Any, key: str, *, ttl_ms: int = 300_000,
+        self, client: Any, key: str, *, ttl_ms: int = 30_000,
         fence_key: str | None = None, acquire_timeout_ms: int = 0,
     ) -> None:
         if not 30_000 <= ttl_ms <= 900_000:
@@ -211,7 +211,7 @@ class RedisShadeControllerLease:
         return self
 
     async def _renew_loop(self) -> None:
-        interval = self._ttl_ms / 3000
+        interval = min(8.0, self._ttl_ms / 3000)
         while True:
             await asyncio.sleep(interval)
             try:
