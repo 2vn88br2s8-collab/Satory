@@ -25,18 +25,21 @@ class FakeOrchestrator:
         self.fail = fail
         self.calls = []
         self.session_lease_provider = None
+        self.controller_lease = None
 
     async def cleanup_incomplete(
         self, *, assert_owned=None, session_lease_provider=None, controller_lease=None
     ):
         self.session_lease_provider = session_lease_provider
+        self.controller_lease = controller_lease
         if assert_owned is not None:
             await assert_owned()
         self.calls.append("incomplete")
         return 1
 
     async def cleanup_expired(
-        self, is_digest_active=None, *, assert_owned=None, session_lease_provider=None
+        self, is_digest_active=None, *, assert_owned=None, session_lease_provider=None,
+        controller_lease=None
     ):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
@@ -47,7 +50,8 @@ class FakeOrchestrator:
         return 2
 
     async def cleanup_inactive(
-        self, is_digest_active, *, assert_owned=None, session_lease_provider=None
+        self, is_digest_active, *, assert_owned=None, session_lease_provider=None,
+        controller_lease=None
     ):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
