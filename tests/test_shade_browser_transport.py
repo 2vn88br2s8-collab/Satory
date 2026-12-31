@@ -5,6 +5,7 @@ import pytest
 from satori.shade_browser_transport import (
     ShadeBrowserTransportError,
     ShadeDockerBrowserTransport,
+    _decode_jpeg_screenshot,
 )
 
 
@@ -49,7 +50,7 @@ async def test_browser_transport_rejects_non_allowlisted_endpoint_before_io() ->
 def test_transport_accepts_only_bounded_jpeg_screenshots() -> None:
     import base64
 
-    jpeg = b"\\xff\\xd8\\xffpayload\\xff\\xd9"
+    jpeg = b"\xff\xd8\xffpayload\xff\xd9"
     assert _decode_jpeg_screenshot(base64.b64encode(jpeg).decode("ascii")) == jpeg
     for invalid in ("bm90LWEtanBlZw==", "%%%invalid%%%", None, 42):
         with pytest.raises(ShadeBrowserTransportError):
