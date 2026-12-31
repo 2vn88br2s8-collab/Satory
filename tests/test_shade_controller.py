@@ -194,8 +194,9 @@ async def test_controller_cleans_runtime_even_when_capability_already_expired():
             return False
 
     orchestrator = FakeOrchestrator()
+    token = "expired-valid-format-token-" + "x" * 32
     result = await ShadeSessionController(
         ExpiredBroker(), orchestrator
-    ).revoke("expired-valid-format-token")
+    ).revoke(token)
     assert result is False
-    assert orchestrator.calls == [("stop", "expired-valid-format-token")]
+    assert orchestrator.calls == [("stop", token)]
