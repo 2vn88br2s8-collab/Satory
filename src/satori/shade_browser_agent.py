@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -186,6 +187,19 @@ class InputRequest(BaseModel):
         return self
 
 
+def _chromium_stderr_tail(stream, *, limit: int = 8192) -> str:
+    """Return a bounded startup diagnostic without retaining browser history."""
+    try:
+        stream.flush()
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        stream.seek(max(0, size - limit))
+        raw = stream.read(limit)
+    except (OSError, ValueError):
+        return ""
+    return raw.decode("utf-8", "replace").strip()[-limit:]
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _TOKEN, _BROWSER
@@ -194,36 +208,45 @@ async def lifespan(_app: FastAPI):
     Path(profile).mkdir(mode=0o700, parents=True, exist_ok=True)
     chromium = os.getenv("SHADE_CHROMIUM_PATH", "/usr/bin/chromium")
     args = chromium_arguments(chromium, profile)
-    _BROWSER = await asyncio.create_subprocess_exec(
-        *args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    stderr_file = tempfile.TemporaryFile(mode="w+b")
     try:
-        for _ in range(60):
-            if _BROWSER.returncode is not None:
-                raise RuntimeError("Chromium exited during startup")
-            try:
-                await _json("/json/version")
-                break
-            except (httpx.HTTPError, ValueError):
-                await asyncio.sleep(0.5)
-        else:
-            raise RuntimeError("Chromium readiness timed out")
-        version = await _json("/json/version")
-        browser_ws = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
-        if not isinstance(browser_ws, str):
-            raise RuntimeError("Chromium control endpoint is unavailable")
-        await _cdp(browser_ws, "Browser.setDownloadBehavior", {"behavior": "deny"})
-        yield
+        _BROWSER = await asyncio.create_subprocess_exec(
+            *args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=stderr_file,
+        )
+        try:
+            for _ in range(60):
+                if _BROWSER.returncode is not None:
+                    detail = _chromium_stderr_tail(stderr_file)
+                    suffix = f": {detail}" if detail else ""
+                    raise RuntimeError(f"Chromium exited during startup{suffix}")
+                try:
+                    await _json("/json/version")
+                    break
+                except (httpx.HTTPError, ValueError):
+                    await asyncio.sleep(0.5)
+            else:
+                detail = _chromium_stderr_tail(stderr_file)
+                suffix = f": {detail}" if detail else ""
+                raise RuntimeError(f"Chromium readiness timed out{suffix}")
+            version = await _json("/json/version")
+            browser_ws = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
+            if not isinstance(browser_ws, str):
+                raise RuntimeError("Chromium control endpoint is unavailable")
+            await _cdp(browser_ws, "Browser.setDownloadBehavior", {"behavior": "deny"})
+            yield
+        finally:
+            if _BROWSER and _BROWSER.returncode is None:
+                _BROWSER.terminate()
+                try:
+                    await asyncio.wait_for(_BROWSER.wait(), timeout=5)
+                except TimeoutError:
+                    _BROWSER.kill()
+                    await _BROWSER.wait()
+            _BROWSER = None
+            _TOKEN = ""
     finally:
-        if _BROWSER and _BROWSER.returncode is None:
-            _BROWSER.terminate()
-            try:
-                await asyncio.wait_for(_BROWSER.wait(), timeout=5)
-            except TimeoutError:
-                _BROWSER.kill()
-                await _BROWSER.wait()
-        _TOKEN = ""
+        stderr_file.close()
 
 
 app = FastAPI(title="Satori Shade Browser Agent", docs_url=None, redoc_url=None, lifespan=lifespan)
