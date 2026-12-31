@@ -2,26 +2,56 @@
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from pathlib import Path
 
 from shade_tor_config import TorTransportConfigError, build_tor_transport_directives
 
+_BRIDGE_FILE = Path("/run/shade/bridges")
+_MAX_BRIDGE_BYTES = 8_192
+
+
+def _read_bridge_lines(path: Path) -> tuple[str, ...]:
+    """Read the Docker-injected bridge file without following links or unbounded reads."""
+    if path != _BRIDGE_FILE:
+        raise OSError("unexpected Shade bridge file path")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except FileNotFoundError:
+        return ()
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0:
+            raise OSError("invalid Shade bridge file identity")
+        if metadata.st_mode & 0o022 or metadata.st_size > _MAX_BRIDGE_BYTES:
+            raise OSError("unsafe Shade bridge file permissions or size")
+        chunks = bytearray()
+        while len(chunks) <= _MAX_BRIDGE_BYTES:
+            chunk = os.read(descriptor, min(1024, _MAX_BRIDGE_BYTES + 1 - len(chunks)))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+        if len(chunks) > _MAX_BRIDGE_BYTES:
+            raise OSError("Shade bridge file exceeds size limit")
+        raw = chunks.decode("ascii")
+        return tuple(line.strip() for line in raw.splitlines() if line.strip())
+    finally:
+        os.close(descriptor)
+
 
 def main() -> int:
     base = Path("/etc/tor/torrc").read_text(encoding="utf-8")
     transport = os.environ.get("SHADE_TOR_TRANSPORT", "direct")
-    bridge_file = Path(os.environ.get("SHADE_BRIDGE_FILE", "/run/shade/bridges"))
+    bridge_file = Path(os.environ.get("SHADE_BRIDGE_FILE", str(_BRIDGE_FILE)))
     try:
-        raw_bridges = bridge_file.read_text(encoding="ascii") if bridge_file.exists() else ""
-        bridges = tuple(line.strip() for line in raw_bridges.splitlines() if line.strip())
+        bridges = _read_bridge_lines(bridge_file)
         directives = build_tor_transport_directives(transport, bridges)
     except (OSError, UnicodeError, TorTransportConfigError):
         print("Shade Tor transport configuration rejected", file=sys.stderr)
         return 78
     finally:
-        # The injected source file is no longer needed after parsing. The generated
-        # torrc remains on volatile /tmp with mode 0600 for the Tor process.
         try:
             bridge_file.unlink(missing_ok=True)
         except OSError:
@@ -37,8 +67,6 @@ def main() -> int:
         encoding="utf-8",
     )
     target.chmod(0o600)
-    # The guard supervises Tor and exposes only filtered SOCKS5 CONNECT traffic
-    # on the per-session network. Tor itself stays on loopback:9051.
     os.environ["SHADE_TORRC_PATH"] = str(target)
     os.execvp("python3", ["python3", "/opt/shade/socks_guard.py"])
     return 127
