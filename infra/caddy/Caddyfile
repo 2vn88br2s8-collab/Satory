@@ -17,7 +17,7 @@ ${SATORI_DOMAIN} {
     tls ${SATORI_SHADE_CONTROL_TLS_CERT} ${SATORI_SHADE_CONTROL_TLS_KEY} {
         client_auth {
             mode require_and_verify
-            trusted_ca_certs ${SATORI_SHADE_CONTROL_CLIENT_CA}
+            trusted_ca_cert_file ${SATORI_SHADE_CONTROL_CLIENT_CA}
         }
     }
     reverse_proxy shade-controller:8081
