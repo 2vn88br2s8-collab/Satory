@@ -108,7 +108,11 @@ def test_tor_entrypoint_uses_bounded_no_follow_bridge_file_reader():
 def test_tor_entrypoint_rejects_custom_bridge_path_before_cleanup():
     from pathlib import Path
 
-    entrypoint = (Path(__file__).resolve().parents[1] / "infra" / "shade" / "tor" / "tor_entrypoint.py").read_text(encoding="utf-8")
+    entrypoint_path = (
+        Path(__file__).resolve().parents[1]
+        / "infra" / "shade" / "tor" / "tor_entrypoint.py"
+    )
+    entrypoint = entrypoint_path.read_text(encoding="utf-8")
     assert "configured_bridge_file != _BRIDGE_FILE" in entrypoint
     assert "_BRIDGE_FILE.unlink(missing_ok=True)" in entrypoint
     assert "bridge_file.unlink(missing_ok=True)" not in entrypoint
