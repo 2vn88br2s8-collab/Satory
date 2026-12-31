@@ -683,3 +683,54 @@ async def test_runtime_rolls_back_and_preserves_cancellation_during_browser_read
     assert engine.browsers == {}
     assert engine.gateways == {}
     assert engine.networks == {}
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_checks_lease_after_network_inventory_before_deleting():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("inventory-lease-capability", 1900.0)
+    checks = 0
+
+    async def lose_after_inventory():
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise ShadeRuntimeError("controller lease lost")
+
+    with pytest.raises(ShadeRuntimeError, match="lease lost"):
+        await orchestrator._remove(
+            ManagedRuntime(
+                runtime.session_digest, runtime.network_name,
+                runtime.egress_network_name, runtime.gateway_name,
+                runtime.browser_name, runtime.expires_at,
+            ),
+            assert_owned=lose_after_inventory,
+        )
+
+    assert engine.container_remove_requests == []
+    assert engine.network_remove_requests == []
+
+
+@pytest.mark.asyncio
+async def test_inactive_cleanup_checks_lease_after_inventory_read():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("inactive-inventory-capability", 1900.0)
+    checks = 0
+
+    async def lose_after_inventory():
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise ShadeRuntimeError("controller lease lost")
+
+    with pytest.raises(ShadeRuntimeError, match="lease lost"):
+        await orchestrator.cleanup_inactive(
+            lambda _digest: False,
+            assert_owned=lose_after_inventory,
+        )
+
+    assert runtime.browser_name in engine.browsers
+    assert runtime.gateway_name in engine.gateways
