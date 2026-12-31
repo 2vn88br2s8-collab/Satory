@@ -227,7 +227,7 @@ async def test_browser_transport_rejects_non_object_exec_create_response(monkeyp
         @asynccontextmanager
         async def stream(self, method, path, **kwargs):
             self.calls.append((method, path))
-            yield httpx.Response(201, json=["unexpected"])
+            yield httpx.Response(201, json=["unexpected"], request=httpx.Request(method, path))
 
         async def aclose(self):
             return None
