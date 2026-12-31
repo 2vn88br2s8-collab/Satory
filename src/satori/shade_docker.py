@@ -276,17 +276,22 @@ class ShadeDockerEngine:
             )
             if name != expected_prefix + suffix:
                 continue
-            item = grouped.setdefault(
-                digest,
-                {
+            item = grouped.get(digest)
+            if item is None:
+                item = {
                     "expires_at": expires_at,
                     "network_name": f"satori-shade-net-{suffix}",
                     "egress_network_name": f"satori-shade-egress-{suffix}",
                     "gateway_name": "",
                     "browser_name": "",
-                },
-            )
-            item["gateway_name" if kind == "gateway" else "browser_name"] = name
+                }
+                grouped[digest] = item
+            elif item["expires_at"] != expires_at:
+                raise DockerEngineError("Shade runtime inventory has inconsistent expiry metadata")
+            identity_key = "gateway_name" if kind == "gateway" else "browser_name"
+            if item[identity_key]:
+                raise DockerEngineError("Shade runtime inventory contains duplicate containers")
+            item[identity_key] = name
 
         return [
             ManagedRuntime(
