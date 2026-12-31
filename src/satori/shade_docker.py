@@ -5,6 +5,7 @@ import asyncio
 import io
 import math
 import re
+import secrets
 import tarfile
 import time
 from typing import Any
@@ -163,10 +164,13 @@ class ShadeDockerEngine:
             f"/{self._api_version}/containers/{quote(container_id, safe='')}"
             "/archive?path=%2Frun%2Fshade"
         )
-        await self._mutating_request(
-            "PUT", path, expected={200}, content=archive.getvalue(),
-            headers={"Content-Type": "application/x-tar"},
-        )
+        try:
+            await self._mutating_request(
+                "PUT", path, expected={200}, content=archive.getvalue(),
+                headers={"Content-Type": "application/x-tar"},
+            )
+        except DockerEngineError as exc:
+            raise DockerEngineError("Shade secret injection failed") from exc
 
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None:
@@ -247,6 +251,10 @@ class ShadeDockerEngine:
         digest = labels.get(_SESSION, "")
         if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
             raise DockerEngineError("Shade browser session identity is invalid")
+        # The control credential is independent of the session capability digest.
+        # Docker labels are visible through Engine inventory and must never double
+        # as the browser agent's authentication secret.
+        control_token = secrets.token_hex(32)
         proxy = "socks5h://shade-tor:9050"
         response = await self._mutating_request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
@@ -280,7 +288,7 @@ class ShadeDockerEngine:
             },
         )
         self._pending_secrets[name] = (
-            self._container_id(response), "control.token", digest.encode("ascii"),
+            self._container_id(response), "control.token", control_token.encode("ascii"),
             0o400, 10001, 10001,
         )
 
