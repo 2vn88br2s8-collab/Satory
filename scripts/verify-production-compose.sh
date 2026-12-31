@@ -18,8 +18,8 @@ export SATORI_OIDC_AUDIENCE=satori-api
 export SATORI_OIDC_JWKS_URL=https://identity.example.invalid/.well-known/jwks.json
 export SATORI_AI_CREDENTIALS_ENCRYPTION_KEY=ci-only-placeholder-key-not-for-deployment
 
-docker compose -f compose.yaml -f compose.production.yaml config --quiet
-docker compose -f compose.yaml -f compose.production.yaml config --format json |
+docker compose -f compose.yaml -f compose.production.yaml --profile tools config --quiet
+docker compose -f compose.yaml -f compose.production.yaml --profile tools config --format json |
   python -c '
 import json, sys
 config = json.load(sys.stdin)
