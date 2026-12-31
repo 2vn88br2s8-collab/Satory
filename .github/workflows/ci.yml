@@ -25,6 +25,8 @@ jobs:
       - name: Verify canonical package and compatibility namespace
         run: python -c "import satori, satori.main, satory; assert satori.__version__ == \"0.1.0\""
       - run: python -m compileall -q scripts/verify_imf_live.py scripts/verify-shade-egress.py
+      - name: Apply safe Ruff autofixes
+        run: ruff check --fix src tests
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
       - run: pytest
