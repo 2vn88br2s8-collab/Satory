@@ -14,22 +14,22 @@ if [ "$warn_percent" -ge "$critical_percent" ] || [ "$critical_percent" -gt 100 
   echo "Expected 0 <= warning < critical <= 100." >&2; exit 2
 fi
 
-check() {
-  label="$1"
-  shift
-  if "$@"; then
-    printf 'OK   %s\n' "$label"
-  else
-    printf 'FAIL %s\n' "$label" >&2
-    failed=1
-  fi
-}
-
 # Intentional word splitting: SATORI_COMPOSE_FILES is a list of Compose CLI flags.
 # shellcheck disable=SC2086
-check "Compose services running" docker compose $compose_files ps --status running
+if running_ids="$(docker compose $compose_files ps --status running -q)" && [ -n "$running_ids" ]; then
+  echo "OK   Compose has running containers"
+else
+  echo "FAIL no running Compose containers or Compose query failed" >&2
+  failed=1
+fi
+
 if [ -n "$domain" ]; then
-  check "Public HTTPS readiness" curl --fail --silent --show-error --max-time 8 "https://$domain/health/ready"
+  if curl --fail --silent --show-error --max-time 8 "https://$domain/health/ready" >/dev/null; then
+    echo "OK   public HTTPS readiness"
+  else
+    echo "FAIL public HTTPS readiness" >&2
+    failed=1
+  fi
 else
   echo "SKIP public HTTPS check (SATORI_DOMAIN is unset)"
 fi
@@ -42,7 +42,7 @@ elif [ "$usage" -ge "$critical_percent" ]; then
   echo "CRITICAL disk usage ${usage}% (threshold ${critical_percent}%)" >&2
   failed=1
 elif [ "$usage" -ge "$warn_percent" ]; then
-  echo "WARN disk usage ${usage}% (threshold ${warn_percent}%)" >&2
+  echo "WARN disk usage ${usage}% (threshold ${warn_percent}%)"
 else
   echo "OK   disk usage ${usage}%"
 fi
