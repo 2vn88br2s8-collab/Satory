@@ -324,3 +324,12 @@ operations still do not enforce fencing tokens individually.
 - Added a regression proving that a lost session lease prevents both container resolution and browser I/O.
 - Commits: <code>12294bb7460d72a815851e5c89fa1c5b2e247b9e</code>, <code>716a21efed0a563dd711bd63334300a78913ed6c</code>.
 - Exact-head CI remains unverified.
+
+
+### Docker browser exec stream hardening — 31 December 2026
+
+- Bound the complete accepted Docker exec response as well as retained stdout, preventing oversized stderr framing from bypassing the transport's configured response budget.
+- Docker multiplex headers now require zeroed reserved bytes; stream parsing rejects more than 4,096 frames and malformed/non-object exec create or inspect responses.
+- Added regressions for reserved-header corruption, excessive frame count, oversized complete responses and non-object exec-create JSON. Corrected the header comparison to use actual NUL bytes.
+- Commits: <code>8ebd45cce861478448e89fa7629ad7135907017f</code>, <code>1ddc0195c2eaaf09fca156ae5d1061f20eba3ed2</code>, <code>2fad5e5d0a191b5d7c54c6a56d8ea250b3d1c13d</code>, <code>9708ec9d1d560b843d71713b750020c8ffbd58bb</code>, <code>ce0aa9293117733f8d697a4ee792c9d6c18f6b07</code>.
+- The size check currently rejects an oversized fully-read HTTP response; a future streaming reader should enforce the byte cap before full buffering. Exact-head CI remains unverified.
