@@ -44,16 +44,18 @@ def _read_bridge_lines(path: Path) -> tuple[str, ...]:
 def main() -> int:
     base = Path("/etc/tor/torrc").read_text(encoding="utf-8")
     transport = os.environ.get("SHADE_TOR_TRANSPORT", "direct")
-    bridge_file = Path(os.environ.get("SHADE_BRIDGE_FILE", str(_BRIDGE_FILE)))
+    configured_bridge_file = Path(os.environ.get("SHADE_BRIDGE_FILE", str(_BRIDGE_FILE)))
     try:
-        bridges = _read_bridge_lines(bridge_file)
+        if configured_bridge_file != _BRIDGE_FILE:
+            raise OSError("unexpected Shade bridge file path")
+        bridges = _read_bridge_lines(_BRIDGE_FILE)
         directives = build_tor_transport_directives(transport, bridges)
     except (OSError, UnicodeError, TorTransportConfigError):
         print("Shade Tor transport configuration rejected", file=sys.stderr)
         return 78
     finally:
         try:
-            bridge_file.unlink(missing_ok=True)
+            _BRIDGE_FILE.unlink(missing_ok=True)
         except OSError:
             pass
 
