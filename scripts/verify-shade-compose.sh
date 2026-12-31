@@ -42,3 +42,61 @@ assert services["shade-controller"]["environment"]["SATORI_SHADE_DOCKER_GATEWAY_
 assert services["api"]["environment"]["SATORI_SHADE_CONTROL_URL"] == "http://shade-controller:8081"
 print("Shade Compose socket ownership and network isolation validated")
 '
+
+
+# Render the production overlay with synthetic CI-only values. No services are started.
+export SATORI_POSTGRES_ADMIN_USER=satori_admin
+export SATORI_POSTGRES_ADMIN_PASSWORD=ci-only-admin-password
+export SATORI_POSTGRES_DB=satori
+export SATORI_APP_DB_PASSWORD=ci-only-app-password
+export SATORI_WORKER_DB_PASSWORD=ci-only-worker-password
+export SATORI_DATABASE_URL=postgresql+psycopg://satory_app:ci-only-app-password@db:5432/satori
+export SATORI_MIGRATION_DATABASE_URL=postgresql+psycopg://satory_admin:ci-only-admin-password@db:5432/satori
+export SATORI_INGESTION_DATABASE_URL=postgresql+psycopg://satory_worker:ci-only-worker-password@db:5432/satori
+export SATORI_OIDC_ISSUER=https://issuer.example.test/
+export SATORI_OIDC_AUDIENCE=satori-ci
+export SATORI_OIDC_JWKS_URL=https://issuer.example.test/.well-known/jwks.json
+export SATORI_AI_CREDENTIALS_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+export SATORI_DOMAIN=satori.example.test
+export SATORI_SHADE_TLS_DIR=/tmp/satori-shade-tls
+export SATORI_SHADE_RUNTIME_BROWSER_IMAGE="satori-shade-browser@sha256:$(printf 'a%.0s' $(seq 1 64))"
+export SATORI_SHADE_RUNTIME_GATEWAY_IMAGE="satori-shade-tor@sha256:$(printf 'b%.0s' $(seq 1 64))"
+
+docker compose \
+  -f compose.yaml \
+  -f compose.production.yaml \
+  -f compose.shade.yaml \
+  -f compose.shade.production.yaml \
+  --profile shade config --quiet
+
+docker compose \
+  -f compose.yaml \
+  -f compose.production.yaml \
+  -f compose.shade.yaml \
+  -f compose.shade.production.yaml \
+  --profile shade config --format json |
+  python -c '
+import json, sys
+config = json.load(sys.stdin)
+services = config["services"]
+gateway = services["shade-docker-gateway"]
+controller = services["shade-controller"]
+api = services["api"]
+socket_owners = [
+    name for name, service in services.items()
+    if any(
+        mount.get("source") == "/var/run/docker.sock"
+        or mount.get("target") == "/var/run/docker.sock"
+        for mount in service.get("volumes", [])
+    )
+]
+assert socket_owners == ["shade-docker-gateway"], socket_owners
+assert gateway["environment"]["SATORI_ENVIRONMENT"] == "production"
+assert controller["environment"]["SATORI_ENVIRONMENT"] == "production"
+assert controller["environment"]["SATORI_SHADE_DOCKER_GATEWAY_URL"].startswith("https://")
+assert gateway["environment"]["SATORI_SHADE_RUNTIME_BROWSER_IMAGE"].endswith("@sha256:" + "a" * 64)
+assert gateway["environment"]["SATORI_SHADE_RUNTIME_GATEWAY_IMAGE"].endswith("@sha256:" + "b" * 64)
+assert "shade_gateway" not in set(api.get("networks", {}))
+assert set(gateway.get("networks", {})) == {"shade_gateway"}
+print("Shade production mTLS/image pinning and Docker socket boundary rendered correctly")
+'
