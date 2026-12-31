@@ -9,6 +9,25 @@ services:
     ports: !reset []
 
   redis:
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - always
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${SATORI_REDIS_PASSWORD:?Set SATORI_REDIS_PASSWORD}
+    environment:
+      REDIS_PASSWORD: ${SATORI_REDIS_PASSWORD:?Set SATORI_REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports: !reset []
 
   api:
