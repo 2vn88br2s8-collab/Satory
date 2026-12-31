@@ -45,8 +45,11 @@ if redis.call('ZADD', KEYS[4], 'NX', expires, ARGV[3]) ~= 1 then
   redis.call('ZREM', KEYS[3], ARGV[3])
   return 0
 end
-redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[4]) + 30000)
-redis.call('PEXPIRE', KEYS[4], tonumber(ARGV[4]) + 30000)
+for i = 3, 4 do
+  local latest = redis.call('ZREVRANGE', KEYS[i], 0, 0, 'WITHSCORES')
+  local ttl = tonumber(latest[2]) - now_ms + 30000
+  if ttl > 0 then redis.call('PEXPIRE', KEYS[i], ttl) end
+end
 return 1
 """
 
