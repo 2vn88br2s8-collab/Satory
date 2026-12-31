@@ -139,16 +139,34 @@ class ShadeSessionOrchestrator:
         address = int(_POOL.network_address) + slot * 16
         return str(ipaddress.ip_network((address, 28)))
 
-    async def start(self, capability: str, expires_at: float) -> ShadeRuntime:
-        """Serialize local provisioning so concurrent requests cannot overbook slots."""
+    async def start(
+        self,
+        capability: str,
+        expires_at: float,
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> ShadeRuntime:
+        """Serialize provisioning and stop issuing Docker mutations after lease loss."""
         async with self._start_lock:
-            return await self._start_locked(capability, expires_at)
+            return await self._start_locked(
+                capability, expires_at, assert_owned=assert_owned
+            )
 
-    async def _start_locked(self, capability: str, expires_at: float) -> ShadeRuntime:
+    async def _start_locked(
+        self,
+        capability: str,
+        expires_at: float,
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> ShadeRuntime:
         digest = self._digest(capability)
         if expires_at <= self._clock():
             raise ShadeRuntimeError("Shade capability has already expired")
+        if assert_owned is not None:
+            await assert_owned()
         active = await self._engine.list_managed()
+        if assert_owned is not None:
+            await assert_owned()
         if any(item.session_digest == digest for item in active):
             raise ShadeRuntimeError("Shade runtime already exists")
         if len(active) >= self._max_sessions:
@@ -168,10 +186,14 @@ class ShadeSessionOrchestrator:
         for attempt in range(4096):
             subnet = self._subnet(digest, attempt)
             try:
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.create_network(
                     names["network"], subnet,
                     {**labels, "io.satori.shade.kind": "session"}, internal=True,
                 )
+                if assert_owned is not None:
+                    await assert_owned()
             except ShadeSubnetConflictError as exc:
                 last_error = exc
                 continue
@@ -185,37 +207,70 @@ class ShadeSessionOrchestrator:
             # From this point the session network is ours. Cleanup is idempotent and
             # unconditional because a Docker response can be lost after resource creation.
             try:
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.create_network(
                     names["egress"], None,
                     {**labels, "io.satori.shade.kind": "egress"}, internal=False,
                 )
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.create_gateway(
                     names["gateway"], self._gateway_image, names["egress"], subnet,
                     {**labels, "io.satori.shade.kind": "gateway"},
                     memory_bytes=self._gateway_memory, pids_limit=self._gateway_pids,
                     transport=self._tor_transport, bridge_lines=self._tor_bridges,
                 )
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.connect_gateway(names["gateway"], names["network"])
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.start_gateway(names["gateway"])
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.wait_gateway_ready(names["gateway"])
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.create_browser(
                     names["browser"], self._browser_image, names["network"],
                     {**labels, "io.satori.shade.kind": "browser"},
                     memory_bytes=self._browser_memory,
                     nano_cpus=self._browser_cpus, pids_limit=self._browser_pids,
                 )
+                if assert_owned is not None:
+                    await assert_owned()
                 await self._engine.start_browser(names["browser"])
+                if assert_owned is not None:
+                    await assert_owned()
             except Exception as exc:
+                if assert_owned is not None:
+                    try:
+                        await assert_owned()
+                    except Exception as lease_exc:
+                        # A successor controller now owns reconciliation. Do not let
+                        # this stale operation delete resources it may be adopting.
+                        raise ShadeRuntimeError(
+                            "Shade provisioning stopped after controller lease loss"
+                        ) from lease_exc
                 for key in ("browser", "gateway"):
+                    if assert_owned is not None:
+                        await assert_owned()
                     try:
                         await self._engine.remove_container(names[key])
                     except Exception:
                         pass
+                    if assert_owned is not None:
+                        await assert_owned()
                 for key in ("egress", "network"):
+                    if assert_owned is not None:
+                        await assert_owned()
                     try:
                         await self._engine.remove_network(names[key])
                     except Exception:
                         pass
+                    if assert_owned is not None:
+                        await assert_owned()
                 raise ShadeRuntimeError("Shade session provisioning failed") from exc
 
             return ShadeRuntime(
@@ -259,7 +314,12 @@ class ShadeSessionOrchestrator:
             raise ShadeRuntimeError("Shade runtime cleanup is incomplete")
 
     async def replace_identity(
-        self, old_capability: str, new_capability: str, expires_at: float
+        self,
+        old_capability: str,
+        new_capability: str,
+        expires_at: float,
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
     ) -> ShadeRuntime:
         """Destroy the old browser/Tor gateway before creating a fresh identity.
 
@@ -273,16 +333,22 @@ class ShadeSessionOrchestrator:
         async with self._start_lock:
             if expires_at <= self._clock():
                 raise ShadeRuntimeError("new Shade capability has already expired")
+            if assert_owned is not None:
+                await assert_owned()
             active = await self._engine.list_managed()
+            if assert_owned is not None:
+                await assert_owned()
             if any(item.session_digest == new_digest for item in active):
                 raise ShadeRuntimeError("new Shade capability already has a runtime")
             matches = [item for item in active if item.session_digest == old_digest]
             if len(matches) != 1:
                 raise ShadeRuntimeError("old Shade runtime is missing or ambiguous")
-            await self._remove(matches[0])
+            await self._remove(matches[0], assert_owned=assert_owned)
             # A fresh gateway process creates an independent Tor client instance;
             # no old browser profile, cookie jar, cache or Tor state is reused.
-            return await self._start_locked(new_capability, expires_at)
+            return await self._start_locked(
+                new_capability, expires_at, assert_owned=assert_owned
+            )
 
     async def browser_container(self, capability: str) -> str:
         """Resolve exactly one managed browser container for a capability."""
@@ -295,18 +361,27 @@ class ShadeSessionOrchestrator:
             raise ShadeRuntimeError("Shade browser runtime is missing or ambiguous")
         return matches[0].browser_name
 
-    async def stop(self, capability: str) -> bool:
+    async def stop(
+        self,
+        capability: str,
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> bool:
         async with self._start_lock:
             digest = self._digest(capability)
+            if assert_owned is not None:
+                await assert_owned()
             matches = [
                 item for item in await self._engine.list_managed()
                 if item.session_digest == digest
             ]
+            if assert_owned is not None:
+                await assert_owned()
             if not matches:
                 return False
             if len(matches) != 1:
                 raise ShadeRuntimeError("ambiguous managed Shade runtime state")
-            await self._remove(matches[0])
+            await self._remove(matches[0], assert_owned=assert_owned)
             return True
 
     async def cleanup_expired(
