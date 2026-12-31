@@ -252,7 +252,7 @@ class ShadeSessionOrchestrator:
                     raise ShadeRuntimeError(
                         "Shade capability expired during runtime provisioning"
                     )
-            except Exception as exc:
+            except BaseException as exc:
                 if assert_owned is not None:
                     try:
                         await assert_owned()
@@ -280,6 +280,8 @@ class ShadeSessionOrchestrator:
                         pass
                     if assert_owned is not None:
                         await assert_owned()
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
                 raise ShadeRuntimeError("Shade session provisioning failed") from exc
 
             return ShadeRuntime(
