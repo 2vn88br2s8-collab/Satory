@@ -5,6 +5,21 @@ import pytest
 from satori.shade_janitor import ShadeRuntimeJanitor
 
 
+class FakeLease:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+    async def assert_owned(self):
+        return None
+
+
+def lease_provider():
+    return FakeLease()
+
+
 class FakeOrchestrator:
     def __init__(self, *, fail=False):
         self.fail = fail
@@ -22,9 +37,11 @@ class FakeOrchestrator:
 
 
 @pytest.mark.asyncio
-async def test_janitor_runs_expired_and_orphan_cleanup():
+async def test_janitor_runs_expired_and_orphan_cleanup_under_lease():
     orchestrator = FakeOrchestrator()
-    janitor = ShadeRuntimeJanitor(orchestrator, interval_seconds=10)
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, lease_provider, interval_seconds=10
+    )
 
     result = await janitor.run_once()
 
@@ -35,15 +52,21 @@ async def test_janitor_runs_expired_and_orphan_cleanup():
 
 
 @pytest.mark.asyncio
+async def test_janitor_requires_distributed_lease_provider():
+    with pytest.raises(ValueError):
+        ShadeRuntimeJanitor(FakeOrchestrator(), None, interval_seconds=10)
+
+
+@pytest.mark.asyncio
 async def test_janitor_rejects_unbounded_poll_interval():
     with pytest.raises(ValueError):
-        ShadeRuntimeJanitor(FakeOrchestrator(), interval_seconds=1)
+        ShadeRuntimeJanitor(FakeOrchestrator(), lease_provider, interval_seconds=1)
 
 
 @pytest.mark.asyncio
 async def test_janitor_stops_cleanly_when_signalled():
     orchestrator = FakeOrchestrator()
-    janitor = ShadeRuntimeJanitor(orchestrator, interval_seconds=10)
+    janitor = ShadeRuntimeJanitor(orchestrator, lease_provider, interval_seconds=10)
     stop = asyncio.Event()
     task = asyncio.create_task(janitor.run(stop))
     await asyncio.sleep(0)
@@ -54,9 +77,9 @@ async def test_janitor_stops_cleanly_when_signalled():
 
 
 @pytest.mark.asyncio
-async def test_janitor_retries_after_transient_failure():
+async def test_janitor_records_transient_failure_for_retry():
     orchestrator = FakeOrchestrator(fail=True)
-    janitor = ShadeRuntimeJanitor(orchestrator, interval_seconds=10)
+    janitor = ShadeRuntimeJanitor(orchestrator, lease_provider, interval_seconds=10)
 
     with pytest.raises(RuntimeError):
         await janitor.run_once()
