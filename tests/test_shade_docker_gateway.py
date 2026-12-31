@@ -1106,8 +1106,14 @@ def test_gateway_system_inventory_exposes_only_strictly_owned_shade_resources(re
     }
 
     assert _filter_managed_listing(
-        [valid, wrong_name, unmanaged, malformed, "invalid"], resource_kind=resource_kind
+        [valid, unmanaged], resource_kind=resource_kind
     ) == [valid]
+    with pytest.raises(ValueError, match="name violates Shade policy"):
+        _filter_managed_listing([wrong_name], resource_kind=resource_kind)
+    with pytest.raises(ValueError, match="malformed Shade labels"):
+        _filter_managed_listing([malformed], resource_kind=resource_kind)
+    with pytest.raises(ValueError, match="invalid row"):
+        _filter_managed_listing(["invalid"], resource_kind=resource_kind)
 
 
 def test_gateway_system_inventory_rejects_unknown_resource_kind():
