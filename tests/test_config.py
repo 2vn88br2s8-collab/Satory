@@ -132,3 +132,15 @@ def test_shade_controller_timeout_is_bounded():
         Settings(_env_file=None, shade_control_timeout_seconds=0.5)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, shade_control_timeout_seconds=31)
+
+
+def test_shade_controller_rejects_short_shared_secret():
+    from pydantic import SecretStr
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            redis_url="redis://localhost:6379/0",
+            shade_control_url="https://shade.internal",
+            shade_control_secret=SecretStr("too-short"),
+        )
