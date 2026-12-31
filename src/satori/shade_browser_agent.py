@@ -57,6 +57,26 @@ def _validate_onion_url(value: str) -> str:
     return value
 
 
+def _valid_debug_websocket(value: object, *, path_prefix: str) -> bool:
+    """Accept only the local Chromium DevTools endpoint, never a remote socket."""
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme == "ws"
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port == 9222
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.path.startswith(path_prefix)
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
+
+
 def chromium_arguments(chromium: str, profile: str) -> list[str]:
     """Build Chromium flags with all remote navigation forced through Shade Tor."""
     return [
@@ -109,14 +129,7 @@ async def _target(target_id: str) -> dict:
             and row.get("type") == "page"
         ):
             ws_url = row.get("webSocketDebuggerUrl")
-            parsed = urlsplit(ws_url) if isinstance(ws_url, str) else None
-            if (
-                parsed is None
-                or parsed.scheme != "ws"
-                or parsed.hostname != "127.0.0.1"
-                or parsed.port != 9222
-                or not parsed.path.startswith("/devtools/page/")
-            ):
+            if not _valid_debug_websocket(ws_url, path_prefix="/devtools/page/"):
                 raise HTTPException(503, "browser debugging endpoint is invalid")
             return row
     raise HTTPException(404, "browser tab not found")
@@ -131,6 +144,8 @@ async def _cdp(ws_url: str, method: str, params: dict | None = None) -> dict:
             await socket.send(json.dumps({"id": 1, "method": method, "params": params or {}}))
             while True:
                 message = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
+                if not isinstance(message, dict):
+                    raise HTTPException(502, "Chromium returned an invalid control message")
                 if message.get("id") != 1:
                     continue
                 if "error" in message:
@@ -170,20 +185,36 @@ class InputRequest(BaseModel):
     x: float | None = Field(default=None, ge=0, le=10000)
     y: float | None = Field(default=None, ge=0, le=10000)
     text: str | None = Field(default=None, max_length=4096)
-    key: str | None = Field(default=None, min_length=1, max_length=32)
+    key: str | None = Field(
+        default=None, min_length=1, max_length=32,
+        pattern=r"^[A-Za-z0-9 _+.-]{1,32}$",
+    )
     delta_x: float = Field(default=0, ge=-5000, le=5000)
     delta_y: float = Field(default=0, ge=-5000, le=5000)
 
     @model_validator(mode="after")
     def validate_action(self):
-        if self.kind == "click" and (self.x is None or self.y is None):
-            raise ValueError("click requires x and y")
-        if self.kind == "text" and self.text is None:
-            raise ValueError("text input requires text")
-        if self.kind == "key" and self.key is None:
-            raise ValueError("key input requires key")
-        if self.kind == "scroll" and (self.x is None or self.y is None):
-            raise ValueError("scroll requires x and y")
+        has_coordinates = self.x is not None and self.y is not None
+        if self.kind == "click":
+            if not has_coordinates:
+                raise ValueError("click requires x and y")
+            if self.text is not None or self.key is not None or self.delta_x or self.delta_y:
+                raise ValueError("click accepts coordinates only")
+        elif self.kind == "text":
+            if self.text is None:
+                raise ValueError("text input requires text")
+            if has_coordinates or self.key is not None or self.delta_x or self.delta_y:
+                raise ValueError("text input accepts text only")
+        elif self.kind == "key":
+            if self.key is None:
+                raise ValueError("key input requires key")
+            if has_coordinates or self.text is not None or self.delta_x or self.delta_y:
+                raise ValueError("key input accepts a key only")
+        elif self.kind == "scroll":
+            if not has_coordinates:
+                raise ValueError("scroll requires x and y")
+            if self.text is not None or self.key is not None:
+                raise ValueError("scroll accepts coordinates and deltas only")
         return self
 
 
@@ -291,13 +322,17 @@ async def list_tabs():
 async def create_tab():
     version = await _json("/json/version")
     ws_url = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
-    parsed = urlsplit(ws_url) if isinstance(ws_url, str) else None
-    if (
-        parsed is None or parsed.scheme != "ws" or parsed.hostname != "127.0.0.1"
-        or parsed.port != 9222 or not parsed.path.startswith("/devtools/browser/")
-    ):
+    if not _valid_debug_websocket(ws_url, path_prefix="/devtools/browser/"):
         raise HTTPException(503, "browser control endpoint is invalid")
     async with _TARGET_LOCK:
+        rows = await _json("/json/list")
+        if not isinstance(rows, list):
+            raise HTTPException(503, "browser tab inventory is unavailable")
+        page_count = sum(
+            1 for row in rows if isinstance(row, dict) and row.get("type") == "page"
+        )
+        if page_count >= 12:
+            raise HTTPException(429, "browser tab limit reached")
         result = await _cdp(ws_url, "Target.createTarget", {"url": "about:blank"})
     return {"id": result.get("targetId")}
 
