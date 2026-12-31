@@ -481,6 +481,58 @@ async def test_expired_cleanup_continues_after_one_runtime_fails():
 
 
 @pytest.mark.asyncio
+async def test_inactive_cleanup_propagates_controller_lease_loss_during_removal():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    first = await orchestrator.start("lease-loss-first", 1900.0)
+    second = await orchestrator.start("lease-loss-second", 1900.0)
+    checks = 0
+
+    async def assert_owned():
+        nonlocal checks
+        checks += 1
+        if checks == 9:
+            raise ShadeRuntimeError("controller lease lost")
+
+    with pytest.raises(ShadeRuntimeError, match="controller lease lost"):
+        await orchestrator.cleanup_inactive(
+            lambda _digest: False, assert_owned=assert_owned
+        )
+
+    # Lease loss after the first browser deletion must stop the entire pass.
+    assert first.browser_name not in engine.browsers
+    assert first.gateway_name in engine.gateways
+    assert second.browser_name in engine.browsers
+    assert second.gateway_name in engine.gateways
+
+
+@pytest.mark.asyncio
+async def test_inactive_cleanup_propagates_session_lease_loss():
+    class LostSessionLease:
+        async def __aenter__(self):
+            raise ShadeRuntimeError("session lease lost")
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    first = await orchestrator.start("session-lease-first", 1900.0)
+    second = await orchestrator.start("session-lease-second", 1900.0)
+
+    with pytest.raises(ShadeRuntimeError, match="session lease lost"):
+        await orchestrator.cleanup_inactive(
+            lambda _digest: False,
+            session_lease_provider=lambda _digest: LostSessionLease(),
+        )
+
+    assert first.browser_name in engine.browsers
+    assert second.browser_name in engine.browsers
+    assert first.gateway_name in engine.gateways
+    assert second.gateway_name in engine.gateways
+
+
+@pytest.mark.asyncio
 async def test_runtime_cleanup_keeps_resources_with_active_capabilities():
     engine = FakeEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
