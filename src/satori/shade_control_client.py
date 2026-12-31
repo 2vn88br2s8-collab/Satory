@@ -37,7 +37,7 @@ class ShadeControlClient:
     ) -> None:
         parsed = urlsplit(base_url)
         local_http = parsed.scheme == "http" and parsed.hostname in {
-            "localhost", "127.0.0.1", "::1"
+            "localhost", "127.0.0.1", "::1", "shade-controller"
         }
         if (
             (parsed.scheme != "https" and not local_http)
