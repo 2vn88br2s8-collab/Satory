@@ -315,6 +315,35 @@ async def test_controller_lease_cancellation_during_atomic_acquisition():
 
 
 @pytest.mark.asyncio
+async def test_controller_lease_double_cancellation_still_waits_for_release():
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    entered = threading.Event()
+    resume = threading.Event()
+
+    class BlockingReleaseRedis(FakeLeaseRedis):
+        def eval(self, script, count, key, token, *args):
+            if "redis.call('DEL'" in script:
+                entered.set()
+                assert resume.wait(timeout=2)
+            return super().eval(script, count, key, token, *args)
+
+    client = BlockingReleaseRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    await lease.__aenter__()
+    task = asyncio.create_task(lease.__aexit__(None, None, None))
+    assert await asyncio.to_thread(entered.wait, 1)
+    task.cancel()
+    task.cancel()
+    resume.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert "shade:controller" not in client.values
+
+
+@pytest.mark.asyncio
 async def test_controller_lease_cancellation_during_release_waits_for_redis_cleanup():
     from satori.shadow_redis import RedisShadeControllerLease
 
