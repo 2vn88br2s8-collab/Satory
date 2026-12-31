@@ -29,6 +29,11 @@ _ONION = re.compile(r"^[a-z2-7]{56}\.onion$", re.ASCII)
 
 def _read_token() -> str:
     try:
+        metadata = _TOKEN_FILE.stat()
+        if not metadata.st_mode & 0o100000:
+            raise RuntimeError("Shade browser control token file is not regular")
+        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+            raise RuntimeError("Shade browser control token permissions are invalid")
         token = _TOKEN_FILE.read_text(encoding="ascii").strip()
     except OSError as exc:
         raise RuntimeError("Shade browser control token is unavailable") from exc
