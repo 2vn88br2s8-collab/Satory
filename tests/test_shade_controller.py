@@ -293,3 +293,28 @@ async def test_controller_browser_calls_use_session_scoped_lease():
     assert broker.events[0] == ("session", "active-token")
     assert broker.events.index(("validate", "active-token")) < broker.events.index(("tabs", "browser"))
     assert broker.events[-1] == "lease-exit"
+
+
+
+@pytest.mark.asyncio
+async def test_controller_browser_call_fails_closed_when_session_lease_is_lost():
+    class LostLease(FakeLease):
+        async def assert_owned(self):
+            raise RuntimeError("session lease lost")
+
+    class Broker(FakeBroker):
+        def session_lease(self, token):
+            return LostLease()
+
+    class Orchestrator:
+        async def browser_container(self, token):
+            raise AssertionError("container lookup must not run without the lease")
+
+    class Transport:
+        async def list_tabs(self, container):
+            raise AssertionError("browser transport must not run without the lease")
+
+    controller = ShadeSessionController(Broker(), Orchestrator(), Transport())
+
+    with pytest.raises(ShadeControllerError, match="browser operation unavailable"):
+        await controller.browser_tabs("active-token")
