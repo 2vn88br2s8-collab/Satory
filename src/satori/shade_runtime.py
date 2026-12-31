@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import ipaddress
+import math
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -161,7 +162,7 @@ class ShadeSessionOrchestrator:
         assert_owned: Callable[[], Awaitable[None]] | None = None,
     ) -> ShadeRuntime:
         digest = self._digest(capability)
-        if expires_at <= self._clock():
+        if not math.isfinite(expires_at) or expires_at <= self._clock():
             raise ShadeRuntimeError("Shade capability has already expired")
         if assert_owned is not None:
             await assert_owned()
@@ -247,6 +248,10 @@ class ShadeSessionOrchestrator:
                 await self._engine.wait_browser_ready(names["browser"])
                 if assert_owned is not None:
                     await assert_owned()
+                if not math.isfinite(expires_at) or expires_at <= self._clock():
+                    raise ShadeRuntimeError(
+                        "Shade capability expired during runtime provisioning"
+                    )
             except Exception as exc:
                 if assert_owned is not None:
                     try:
@@ -335,7 +340,7 @@ class ShadeSessionOrchestrator:
         if old_digest == new_digest:
             raise ShadeRuntimeError("new Shade identity must use a fresh capability")
         async with self._start_lock:
-            if expires_at <= self._clock():
+            if not math.isfinite(expires_at) or expires_at <= self._clock():
                 raise ShadeRuntimeError("new Shade capability has already expired")
             if assert_owned is not None:
                 await assert_owned()
