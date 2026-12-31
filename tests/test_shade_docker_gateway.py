@@ -345,3 +345,76 @@ def test_browser_gateway_method_validation_is_type_safe(method):
 
     assert _browser_relay_method_allowed(method) is (method in {"GET", "POST", "DELETE"}
         if isinstance(method, str) else False)
+
+
+@pytest.mark.parametrize(
+    ("max_request_bytes", "max_response_bytes"),
+    [
+        (0, 1024),
+        (17 * 1024 * 1024, 1024),
+        (1024, 0),
+        (1024, 65 * 1024 * 1024),
+    ],
+)
+def test_gateway_rejects_unbounded_or_tiny_size_configuration(
+    max_request_bytes, max_response_bytes
+):
+    from satori.shade_docker_gateway import (
+        GatewayConfigError,
+        create_shade_docker_gateway_app,
+    )
+
+    with pytest.raises(GatewayConfigError, match="size limit"):
+        create_shade_docker_gateway_app(
+            "redis://localhost:6379/0",
+            shared_secret="g" * 48,
+            max_request_bytes=max_request_bytes,
+            max_response_bytes=max_response_bytes,
+        )
+
+
+def test_gateway_process_allows_http_only_outside_production(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import satori.shade_docker_gateway as gateway
+
+    calls = []
+    monkeypatch.setenv("SATORI_SHADE_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_SECRET", "g" * 48)
+    monkeypatch.setenv("SATORI_ENVIRONMENT", "development")
+    for key in (
+        "SATORI_SHADE_GATEWAY_TLS_CERT",
+        "SATORI_SHADE_GATEWAY_TLS_KEY",
+        "SATORI_SHADE_GATEWAY_CLIENT_CA",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app")
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *a, **k: calls.append((a, k))))
+
+    gateway.main()
+
+    assert calls[0][0] == ("app",)
+    assert not any(key.startswith("ssl_") for key in calls[0][1])
+
+
+def test_production_gateway_process_refuses_to_start_without_mtls(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import satori.shade_docker_gateway as gateway
+
+    monkeypatch.setenv("SATORI_SHADE_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_SECRET", "g" * 48)
+    monkeypatch.setenv("SATORI_ENVIRONMENT", "production")
+    for key in (
+        "SATORI_SHADE_GATEWAY_TLS_CERT",
+        "SATORI_SHADE_GATEWAY_TLS_KEY",
+        "SATORI_SHADE_GATEWAY_CLIENT_CA",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app")
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *a, **k: pytest.fail("uvicorn must not start")))
+
+    with pytest.raises(gateway.GatewayConfigError, match="requires mutual TLS"):
+        gateway.main()
