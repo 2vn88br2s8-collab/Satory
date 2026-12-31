@@ -48,6 +48,7 @@ def make_client(controller=None):
 def test_private_control_api_requires_bearer_secret():
     response = make_client().post("/internal/v1/shade/sessions")
     assert response.status_code == 401
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_private_control_api_returns_capability_only_over_no_store_channel():
