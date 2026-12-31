@@ -1,7 +1,7 @@
 """Standalone private Shade controller process.
 
-Run only behind a private TLS/mTLS ingress. This process alone receives the
-Docker socket; the public Satori API must never import or mount it.
+Run behind a private TLS/mTLS ingress. The Docker fencing gateway is the sole
+Docker-socket owner; this process reaches it through authenticated mTLS.
 """
 from __future__ import annotations
 
