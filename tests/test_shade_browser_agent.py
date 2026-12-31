@@ -117,3 +117,18 @@ def test_ci_browser_container_matches_production_isolation():
         "--pids-limit 256",
     ):
         assert setting in workflow
+
+
+
+@pytest.mark.asyncio
+async def test_browser_agent_marks_success_and_error_responses_no_store():
+    import httpx
+
+    from satori.shade_browser_agent import app
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://shade.test") as client:
+        response = await client.get("/health")
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["pragma"] == "no-cache"
