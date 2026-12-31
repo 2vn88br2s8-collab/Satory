@@ -465,3 +465,13 @@ operations still do not enforce fencing tokens individually.
 2. Move both controller Engine and browser transport calls behind the gateway; remove direct socket access and prove socket ownership from rendered and live container mounts.
 3. Run real-daemon coverage for every path, including long-lived exec streams and interruption/recovery cases.
 4. Enable only after all tests pass and independent security review confirms that no operation can outlive its grant. Until then, retain the current single-controller restriction and do not claim Docker-boundary fencing.
+
+## Redis Docker-operation admission barrier — 31 December 2026
+
+- Added a Redis Lua admission primitive for Docker operations. A gateway can register a bounded operation only while the exact lease value is current; registration and lease validation happen atomically.
+- Lease acquisition now refuses a successor while registered Docker operations remain in the active-operation sorted set. The operation owner must remove its registration only after the complete Docker response or exec stream has drained.
+- Operation records have bounded expiry as crash recovery; the planned gateway must enforce a shorter hard request deadline and fail closed when Redis is unavailable.
+- Added regression tests for current-lease admission, stale-lease rejection, and successor acquisition waiting for an active Docker operation to drain.
+- Commits: `7b4af466bddc5a190a1510efb365c1ca4b658860`, `db77de84cb07f0cac4dbc66f816a7a83e8b10c03`, `7ae5ea5ad38d9c8671dc3569c6ca17898f3042b5`.
+- **Not a completed fencing gateway:** the primitive is not yet connected to Docker HTTP forwarding, controller lease propagation, or stream lifetime management. The controller still talks directly to the Docker socket. Keep one private controller replica; do not claim multi-controller safety.
+- Exact-head CI has not returned a run for this commit. No tests are claimed as passed.
