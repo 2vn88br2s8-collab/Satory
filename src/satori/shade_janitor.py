@@ -50,6 +50,7 @@ class ShadeRuntimeJanitor:
     async def run_once(self) -> ShadeJanitorPass:
         try:
             async with self._lease_provider() as lease:
+                await lease.assert_owned()
                 incomplete = await self._orchestrator.cleanup_incomplete()
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired()
