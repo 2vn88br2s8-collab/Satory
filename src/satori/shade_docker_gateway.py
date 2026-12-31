@@ -896,10 +896,23 @@ def main() -> None:
         max_operation_seconds=int(os.getenv("SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS", "120")),
         shared_secret=os.environ["SATORI_SHADE_GATEWAY_SECRET"],
     )
-    tls_cert = os.environ["SATORI_SHADE_GATEWAY_TLS_CERT"]
-    tls_key = os.environ["SATORI_SHADE_GATEWAY_TLS_KEY"]
-    client_ca = os.environ["SATORI_SHADE_GATEWAY_CLIENT_CA"]
-    import ssl
+    tls_cert = os.getenv("SATORI_SHADE_GATEWAY_TLS_CERT")
+    tls_key = os.getenv("SATORI_SHADE_GATEWAY_TLS_KEY")
+    client_ca = os.getenv("SATORI_SHADE_GATEWAY_CLIENT_CA")
+    tls_values = (tls_cert, tls_key, client_ca)
+    if any(tls_values) and not all(tls_values):
+        raise GatewayConfigError("gateway mTLS requires server certificate, key and client CA")
+    if os.getenv("SATORI_ENVIRONMENT", "development").lower() == "production" and not all(tls_values):
+        raise GatewayConfigError("production gateway requires mutual TLS")
+    options = {}
+    if all(tls_values):
+        import ssl
+        options = {
+            "ssl_certfile": tls_cert,
+            "ssl_keyfile": tls_key,
+            "ssl_ca_certs": client_ca,
+            "ssl_cert_reqs": ssl.CERT_REQUIRED,
+        }
     uvicorn.run(
         app,
         host=os.getenv("SATORI_SHADE_GATEWAY_HOST", "0.0.0.0"),
@@ -907,10 +920,7 @@ def main() -> None:
         proxy_headers=False,
         server_header=False,
         date_header=False,
-        ssl_certfile=tls_cert,
-        ssl_keyfile=tls_key,
-        ssl_ca_certs=client_ca,
-        ssl_cert_reqs=ssl.CERT_REQUIRED,
+        **options,
     )
 
 
