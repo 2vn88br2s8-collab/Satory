@@ -59,11 +59,22 @@ def engine(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_gateway_forbidden_mutation_is_classified_as_lease_loss(engine):
+async def test_gateway_stale_lease_conflict_is_classified_as_lease_loss(engine):
     engine._via_gateway = True
-    engine._client.response = FakeResponse(403, {})
+    engine._client.response = FakeResponse(409, {"detail": "Fencing lease is stale"})
 
     with pytest.raises(ShadeRuntimeLeaseError, match="fencing lease"):
+        await engine.remove_network("satori-shade-net-" + "a" * 24)
+
+
+@pytest.mark.asyncio
+async def test_gateway_policy_forbidden_is_not_classified_as_lease_loss(engine):
+    engine._via_gateway = True
+    engine._client.response = FakeResponse(
+        403, {"detail": "Container is outside this Shade session"}
+    )
+
+    with pytest.raises(DockerEngineError, match="HTTP 403"):
         await engine.remove_network("satori-shade-net-" + "a" * 24)
 
 
