@@ -55,6 +55,35 @@ def _validate_onion_url(value: str) -> str:
     return value
 
 
+def chromium_arguments(chromium: str, profile: str) -> list[str]:
+    """Build Chromium flags with all remote navigation forced through Shade Tor."""
+    return [
+        chromium,
+        "--headless=new",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=9222",
+        f"--user-data-dir={profile}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--disable-default-apps",
+        "--disable-extensions",
+        "--disable-translate",
+        "--disable-features=WebRtcHideLocalIpsWithMdns,WebRTC",
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--proxy-server=socks5://shade-tor:9050",
+        "--proxy-bypass-list=<-loopback>",
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor",
+        "--disable-setuid-sandbox",
+        "--no-zygote",
+        "--disable-dev-shm-usage",
+        "--window-size=1280,800",
+        "about:blank",
+    ]
+
+
 async def _json(path: str) -> object:
     async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
         response = await client.get(_DEBUG + path)
@@ -160,31 +189,7 @@ async def lifespan(_app: FastAPI):
     profile = "/home/shade/profile"
     Path(profile).mkdir(mode=0o700, parents=True, exist_ok=True)
     chromium = os.getenv("SHADE_CHROMIUM_PATH", "/usr/bin/chromium")
-    args = [
-        chromium,
-        "--headless=new",
-        "--remote-debugging-address=127.0.0.1",
-        "--remote-debugging-port=9222",
-        f"--user-data-dir={profile}",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-background-networking",
-        "--disable-component-update",
-        "--disable-sync",
-        "--disable-default-apps",
-        "--disable-extensions",
-        "--disable-translate",
-        "--disable-features=WebRtcHideLocalIpsWithMdns,WebRTC",
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        "--proxy-server=socks5://shade-tor:9050",
-        "--proxy-bypass-list=<-loopback>",
-        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor",
-        "--disable-setuid-sandbox",
-        "--no-zygote",
-        "--disable-dev-shm-usage",
-        "--window-size=1280,800",
-        "about:blank",
-    ]
+    args = chromium_arguments(chromium, profile)
     _BROWSER = await asyncio.create_subprocess_exec(
         *args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
