@@ -690,6 +690,27 @@ def _valid_container_create_payload(
     return True
 
 
+async def _read_bounded_request_body(
+    request: Request,
+    *,
+    maximum: int,
+    timeout_seconds: float,
+) -> bytes:
+    """Bound both the size and wall-clock time of an inbound Docker body."""
+    parts: list[bytes] = []
+    total = 0
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            async for part in request.stream():
+                total += len(part)
+                if total > maximum:
+                    raise HTTPException(413, "Docker request body too large")
+                parts.append(part)
+    except TimeoutError as exc:
+        raise HTTPException(408, "Docker request body timed out") from exc
+    return b"".join(parts)
+
+
 def _content_length_exceeds_limit(value: object, maximum: int) -> bool:
     """Parse an upstream length strictly before accepting a streamed response."""
     if value is None:
@@ -888,14 +909,9 @@ def create_shade_docker_gateway_app(
             raise HTTPException(400, "Invalid content length") from exc
         if request_too_large:
             raise HTTPException(413, "Docker request body too large")
-        body_parts: list[bytes] = []
-        body_size = 0
-        async for part in request.stream():
-            body_size += len(part)
-            if body_size > max_request_bytes:
-                raise HTTPException(413, "Docker request body too large")
-            body_parts.append(part)
-        body = b"".join(body_parts)
+        body = await _read_bounded_request_body(
+            request, maximum=max_request_bytes, timeout_seconds=max_operation_seconds
+        )
         connection_tokens = {
             token.strip().lower()
             for token in request.headers.get("connection", "").split(",")
