@@ -176,13 +176,10 @@ class ShadeSessionOrchestrator:
                 last_error = exc
                 continue
             except Exception as exc:
-                # A Docker timeout may happen after the daemon created the network.
-                # Best-effort removal prevents a retry loop from hiding the real fault;
-                # the janitor can recover an orphan if Docker is still unavailable.
-                try:
-                    await self._engine.remove_network(names["network"])
-                except Exception:
-                    pass
+                # The create result is ambiguous: the daemon may have created a
+                # network before the transport failed, or a name collision may
+                # refer to a pre-existing resource. Never delete by name here;
+                # the leased orphan-network janitor validates managed labels.
                 raise ShadeRuntimeError("Shade session network provisioning failed") from exc
 
             # From this point the session network is ours. Cleanup is idempotent and
