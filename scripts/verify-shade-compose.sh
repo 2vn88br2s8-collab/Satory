@@ -110,6 +110,7 @@ assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_KEY_FILE"] == "/run/shade
 assert "shade_control" not in set(api.get("networks", {}))
 assert set(controller.get("networks", {})) == {"shade_control", "shade_gateway"}
 assert "shade_control" in set(services["caddy"].get("networks", {}))
+assert services["caddy"]["depends_on"]["api"]["condition"] == "service_started"
 assert services["caddy"]["environment"]["SATORI_SHADE_CONTROL_CLIENT_CA"] == "/run/shade-control-tls/api-client-ca.crt"
 assert any(mount.get("target") == "/run/shade-control-tls" for mount in api.get("volumes", []))
 assert any(mount.get("target") == "/run/shade-control-tls" for mount in services["caddy"].get("volumes", []))
