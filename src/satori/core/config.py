@@ -140,6 +140,14 @@ class Settings(BaseSettings):
     community_session_secret: SecretStr | None = None
     platform_admin_user_ids: set[UUID] = Field(default_factory=set)
 
+    @model_validator(mode="after")
+    def validate_shade_control_settings(self):
+        if bool(self.shade_control_url) != bool(self.shade_control_secret):
+            raise ValueError(
+                "Shade controller URL and shared secret must be configured together"
+            )
+        return self
+
     @field_validator("cors_allowed_origins")
     @classmethod
     def validate_cors_allowed_origins(cls, origins: list[str]) -> list[str]:
