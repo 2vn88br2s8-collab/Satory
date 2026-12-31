@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+from stat import S_ISREG
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -29,8 +30,8 @@ _ONION = re.compile(r"^[a-z2-7]{56}\.onion$", re.ASCII)
 
 def _read_token() -> str:
     try:
-        metadata = _TOKEN_FILE.stat()
-        if not metadata.st_mode & 0o100000:
+        metadata = _TOKEN_FILE.lstat()
+        if not S_ISREG(metadata.st_mode):
             raise RuntimeError("Shade browser control token file is not regular")
         if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
             raise RuntimeError("Shade browser control token permissions are invalid")
