@@ -286,6 +286,8 @@ class ShadeDockerEngine:
                     "egress_network_name": f"satori-shade-egress-{suffix}",
                     "gateway_name": "",
                     "browser_name": "",
+                    "gateway_running": False,
+                    "browser_running": False,
                 }
                 grouped[digest] = item
             elif item["expires_at"] != expires_at:
@@ -294,6 +296,16 @@ class ShadeDockerEngine:
             if item[identity_key]:
                 raise DockerEngineError("Shade runtime inventory contains duplicate containers")
             item[identity_key] = name
+            state = row.get("State")
+            status = row.get("Status", "")
+            running = (
+                state == "running"
+                and not (
+                    isinstance(status, str)
+                    and "(unhealthy)" in status.lower()
+                )
+            )
+            item["gateway_running" if kind == "gateway" else "browser_running"] = running
 
         return [
             ManagedRuntime(
@@ -303,6 +315,8 @@ class ShadeDockerEngine:
                 gateway_name=str(item["gateway_name"]),
                 browser_name=str(item["browser_name"]),
                 expires_at=float(item["expires_at"]),
+                browser_running=bool(item["browser_running"]),
+                gateway_running=bool(item["gateway_running"]),
             )
             for digest, item in grouped.items()
         ]
