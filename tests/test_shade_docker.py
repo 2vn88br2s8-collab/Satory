@@ -134,3 +134,37 @@ def test_docker_client_requires_absolute_socket_path(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
     with pytest.raises(ValueError):
         ShadeDockerEngine("relative/docker.sock")
+
+
+
+@pytest.mark.asyncio
+async def test_docker_inventory_discovers_only_well_formed_managed_networks(engine):
+    digest = "b" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Name": "satori-shade-net-" + digest[:24],
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": digest,
+                    "io.satori.shade.expires-at": "1900",
+                    "io.satori.shade.kind": "session",
+                },
+            },
+            {
+                "Name": "unrelated-network",
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": "invalid",
+                    "io.satori.shade.kind": "session",
+                },
+            },
+        ],
+    )
+
+    networks = await engine.list_managed_networks()
+
+    assert len(networks) == 1
+    assert networks[0].session_digest == digest
+    assert networks[0].kind == "session"
