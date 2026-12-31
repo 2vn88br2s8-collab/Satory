@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from redis.exceptions import RedisError
 
 from satori.shade_control_client import ShadeControlClientError
@@ -27,6 +28,25 @@ class _ShadeControllerClient(Protocol):
     async def create(self) -> _ControlledSession: ...
     async def replace_identity(self, capability: str) -> _ControlledSession: ...
     async def revoke(self, capability: str) -> None: ...
+    async def browser_tabs(self, capability: str) -> dict: ...
+    async def browser_create_tab(self, capability: str) -> dict: ...
+    async def browser_navigate(self, capability: str, target_id: str, url: str) -> dict: ...
+    async def browser_screenshot(self, capability: str, target_id: str) -> bytes: ...
+    async def browser_input(self, capability: str, target_id: str, action: dict) -> dict: ...
+    async def browser_close_tab(self, capability: str, target_id: str) -> dict: ...
+
+
+class BrowserTabRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_id: str = Field(min_length=8, max_length=64)
+
+
+class BrowserNavigateRequest(BrowserTabRequest):
+    url: str = Field(min_length=1, max_length=4096)
+
+
+class BrowserInputRequest(BrowserTabRequest):
+    action: dict
 
 
 def _origin_allowed(request: Request, allowed_origins: set[str]) -> bool:
@@ -210,5 +230,62 @@ def create_shade_router(
                 ) from exc
         clear_capability_cookie(response)
         return response
+
+    async def browser_capability(request: Request) -> str:
+        token, _legacy = read_capability(request)
+        if not token or not capability_is_well_formed(token):
+            raise HTTPException(status_code=401, detail="Shade session is missing or expired",
+                                headers={"Cache-Control": "no-store"})
+        try:
+            await run_in_threadpool(broker.validate, token)
+        except ShadowSessionError:
+            raise HTTPException(status_code=410, detail="Shade session is missing or expired",
+                                headers={"Cache-Control": "no-store"}) from None
+        except RedisError as exc:
+            raise HTTPException(status_code=503, detail="Shade session service unavailable",
+                                headers={"Cache-Control": "no-store"}) from exc
+        return token
+
+    async def browser_result(request: Request, operation):
+        require_same_origin(request)
+        token = await browser_capability(request)
+        try:
+            return await operation(token)
+        except ShadeControlClientError as exc:
+            if exc.status_code == 410:
+                raise HTTPException(status_code=410, detail="Shade session is missing or expired",
+                                    headers={"Cache-Control": "no-store"}) from exc
+            raise HTTPException(status_code=503, detail="Shade browser service unavailable",
+                                headers={"Cache-Control": "no-store"}) from exc
+
+    @router.get("/browser/tabs")
+    async def browser_tabs(request: Request):
+        return await browser_result(request, controller.browser_tabs)
+
+    @router.post("/browser/tabs")
+    async def browser_create_tab(request: Request):
+        return await browser_result(request, controller.browser_create_tab)
+
+    @router.post("/browser/navigate")
+    async def browser_navigate(request: Request, payload: BrowserNavigateRequest):
+        return await browser_result(request, lambda token: controller.browser_navigate(
+            token, payload.target_id, payload.url))
+
+    @router.post("/browser/screenshot")
+    async def browser_screenshot(request: Request, payload: BrowserTabRequest):
+        data = await browser_result(request, lambda token: controller.browser_screenshot(
+            token, payload.target_id))
+        return Response(data, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
+
+    @router.post("/browser/input")
+    async def browser_input(request: Request, payload: BrowserInputRequest):
+        return await browser_result(request, lambda token: controller.browser_input(
+            token, payload.target_id, payload.action))
+
+    @router.delete("/browser/tabs")
+    async def browser_close_tab(request: Request, payload: BrowserTabRequest):
+        return await browser_result(request, lambda token: controller.browser_close_tab(
+            token, payload.target_id))
 
     return router
