@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 import json
 import os
 import re
-import signal
 import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,6 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import websockets
+from websockets.exceptions import WebSocketException
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -107,7 +106,7 @@ async def _cdp(ws_url: str, method: str, params: dict | None = None) -> dict:
                 return result if isinstance(result, dict) else {}
     except HTTPException:
         raise
-    except (OSError, TimeoutError, ValueError, websockets.WebSocketException) as exc:
+    except (OSError, TimeoutError, ValueError, WebSocketException) as exc:
         raise HTTPException(503, "Chromium control channel is unavailable") from exc
 
 
@@ -201,6 +200,11 @@ async def lifespan(_app: FastAPI):
                 await asyncio.sleep(0.5)
         else:
             raise RuntimeError("Chromium readiness timed out")
+        version = await _json("/json/version")
+        browser_ws = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
+        if not isinstance(browser_ws, str):
+            raise RuntimeError("Chromium control endpoint is unavailable")
+        await _cdp(browser_ws, "Browser.setDownloadBehavior", {"behavior": "deny"})
         yield
     finally:
         if _BROWSER and _BROWSER.returncode is None:
