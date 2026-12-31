@@ -451,6 +451,36 @@ async def test_orphan_network_cleanup_reports_failed_network_removal():
 
 
 @pytest.mark.asyncio
+async def test_expired_cleanup_continues_after_one_runtime_fails():
+    class SelectiveFailureEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.failed_digest = None
+
+        async def remove_container(self, name):
+            self.container_remove_requests.append(name)
+            resource = self.browsers.get(name) or self.gateways.get(name)
+            if resource and resource["labels"]["io.satori.shade.session"] == self.failed_digest:
+                raise RuntimeError("temporary Docker removal failure")
+            await super().remove_container(name)
+
+    engine = SelectiveFailureEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    failed = await orchestrator.start("first-expired", 900.0)
+    recovered = await orchestrator.start("second-expired", 900.0)
+    engine.failed_digest = failed.session_digest
+
+    with pytest.raises(ShadeRuntimeError, match="expired-runtime cleanup incomplete"):
+        await orchestrator.cleanup_expired(lambda _digest: False)
+
+    assert failed.browser_name in engine.browsers
+    assert failed.gateway_name in engine.gateways
+    assert recovered.browser_name not in engine.browsers
+    assert recovered.gateway_name not in engine.gateways
+    assert recovered.network_name not in engine.networks
+
+
+@pytest.mark.asyncio
 async def test_runtime_cleanup_keeps_resources_with_active_capabilities():
     engine = FakeEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
