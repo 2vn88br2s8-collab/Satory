@@ -250,6 +250,19 @@ def test_redis_shadow_rejects_malformed_runtime_digest(monkeypatch):
 
 
 
+def test_redis_shadow_session_lease_for_digest_validates_and_reuses_key(monkeypatch):
+    broker, _fake = make_broker(monkeypatch, [])
+    digest = sha256(b"opaque-session-capability").hexdigest()
+
+    by_token = broker.session_lease("opaque-session-capability")
+    by_digest = broker.session_lease_for_digest(digest)
+
+    assert by_token._key == by_digest._key
+    assert by_token._fence_key == by_digest._fence_key
+    with pytest.raises(ShadowSessionError, match="Invalid Shade session digest"):
+        broker.session_lease_for_digest("not-a-digest")
+
+
 def test_redis_shadow_session_lease_is_scoped_to_capability_digest(monkeypatch):
     from satori.shadow_redis import RedisShadeControllerLease
 
