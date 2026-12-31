@@ -66,6 +66,10 @@ class FakeEngine:
         assert name in self.browsers
         self.started.append(("browser", name))
 
+    async def wait_browser_ready(self, name):
+        assert name in self.browsers
+        self.started.append(("browser-ready", name))
+
     async def remove_container(self, name):
         if name in self.browsers:
             self.browsers.pop(name)
