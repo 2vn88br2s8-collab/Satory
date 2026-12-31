@@ -136,7 +136,7 @@ class ShadeDockerEngine:
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
-                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0755",
+                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0777",
                     },
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
@@ -171,6 +171,8 @@ class ShadeDockerEngine:
                     f"SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
                     f"HTTP_PROXY={proxy}", f"HTTPS_PROXY={proxy}", f"ALL_PROXY={proxy}",
                     f"http_proxy={proxy}", f"https_proxy={proxy}", f"all_proxy={proxy}",
+                    "NO_PROXY=127.0.0.1,localhost,shade-tor",
+                    "no_proxy=127.0.0.1,localhost,shade-tor",
                 ],
                 "Labels": labels,
                 "HostConfig": {
