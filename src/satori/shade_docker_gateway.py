@@ -265,6 +265,47 @@ def _filter_owned_listing(payload: object, session_digest: str) -> list[dict]:
         if isinstance(item, dict) and _owned_session_labels(item.get("Labels"), session_digest)
     ]
 
+def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict]:
+    """Return only strictly named, labelled Shade resources for janitor inventory."""
+    if not isinstance(payload, list) or resource_kind not in {"container", "network"}:
+        raise ValueError("Docker managed inventory is invalid")
+    visible: list[dict] = []
+    expected_kinds = {"browser", "gateway"} if resource_kind == "container" else {
+        "session", "egress"
+    }
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        labels = item.get("Labels")
+        if not isinstance(labels, dict) or labels.get("io.satori.shade.managed") != "true":
+            continue
+        digest = labels.get("io.satori.shade.session")
+        kind = labels.get("io.satori.shade.kind")
+        if (
+            not isinstance(digest, str) or not _DIGEST.fullmatch(digest)
+            or kind not in expected_kinds
+        ):
+            continue
+        suffix = digest[:24]
+        if resource_kind == "container":
+            names = item.get("Names")
+            expected = (
+                f"/satori-shade-browser-{suffix}"
+                if kind == "browser" else f"/satori-shade-tor-{suffix}"
+            )
+            if not isinstance(names, list) or expected not in names:
+                continue
+        else:
+            expected = (
+                f"satori-shade-net-{suffix}"
+                if kind == "session" else f"satori-shade-egress-{suffix}"
+            )
+            if item.get("Name") != expected:
+                continue
+        visible.append(item)
+    return visible
+
+
 
 def _browser_relay_method_allowed(method: object) -> bool:
     return isinstance(method, str) and method in {"GET", "POST", "DELETE"}
@@ -865,6 +906,11 @@ def create_shade_docker_gateway_app(
             target_parts = urlsplit(target)
             route_path = target_parts.path
             route_query = parse_qs(target_parts.query, keep_blank_values=True)
+            inventory_request = x_shade_session_digest == "0" * 64
+            if inventory_request and not (
+                request.method == "GET" and route_path in {"/containers/json", "/networks"}
+            ):
+                raise HTTPException(403, "System inventory lease is read-only")
             if route_path == "/containers/create":
                 try:
                     payload = json.loads(body)
@@ -1031,7 +1077,15 @@ def create_shade_docker_gateway_app(
                             listing.extend(chunk)
                         try:
                             resources = json.loads(listing)
-                            visible = _filter_owned_listing(resources, x_shade_session_digest)
+                            if inventory_request:
+                                visible = _filter_managed_listing(
+                                    resources,
+                                    resource_kind=(
+                                        "container" if route_path == "/containers/json" else "network"
+                                    ),
+                                )
+                            else:
+                                visible = _filter_owned_listing(resources, x_shade_session_digest)
                         except (ValueError, UnicodeDecodeError) as exc:
                             raise RuntimeError("Docker resource listing is invalid") from exc
                         yield json.dumps(visible, separators=(",", ":")).encode("utf-8")
@@ -1070,7 +1124,10 @@ def create_shade_docker_gateway_app(
             raise HTTPException(403, "Invalid controller fencing lease")
         if not _TOKEN.fullmatch(x_shade_session_lease):
             raise HTTPException(403, "Invalid session fencing lease")
-        if not _DIGEST.fullmatch(x_shade_session_digest):
+        if (
+            not _DIGEST.fullmatch(x_shade_session_digest)
+            or x_shade_session_digest == "0" * 64
+        ):
             raise HTTPException(403, "Invalid session identity")
         declared = request.headers.get("content-length")
         try:
