@@ -259,6 +259,17 @@ class ShadeSessionOrchestrator:
             # no old browser profile, cookie jar, cache or Tor state is reused.
             return await self._start_locked(new_capability, expires_at)
 
+    async def browser_container(self, capability: str) -> str:
+        """Resolve exactly one managed browser container for a capability."""
+        digest = self._digest(capability)
+        matches = [
+            item for item in await self._engine.list_managed()
+            if item.session_digest == digest and item.browser_name
+        ]
+        if len(matches) != 1:
+            raise ShadeRuntimeError("Shade browser runtime is missing or ambiguous")
+        return matches[0].browser_name
+
     async def stop(self, capability: str) -> bool:
         async with self._start_lock:
             digest = self._digest(capability)
