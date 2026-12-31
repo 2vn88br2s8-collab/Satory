@@ -32,6 +32,7 @@ class ShadeRuntimeJanitor:
         lease_provider: Callable[[], _Lease],
         is_digest_active: Callable[[str], bool],
         *,
+        session_lease_provider: Callable[[str], _Lease] | None = None,
         interval_seconds: float = 60.0,
     ) -> None:
         if not callable(lease_provider):
@@ -43,6 +44,7 @@ class ShadeRuntimeJanitor:
         self._orchestrator = orchestrator
         self._lease_provider = lease_provider
         self._is_digest_active = is_digest_active
+        self._session_lease_provider = session_lease_provider
         self._interval = interval_seconds
         self.last_pass: ShadeJanitorPass | None = None
         self.last_pass_failed = False
@@ -52,16 +54,19 @@ class ShadeRuntimeJanitor:
             async with self._lease_provider() as lease:
                 await lease.assert_owned()
                 incomplete = await self._orchestrator.cleanup_incomplete(
-                    assert_owned=lease.assert_owned
+                    assert_owned=lease.assert_owned,
+                    session_lease_provider=self._session_lease_provider,
                 )
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired(
-                    assert_owned=lease.assert_owned
+                    assert_owned=lease.assert_owned,
+                    session_lease_provider=self._session_lease_provider,
                 )
                 await lease.assert_owned()
                 inactive = await self._orchestrator.cleanup_inactive(
                     self._is_digest_active,
                     assert_owned=lease.assert_owned,
+                    session_lease_provider=self._session_lease_provider,
                 )
                 await lease.assert_owned()
                 orphans = await self._orchestrator.cleanup_orphan_networks(
