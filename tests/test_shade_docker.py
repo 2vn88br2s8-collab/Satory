@@ -701,3 +701,32 @@ async def test_container_start_failure_discards_pending_secret(engine):
     with pytest.raises(DockerEngineError):
         await engine.start_browser("shade-browser-start-fail")
     assert "shade-browser-start-fail" not in engine._pending_secrets
+
+
+
+@pytest.mark.asyncio
+async def test_browser_readiness_waits_for_healthy_agent(engine):
+    engine._client.response = FakeResponse(
+        200, {"State": {"Status": "running", "Health": {"Status": "healthy"}}}
+    )
+    await engine.wait_browser_ready("shade-browser")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"Status": "exited", "Health": {"Status": "starting"}},
+        {"Status": "running", "Health": {"Status": "unhealthy"}},
+    ],
+)
+async def test_browser_readiness_fails_closed_on_exited_or_unhealthy_agent(engine, state):
+    engine._client.response = FakeResponse(200, {"State": state})
+    with pytest.raises(DockerEngineError, match="failed its health check"):
+        await engine.wait_browser_ready("shade-browser")
+
+
+@pytest.mark.asyncio
+async def test_browser_readiness_timeout_is_bounded(engine):
+    with pytest.raises(DockerEngineError, match="readiness timed out"):
+        await engine.wait_browser_ready("shade-browser", timeout_seconds=0)
