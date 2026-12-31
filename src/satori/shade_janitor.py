@@ -17,6 +17,7 @@ class _Lease(Protocol):
 @dataclass(frozen=True, slots=True)
 class ShadeJanitorPass:
     expired_runtimes_removed: int
+    inactive_runtimes_removed: int
     orphan_networks_removed: int
 
 
@@ -27,15 +28,19 @@ class ShadeRuntimeJanitor:
         self,
         orchestrator: ShadeSessionOrchestrator,
         lease_provider,
+        is_digest_active,
         *,
         interval_seconds: float = 60.0,
     ) -> None:
         if not callable(lease_provider):
             raise ValueError("Shade janitor requires a distributed lease provider")
+        if not callable(is_digest_active):
+            raise ValueError("Shade janitor requires a Redis capability validator")
         if not 10 <= interval_seconds <= 3600:
             raise ValueError("Shade janitor interval must be between 10 and 3600 seconds")
         self._orchestrator = orchestrator
         self._lease_provider = lease_provider
+        self._is_digest_active = is_digest_active
         self._interval = interval_seconds
         self.last_pass: ShadeJanitorPass | None = None
         self.last_pass_failed = False
@@ -46,12 +51,16 @@ class ShadeRuntimeJanitor:
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired()
                 await lease.assert_owned()
+                inactive = await self._orchestrator.cleanup_inactive(
+                    self._is_digest_active
+                )
+                await lease.assert_owned()
                 orphans = await self._orchestrator.cleanup_orphan_networks()
                 await lease.assert_owned()
         except Exception:
             self.last_pass_failed = True
             raise
-        result = ShadeJanitorPass(expired, orphans)
+        result = ShadeJanitorPass(expired, inactive, orphans)
         self.last_pass = result
         self.last_pass_failed = False
         return result
