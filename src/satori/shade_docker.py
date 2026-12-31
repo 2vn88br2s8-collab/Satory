@@ -229,9 +229,13 @@ class ShadeDockerEngine:
         )
 
     async def start_gateway(self, name: str) -> None:
-        await self._request(
-            "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
-        )
+        try:
+            await self._request(
+                "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
+            )
+        except BaseException:
+            self._pending_secrets.pop(name, None)
+            raise
         pending = self._pending_secrets.pop(name, None)
         if pending is not None:
             container_id, filename, secret, mode, uid, gid = pending
@@ -258,9 +262,13 @@ class ShadeDockerEngine:
         raise DockerEngineError("Shade Tor gateway readiness timed out")
 
     async def start_browser(self, name: str) -> None:
-        await self._request(
-            "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
-        )
+        try:
+            await self._request(
+                "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
+            )
+        except BaseException:
+            self._pending_secrets.pop(name, None)
+            raise
         pending = self._pending_secrets.pop(name, None)
         if pending is not None:
             container_id, filename, secret, mode, uid, gid = pending
