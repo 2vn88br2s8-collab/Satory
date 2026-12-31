@@ -159,6 +159,12 @@ class Settings(BaseSettings):
             raise ValueError("Shade controller secret must contain at least 256 bits")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
+        if (
+            self.shade_control_url
+            and self.environment.lower() == "production"
+            and urlsplit(self.shade_control_url).scheme != "https"
+        ):
+            raise ValueError("production Shade controller URL must use HTTPS")
         return self
 
     @field_validator("cors_allowed_origins")
