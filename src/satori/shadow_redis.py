@@ -148,14 +148,17 @@ class RedisShadeControllerLease:
 
     def __init__(
         self, client: Any, key: str, *, ttl_ms: int = 300_000,
-        fence_key: str | None = None,
+        fence_key: str | None = None, acquire_timeout_ms: int = 0,
     ) -> None:
         if not 30_000 <= ttl_ms <= 900_000:
             raise ValueError("Shade controller lease TTL is outside the allowed range")
+        if not 0 <= acquire_timeout_ms <= 120_000:
+            raise ValueError("Shade lease acquisition wait is outside the allowed range")
         self._client = client
         self._key = key
         self._fence_key = fence_key or key + ":fence"
         self._ttl_ms = ttl_ms
+        self._acquire_timeout_ms = acquire_timeout_ms
         self._token = secrets.token_urlsafe(32)
         self.fencing_token: int | None = None
         self._lease_value: str | None = None
@@ -173,30 +176,35 @@ class RedisShadeControllerLease:
     async def __aenter__(self) -> "RedisShadeControllerLease":
         # Lease ownership and epoch allocation are one Redis operation. A stalled
         # caller cannot obtain a newer epoch after its lease has expired.
-        acquire_task = asyncio.create_task(asyncio.to_thread(
-            self._client.eval,
-            _LEASE_ACQUIRE_SCRIPT,
-            2,
-            self._key,
-            self._fence_key,
-            self._token,
-            self._ttl_ms,
-        ))
-        try:
-            result = await asyncio.shield(acquire_task)
-        except asyncio.CancelledError:
+        deadline = asyncio.get_running_loop().time() + self._acquire_timeout_ms / 1000
+        while True:
+            acquire_task = asyncio.create_task(asyncio.to_thread(
+                self._client.eval,
+                _LEASE_ACQUIRE_SCRIPT,
+                2,
+                self._key,
+                self._fence_key,
+                self._token,
+                self._ttl_ms,
+            ))
             try:
-                result = await acquire_task
-                if result and int(result[0]):
-                    self.fencing_token = int(result[1])
-                    self._lease_value = f"{self._token}:{self.fencing_token}"
-                    await self._release_owned()
-            except Exception:
-                # Redis TTL bounds any cleanup failure after cancellation.
-                pass
-            raise
-        if not result or not int(result[0]):
-            raise ShadeControllerLeaseError("another Shade controller holds the lease")
+                result = await asyncio.shield(acquire_task)
+            except asyncio.CancelledError:
+                try:
+                    result = await acquire_task
+                    if result and int(result[0]):
+                        self.fencing_token = int(result[1])
+                        self._lease_value = f"{self._token}:{self.fencing_token}"
+                        await self._release_owned()
+                except Exception:
+                    # Redis TTL bounds any cleanup failure after cancellation.
+                    pass
+                raise
+            if result and int(result[0]):
+                break
+            if asyncio.get_running_loop().time() >= deadline:
+                raise ShadeControllerLeaseError("another Shade operation holds the lease")
+            await asyncio.sleep(min(0.05, max(0, deadline - asyncio.get_running_loop().time())))
         self.fencing_token = int(result[1])
         self._lease_value = f"{self._token}:{self.fencing_token}"
         self._heartbeat = asyncio.create_task(self._renew_loop())
@@ -216,8 +224,11 @@ class RedisShadeControllerLease:
                     self._ttl_ms,
                 )
             except Exception:
-                self._lost.set()
-                return
+                # A transient Redis outage must not permanently kill renewal.
+                # Keep retrying; assert_owned rejects work if the lease actually
+                # expires or Redis remains unavailable.
+                await asyncio.sleep(min(2.0, max(0.25, interval / 5)))
+                continue
             if not renewed:
                 self._lost.set()
                 return
@@ -315,6 +326,7 @@ class RedisShadowSessionBroker:
             self._client,
             f"{self._key}:session:{digest}",
             fence_key=f"{self._key}:session:{digest}:fence",
+            acquire_timeout_ms=35_000,
         )
 
     def create(self) -> tuple[str, ShadowSession]:
