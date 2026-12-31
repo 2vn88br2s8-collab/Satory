@@ -111,3 +111,20 @@ against a real Docker environment.
   externally enforced single-writer boundary is added.
 - The controller lease is coordination metadata only. It contains no user, session
   capability, onion destination or browsing information.
+
+
+## Runtime recovery worker — 31 December 2026
+
+- Added a Docker inventory method that accepts only correctly named session/egress
+  networks carrying the Satori Shade management labels and a valid capability digest.
+- The orchestrator can now find and remove labelled orphan networks left behind
+  before a browser or Tor container was successfully created. Attached networks
+  that Docker refuses to remove remain for the next retry.
+- Added `ShadeRuntimeJanitor`: bounded 10–3600 second polling, expired-runtime
+  cleanup, orphan-network cleanup, stop-event support and a minimal pass/failure
+  state without logging capabilities, URLs or destinations.
+- The janitor must use the same Redis controller lease as create/replace/revoke;
+  cleanup without the shared lease is intentionally unsupported because it could
+  race a live provisioning operation.
+- Recovery remains best-effort and requires deployment as a private worker with
+  Docker access. No service entrypoint or Compose deployment is enabled yet.
