@@ -61,6 +61,9 @@ def shade_docker_fencing_context(
     """Bind exact live Redis leases to Docker calls in this async task context."""
     controller_value = getattr(controller_lease, "lease_value", None)
     session_value = getattr(session_lease, "lease_value", None)
+    if controller_value is None and session_value is None:
+        yield
+        return
     if not isinstance(controller_value, str) or not isinstance(session_value, str):
         raise RuntimeError("Shade fencing lease is not active")
     if not _DIGEST.fullmatch(session_digest):
