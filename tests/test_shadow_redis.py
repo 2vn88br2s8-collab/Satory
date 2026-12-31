@@ -157,7 +157,7 @@ async def test_controller_lease_acquires_renews_checks_and_releases():
     async with lease:
         assert lease.fencing_token == 1
         await lease.assert_owned()
-        assert client.values["shade:controller"] == lease._token
+        assert client.values["shade:controller"] == lease._lease_value
     assert "shade:controller" not in client.values
 
 
