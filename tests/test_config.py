@@ -102,3 +102,33 @@ def test_satori_environment_prefix_takes_precedence(monkeypatch):
     settings = Settings(_env_file=None)
 
     assert settings.redis_url == "redis://new:6379/0"
+
+
+def test_shade_controller_settings_require_url_secret_and_shared_redis_together():
+    from pydantic import SecretStr
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, shade_control_url="https://shade.internal")
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            shade_control_url="https://shade.internal",
+            shade_control_secret=SecretStr("s" * 48),
+        )
+
+    configured = Settings(
+        _env_file=None,
+        redis_url="redis://localhost:6379/0",
+        shade_control_url="https://shade.internal",
+        shade_control_secret=SecretStr("s" * 48),
+    )
+    assert configured.shade_control_url == "https://shade.internal"
+    assert configured.shade_control_secret.get_secret_value() == "s" * 48
+
+
+def test_shade_controller_timeout_is_bounded():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, shade_control_timeout_seconds=0.5)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, shade_control_timeout_seconds=31)
