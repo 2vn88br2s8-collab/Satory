@@ -165,6 +165,18 @@ class RedisShadeControllerLease:
         self._heartbeat: asyncio.Task[None] | None = None
         self._lost = asyncio.Event()
 
+    @staticmethod
+    async def _drain_task(task: asyncio.Task[Any]) -> bool:
+        """Wait for a cleanup worker even if the caller is cancelled repeatedly."""
+        interrupted = False
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                interrupted = True
+        task.result()
+        return interrupted
+
     async def _release_owned(self) -> None:
         """Release only this lease token, including during interrupted acquisition."""
         if self._lease_value is not None:
@@ -195,7 +207,11 @@ class RedisShadeControllerLease:
                     if result and int(result[0]):
                         self.fencing_token = int(result[1])
                         self._lease_value = f"{self._token}:{self.fencing_token}"
-                        await self._release_owned()
+                        release_task = asyncio.create_task(self._release_owned())
+                        try:
+                            await self._drain_task(release_task)
+                        except Exception:
+                            pass
                 except Exception:
                     # Redis TTL bounds any cleanup failure after cancellation.
                     pass
@@ -259,13 +275,9 @@ class RedisShadeControllerLease:
                 self._client.eval, _LEASE_RELEASE_SCRIPT, 1,
                 self._key, self._lease_value,
             ))
-            try:
-                await asyncio.shield(release_task)
-            except asyncio.CancelledError:
-                try:
-                    await release_task
-                finally:
-                    raise
+            interrupted = await self._drain_task(release_task)
+            if interrupted:
+                raise asyncio.CancelledError
 
 
 class RedisShadowSessionBroker:
