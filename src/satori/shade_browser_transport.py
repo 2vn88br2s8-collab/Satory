@@ -100,6 +100,10 @@ class ShadeDockerBrowserTransport:
             raise ShadeBrowserTransportError("browser control transport unavailable") from exc
         if response.status_code not in expected:
             raise ShadeBrowserTransportError("browser control transport rejected operation")
+        # Docker exec output is multiplexed and may include stderr frames. Bound
+        # the complete response, not only the stdout bytes retained by _demux.
+        if len(response.content) > self._max_output + 65_536:
+            raise ShadeBrowserTransportError("browser control response exceeds size limit")
         return response
 
     @staticmethod
@@ -107,13 +111,19 @@ class ShadeDockerBrowserTransport:
         """Decode Docker's non-TTY stdout/stderr frames with strict bounds."""
         output = bytearray()
         offset = 0
+        frames = 0
+        if len(data) > limit + 65_536:
+            raise ShadeBrowserTransportError("Docker exec stream exceeds size limit")
         while offset < len(data):
             if len(data) - offset < 8:
                 raise ShadeBrowserTransportError("truncated Docker exec stream")
             stream_type = data[offset]
+            if data[offset + 1:offset + 4] != b"\\x00\\x00\\x00":
+                raise ShadeBrowserTransportError("invalid Docker exec stream header")
             size = int.from_bytes(data[offset + 4:offset + 8], "big")
             offset += 8
-            if stream_type not in {1, 2} or size > limit or offset + size > len(data):
+            frames += 1
+            if frames > 4096 or stream_type not in {1, 2} or size > limit or offset + size > len(data):
                 raise ShadeBrowserTransportError("invalid Docker exec stream frame")
             if stream_type == 1:
                 output.extend(data[offset:offset + size])
@@ -206,6 +216,8 @@ class ShadeDockerBrowserTransport:
                 state = inspected.json()
             except ValueError as exc:
                 raise ShadeBrowserTransportError("Docker exec status is invalid") from exc
+            if not isinstance(state, dict):
+                raise ShadeBrowserTransportError("Docker exec status is invalid")
             if state.get("Running") or state.get("ExitCode") != 0:
                 raise ShadeBrowserTransportError("browser agent operation failed")
             try:
