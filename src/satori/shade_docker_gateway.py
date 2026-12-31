@@ -351,6 +351,50 @@ def _valid_network_create_payload(payload: object, *, session_digest: str) -> bo
     return True
 
 
+def _gateway_cidr_matches_session_network(
+    payload: object,
+    network_data: object,
+    *,
+    session_digest: str,
+) -> bool:
+    """Require Tor's firewall CIDR to equal this session's actual Docker subnet."""
+    if not isinstance(payload, dict) or not isinstance(network_data, dict):
+        return False
+    suffix = session_digest[:24]
+    labels = network_data.get("Labels")
+    if (
+        network_data.get("Name") != f"satori-shade-net-{suffix}"
+        or not _owned_session_labels(labels, session_digest)
+        or not isinstance(labels, dict)
+        or labels.get("io.satori.shade.kind") != "session"
+    ):
+        return False
+    env = payload.get("Env")
+    if not isinstance(env, list):
+        return False
+    cidr_values = []
+    for item in env:
+        if isinstance(item, str) and item.startswith("SHADE_SESSION_CIDR="):
+            cidr_values.append(item.partition("=")[2])
+    if len(cidr_values) != 1:
+        return False
+    ipam = network_data.get("IPAM")
+    configs = ipam.get("Config") if isinstance(ipam, dict) else None
+    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
+        return False
+    try:
+        requested = ipaddress.ip_network(cidr_values[0], strict=True)
+        actual = ipaddress.ip_network(configs[0]["Subnet"], strict=True)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (
+        requested == actual
+        and actual.version == 4
+        and actual.prefixlen == 28
+        and actual.subnet_of(ipaddress.ip_network("172.30.0.0/16"))
+    )
+
+
 def _valid_container_create_payload(
     payload: object,
     *,
@@ -742,6 +786,7 @@ def create_shade_docker_gateway_app(
                     raise HTTPException(503, "Docker resource ownership check failed") from exc
                 if not owned_labels(labels):
                     raise HTTPException(403, "Network is outside this Shade session")
+                return data
     
             target_parts = urlsplit(target)
             route_path = target_parts.path
@@ -755,16 +800,26 @@ def create_shade_docker_gateway_app(
                     f"satori-shade-browser-{x_shade_session_digest[:24]}",
                     f"satori-shade-tor-{x_shade_session_digest[:24]}",
                 ]
+                container_name = route_query.get("name", [""])[0]
                 if (
                     not isinstance(payload, dict)
                     or route_query.get("name") not in ([expected_names[0]], [expected_names[1]])
                     or not _valid_container_create_payload(
                         payload, session_digest=x_shade_session_digest,
-                        name=route_query.get("name", [""])[0],
+                        name=container_name,
                         browser_image=browser_image, gateway_image=gateway_image,
                     )
                 ):
                     raise HTTPException(403, "Container creation violates the Shade sandbox policy")
+                if container_name == expected_names[1]:
+                    session_network = f"satori-shade-net-{x_shade_session_digest[:24]}"
+                    network_data = await require_network(session_network)
+                    if not _gateway_cidr_matches_session_network(
+                        payload, network_data, session_digest=x_shade_session_digest
+                    ):
+                        raise HTTPException(
+                            403, "Tor firewall CIDR does not match the session network"
+                        )
             elif route_path == "/networks/create":
                 try:
                     payload = json.loads(body)
