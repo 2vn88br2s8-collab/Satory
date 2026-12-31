@@ -27,8 +27,12 @@ class ShadeRuntimeJanitor:
         self.last_pass_failed = False
 
     async def run_once(self) -> ShadeJanitorPass:
-        expired = await self._orchestrator.cleanup_expired()
-        orphans = await self._orchestrator.cleanup_orphan_networks()
+        try:
+            expired = await self._orchestrator.cleanup_expired()
+            orphans = await self._orchestrator.cleanup_orphan_networks()
+        except Exception:
+            self.last_pass_failed = True
+            raise
         result = ShadeJanitorPass(expired, orphans)
         self.last_pass = result
         self.last_pass_failed = False
