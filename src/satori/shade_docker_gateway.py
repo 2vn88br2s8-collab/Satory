@@ -1196,7 +1196,7 @@ def main() -> None:
             ("Tor gateway", os.getenv("SATORI_SHADE_RUNTIME_GATEWAY_IMAGE")),
         ):
             if not isinstance(image, str) or not re.fullmatch(
-                r"[^\\s@]+@sha256:[0-9a-f]{64}", image
+                r"[^\s@]+@sha256:[0-9a-f]{64}", image
             ):
                 raise GatewayConfigError(
                     f"production Shade {label} image must be pinned by sha256 digest"
