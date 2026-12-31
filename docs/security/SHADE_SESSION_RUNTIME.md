@@ -293,3 +293,14 @@ operations still do not enforce fencing tokens individually.
 - Orphan-network cleanup also checks ownership around inventory reads and each network deletion. Lease failures are not swallowed as ordinary Docker cleanup failures.
 - This narrows stale-controller cleanup after lease loss. It does not provide Docker-enforced fencing for an in-flight Engine request; production remains single-controller-replica until per-operation fencing is enforced at the Docker boundary.
 - Regression coverage verifies that losing the lease after browser removal prevents the gateway and network deletion sequence from starting.
+
+## Controller lease checks during runtime mutations — 31 December 2026
+
+- The live Redis controller lease guard is now propagated from create, identity replacement and revoke into the runtime orchestrator.
+- Provisioning rechecks lease ownership around inventory reads and each Docker create/connect/start/readiness step. If ownership is lost, the stale controller stops issuing further Docker mutations and leaves confirmed resources for the next leased janitor pass.
+- Rollback after an ordinary provisioning failure is still attempted only while the lease remains owned; rollback itself is guarded before and after every deletion.
+- Identity replacement and explicit stop now guard their inventory and teardown operations with the same lease callback.
+- Added regressions for lease loss immediately after session-network creation and before identity replacement teardown, plus controller callback propagation.
+- This reduces stale-controller activity but cannot cancel an already in-flight Docker Engine request. Docker-boundary fencing is still required before multiple controller replicas are safe.
+- Commits: `35872f57e87290922d92d5a217193010f28fbc49`, `f6a77cb4645d0db8dbac881a72f95ecc5f6a9d63`, `bddb00eedf154d6f20aa4830799e05d76df88c8c`, `ab58336aece5b596c258706ab36ac735913ea962`, `cfc3b1a995cb1e5432742944279f45fb05bcb660`.
+- Exact-head CI remains unverified.
