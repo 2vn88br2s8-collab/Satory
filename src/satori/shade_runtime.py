@@ -380,6 +380,7 @@ class ShadeSessionOrchestrator:
         expires_at: float,
         *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
+        operation_context_factory: Callable[[str], object] | None = None,
     ) -> ShadeRuntime:
         """Destroy the old browser/Tor gateway before creating a fresh identity.
 
@@ -395,7 +396,11 @@ class ShadeSessionOrchestrator:
                 raise ShadeRuntimeError("new Shade capability has already expired")
             if assert_owned is not None:
                 await assert_owned()
-            active = await self._engine.list_managed()
+            if operation_context_factory is None:
+                active = await self._engine.list_managed()
+            else:
+                with operation_context_factory(old_digest):
+                    active = await self._engine.list_managed()
             if assert_owned is not None:
                 await assert_owned()
             if any(item.session_digest == new_digest for item in active):
@@ -403,12 +408,21 @@ class ShadeSessionOrchestrator:
             matches = [item for item in active if item.session_digest == old_digest]
             if len(matches) != 1:
                 raise ShadeRuntimeError("old Shade runtime is missing or ambiguous")
-            await self._remove(matches[0], assert_owned=assert_owned)
+            if operation_context_factory is None:
+                await self._remove(matches[0], assert_owned=assert_owned)
+            else:
+                with operation_context_factory(old_digest):
+                    await self._remove(matches[0], assert_owned=assert_owned)
             # A fresh gateway process creates an independent Tor client instance;
             # no old browser profile, cookie jar, cache or Tor state is reused.
-            return await self._start_locked(
-                new_capability, expires_at, assert_owned=assert_owned
-            )
+            if operation_context_factory is None:
+                return await self._start_locked(
+                    new_capability, expires_at, assert_owned=assert_owned
+                )
+            with operation_context_factory(new_digest):
+                return await self._start_locked(
+                    new_capability, expires_at, assert_owned=assert_owned
+                )
 
     async def browser_container(self, capability: str) -> str:
         """Resolve exactly one managed browser container for a capability."""
@@ -516,7 +530,7 @@ class ShadeSessionOrchestrator:
                     await assert_owned()
                 try:
                     async with _session_cleanup_guard(
-                        session_lease_provider, runtime.session_digest
+                        session_lease_provider, runtime.session_digest, controller_lease
                     ):
                         if assert_owned is not None:
                             await assert_owned()
