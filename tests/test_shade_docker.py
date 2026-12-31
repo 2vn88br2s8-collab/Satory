@@ -272,61 +272,46 @@ async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
 
 
 @pytest.mark.asyncio
-async def test_docker_container_inventory_skips_malformed_label_types(engine):
+async def test_docker_container_inventory_rejects_malformed_label_types(engine):
     engine._client.response = FakeResponse(
         200,
-        [
-            {
-                "Names": ["/not-a-shade-container"],
-                "Labels": {
-                    "io.satori.shade.managed": "true",
-                    "io.satori.shade.session": 123,
-                    "io.satori.shade.kind": "gateway",
-                    "io.satori.shade.expires-at": "1900",
-                },
+        [{
+            "Names": ["/satori-shade-tor-" + "a" * 24],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": 123,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "gateway",
             },
-            {
-                "Names": ["/not-a-shade-container"],
-                "Labels": {
-                    "io.satori.shade.managed": "true",
-                    "io.satori.shade.session": "a" * 64,
-                    "io.satori.shade.kind": ["gateway"],
-                    "io.satori.shade.expires-at": "1900",
-                },
-            },
-        ],
+        }],
     )
 
-    assert await engine.list_managed() == []
+    with pytest.raises(DockerEngineError, match="invalid session digest"):
+        await engine.list_managed()
 
 
 @pytest.mark.asyncio
-async def test_docker_network_inventory_skips_malformed_label_types(engine):
+async def test_docker_network_inventory_rejects_malformed_label_types(engine):
+    digest = "b" * 64
     engine._client.response = FakeResponse(
         200,
-        [
-            {
-                "Name": "not-a-shade-network",
-                "Labels": {
-                    "io.satori.shade.managed": "true",
-                    "io.satori.shade.session": 123,
-                    "io.satori.shade.kind": "session",
-                    "io.satori.shade.expires-at": "1900",
-                },
+        [{
+            "Name": "satori-shade-net-" + digest[:24],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": ["session"],
             },
-            {
-                "Name": "not-a-shade-network",
-                "Labels": {
-                    "io.satori.shade.managed": "true",
-                    "io.satori.shade.session": "b" * 64,
-                    "io.satori.shade.kind": ["session"],
-                    "io.satori.shade.expires-at": "1900",
-                },
-            },
-        ],
+        }],
     )
 
-    assert await engine.list_managed_networks() == []
+    with pytest.raises(DockerEngineError, match="invalid kind"):
+        await engine.list_managed_networks()
+
+
+
+
 
 
 
