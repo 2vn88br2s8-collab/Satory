@@ -91,7 +91,7 @@ async def test_gateway_bridge_secret_is_injected_into_tmpfs_not_environment(engi
         "172.30.1.0/28", {}, memory_bytes=536_870_912, pids_limit=128,
         transport="obfs4", bridge_lines=(bridge,),
     )
-    _, _, payload = engine._client.calls[-1]
+    _, _, payload = engine._client.calls[-2]
     assert "SHADE_TOR_TRANSPORT=obfs4" in payload["Env"]
     assert "SHADE_BRIDGE_FILE=/run/shade/bridges" in payload["Env"]
     assert all(bridge not in value for value in payload["Env"])
