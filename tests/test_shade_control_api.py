@@ -29,7 +29,7 @@ class FakeController:
         return {"tabs": []}
 
     async def browser_create_tab(self, capability):
-        return {"id": "tab-12345678"}
+        return {"id": "abcdef12-3456"}
 
     async def browser_navigate(self, capability, target_id, url):
         return {"accepted": True}
@@ -117,7 +117,7 @@ def test_private_browser_screenshot_returns_no_store_jpeg():
     client = make_client()
     response = client.post(
         "/internal/v1/shade/browser/screenshot",
-        json={"capability": "old-capability-" + "a" * 32, "target_id": "tab-12345678"},
+        json={"capability": "old-capability-" + "a" * 32, "target_id": "abcdef12-3456"},
         headers={"Authorization": "Bearer " + "x" * 48},
     )
     assert response.status_code == 200
@@ -155,3 +155,41 @@ def test_private_control_api_marks_expired_capability_gone():
     )
     assert response.status_code == 410
     assert response.headers["cache-control"] == "no-store"
+
+def test_private_browser_routes_reject_missing_bearer_secret():
+    response = make_client().post(
+        "/internal/v1/shade/browser/tabs",
+        json={"capability": "old-capability-" + "a" * 32},
+    )
+    assert response.status_code == 401
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_private_browser_routes_translate_expired_capability():
+    from satori.shade_controller import ShadeControllerSessionError
+
+    class ExpiredBrowserController(FakeController):
+        async def browser_tabs(self, capability):
+            raise ShadeControllerSessionError("expired")
+
+    response = make_client(ExpiredBrowserController()).post(
+        "/internal/v1/shade/browser/tabs",
+        json={"capability": "old-capability-" + "a" * 32},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 410
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_private_browser_navigation_rejects_unknown_payload_fields():
+    response = make_client().post(
+        "/internal/v1/shade/browser/navigate",
+        json={
+            "capability": "old-capability-" + "a" * 32,
+            "target_id": "abcdef12-3456",
+            "url": "http://example.com",
+            "extra": "rejected",
+        },
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 422
