@@ -98,3 +98,25 @@ def test_private_controller_rejects_unauthenticated_mutation():
     )
     with TestClient(app) as client:
         assert client.post("/internal/v1/shade/sessions").status_code == 401
+
+
+def test_production_controller_requires_immutable_image_digests():
+    import pytest
+
+    with pytest.raises(ValueError, match="immutable sha256"):
+        create_shade_controller_app(
+            settings(environment="production"),
+            broker=FakeBroker(),
+            engine=FakeEngine(),
+        )
+
+    app = create_shade_controller_app(
+        settings(
+            environment="production",
+            shade_runtime_browser_image="registry.example/shade-browser@sha256:" + "a" * 64,
+            shade_runtime_gateway_image="registry.example/shade-tor@sha256:" + "b" * 64,
+        ),
+        broker=FakeBroker(),
+        engine=FakeEngine(),
+    )
+    assert app.title == "Satori Shade Private Controller"
