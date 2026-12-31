@@ -140,10 +140,15 @@ class ShadeDockerEngine:
                 raise
             except httpx.HTTPError as exc:
                 raise DockerEngineError("Docker Engine is unavailable") from exc
-            if self._via_gateway and response.status_code == 403:
-                raise ShadeRuntimeLeaseError(
-                    "Shade Docker gateway rejected the fencing lease"
-                )
+            if self._via_gateway and response.status_code == 409:
+                try:
+                    detail = response.json().get("detail")
+                except (AttributeError, ValueError):
+                    detail = None
+                if detail == "Fencing lease is stale":
+                    raise ShadeRuntimeLeaseError(
+                        "Shade Docker gateway rejected the fencing lease"
+                    )
             if response.status_code not in expected:
                 raise DockerEngineError(
                     f"Docker Engine operation failed with HTTP {response.status_code}"
