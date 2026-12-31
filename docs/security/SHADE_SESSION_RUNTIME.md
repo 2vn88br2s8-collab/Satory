@@ -229,3 +229,13 @@ operations still do not enforce fencing tokens individually.
 - Docker runtime discovery rejects duplicate browser/gateway containers for one capability and mismatched expiry metadata instead of silently overwriting inventory entries. It also records running/health state, so an exited or unhealthy browser or gateway is reconciled as an incomplete runtime even while its Redis capability remains active. Malformed label types are ignored safely; only exact managed names and labels enter reconciliation.
 - Regression coverage includes both gateway-only and browser-only partial sessions, lease loss before janitor mutation, duplicate container identities, inconsistent expiry metadata, malformed Docker labels, and malformed screenshot framing.
 - CI #1159 on the intermediate head collected and ran 624 tests: 622 passed and two screenshot tests failed because of the JPEG marker escaping defect. The binary marker fix and additional hardening were committed after that run; the latest exact-head CI must complete before declaring this package green.
+
+
+## Shade staged-request and Docker inventory recovery hardening — 31 December 2026
+
+- The private Docker-exec browser transport now performs controller-side best-effort deletion of each staged request file in the browser container's /run/shade tmpfs, even when Docker exec creation or startup fails before the in-container relay can consume and unlink the request.
+- The relay's own unlink remains in place; controller cleanup is an idempotent fallback. The request filename is generated from a cryptographically random UUID and is passed only to the fixed relay command.
+- Managed Docker network inventory now rejects duplicate network kinds for one session digest and inconsistent expiry labels across the session and egress networks. This prevents ambiguous inventory from being treated as a valid runtime cleanup target.
+- Added regression tests for staged-request cleanup after exec creation failure, the cleanup helper, duplicate managed network identities, and mismatched network expiry metadata.
+- Commits: 55d0d4c2e01486ef6c06cb57fb31e9b14d362be0, 59961dc71c1bb90af4d5742f96a0595c867bd10a, 0c12862f4fc2b5638e04626a74ad0a3873c33ca0, 3df885c19397e6cd334ddb341d9d9418ebd96cca, 1776dbff9d9a750d7f0246e721058082e647ca04, 2618537c4604ca3ac7ec22617df78e9e44d3d53d.
+- Exact-head CI for this increment is pending; no local test run is claimed. PR #2 remains open, Draft and unmerged.
