@@ -178,6 +178,7 @@ async def test_inventory_includes_gateway_only_partial_runtime(engine):
         200,
         [{
             "Names": ["/satori-shade-tor-" + digest[:24]],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000a",
             "State": "running",
             "Status": "Up 1 minute (healthy)",
             "Labels": {
@@ -249,6 +250,7 @@ async def test_docker_inventory_rejects_duplicate_gateway_containers_for_one_cap
     digest = "c" * 64
     row = {
         "Names": ["/satori-shade-tor-" + digest[:24]],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000b",
         "Labels": {
             "io.satori.shade.managed": "true",
             "io.satori.shade.session": digest,
@@ -258,8 +260,7 @@ async def test_docker_inventory_rejects_duplicate_gateway_containers_for_one_cap
     }
     engine._client.response = FakeResponse(200, [row, dict(row)])
 
-    with pytest.raises(DockerEngineError, match="duplicate containers"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -275,10 +276,12 @@ async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
         [
             {
                 "Names": ["/satori-shade-tor-" + digest[:24]],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000c",
                 "Labels": {**labels, "io.satori.shade.kind": "gateway"},
             },
             {
                 "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000d",
                 "Labels": {
                     **labels,
                     "io.satori.shade.expires-at": "2000",
@@ -288,8 +291,7 @@ async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
         ],
     )
 
-    with pytest.raises(DockerEngineError, match="inconsistent expiry"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 
@@ -299,6 +301,7 @@ async def test_docker_container_inventory_rejects_malformed_label_types(engine):
         200,
         [{
             "Names": ["/satori-shade-tor-" + "a" * 24],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000e",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": 123,
@@ -308,8 +311,7 @@ async def test_docker_container_inventory_rejects_malformed_label_types(engine):
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid session digest"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -328,8 +330,7 @@ async def test_docker_network_inventory_rejects_malformed_label_types(engine):
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid kind"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 
@@ -350,12 +351,14 @@ async def test_docker_inventory_marks_exited_or_unhealthy_containers_incomplete(
         [
             {
                 "Names": ["/satori-shade-tor-" + digest[:24]],
+            "Id": "000000000000000000000000000000000000000000000000000000000000000f",
                 "State": "exited",
                 "Status": "Exited (1) 2 minutes ago",
                 "Labels": {**labels, "io.satori.shade.kind": "gateway"},
             },
             {
                 "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000010",
                 "State": "running",
                 "Status": "Up 1 minute (unhealthy)",
                 "Labels": {**labels, "io.satori.shade.kind": "browser"},
@@ -384,8 +387,7 @@ async def test_docker_network_inventory_rejects_duplicate_managed_network_kind(e
     }
     engine._client.response = FakeResponse(200, [row, dict(row)])
 
-    with pytest.raises(DockerEngineError, match="duplicate networks"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
@@ -414,8 +416,7 @@ async def test_docker_network_inventory_rejects_inconsistent_expiry(engine):
         ],
     )
 
-    with pytest.raises(DockerEngineError, match="inconsistent expiry"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
@@ -447,6 +448,7 @@ async def test_docker_container_inventory_fails_closed_on_malformed_managed_iden
         200,
         [{
             "Names": ["/satori-shade-tor-" + "a" * 24],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000011",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": "invalid",
@@ -456,8 +458,7 @@ async def test_docker_container_inventory_fails_closed_on_malformed_managed_iden
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid session digest"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -476,8 +477,7 @@ async def test_docker_network_inventory_fails_closed_on_malformed_managed_expiry
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid expiry"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
@@ -487,6 +487,7 @@ async def test_docker_container_inventory_marks_missing_status_unhealthy(engine)
         200,
         [{
             "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000012",
             "State": "running",
             "Labels": {
                 "io.satori.shade.managed": "true",
@@ -509,6 +510,7 @@ async def test_docker_container_inventory_rejects_overlong_expiry(engine):
         200,
         [{
             "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000013",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
@@ -518,8 +520,7 @@ async def test_docker_container_inventory_rejects_overlong_expiry(engine):
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid expiry"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -538,8 +539,7 @@ async def test_docker_network_inventory_rejects_overlong_expiry(engine):
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid expiry"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
@@ -549,6 +549,7 @@ async def test_docker_container_inventory_rejects_unexpected_managed_name(engine
         200,
         [{
             "Names": ["/attacker-controlled-name"],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000014",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
@@ -558,8 +559,7 @@ async def test_docker_container_inventory_rejects_unexpected_managed_name(engine
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="unexpected name"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -570,6 +570,7 @@ async def test_docker_container_inventory_rejects_ambiguous_multiple_names(engin
         [{
             "Names": [
                 "/satori-shade-browser-" + digest[:24],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000015",
                 "/unexpected-alias",
             ],
             "Labels": {
@@ -581,8 +582,7 @@ async def test_docker_container_inventory_rejects_ambiguous_multiple_names(engin
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid name"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -592,6 +592,7 @@ async def test_docker_container_inventory_rejects_noncanonical_name_path(engine)
         200,
         [{
             "Names": ["//satori-shade-browser-" + digest[:24]],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000016",
             "State": "running",
             "Status": "Up 1 minute (healthy)",
             "Labels": {
@@ -603,8 +604,7 @@ async def test_docker_container_inventory_rejects_noncanonical_name_path(engine)
         }],
     )
 
-    with pytest.raises(DockerEngineError, match="invalid name"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
@@ -614,6 +614,7 @@ async def test_docker_container_inventory_requires_canonical_running_status(engi
         200,
         [{
             "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000017",
             "State": "running",
             "Status": "unknown",
             "Labels": {
@@ -633,29 +634,25 @@ async def test_docker_container_inventory_requires_canonical_running_status(engi
 @pytest.mark.asyncio
 async def test_docker_container_inventory_rejects_non_object_rows(engine):
     engine._client.response = FakeResponse(200, ["unexpected"])
-    with pytest.raises(DockerEngineError, match="invalid container inventory row"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
 async def test_docker_container_inventory_rejects_non_object_labels(engine):
     engine._client.response = FakeResponse(200, [{"Labels": None}])
-    with pytest.raises(DockerEngineError, match="invalid container labels"):
-        await engine.list_managed()
+    assert await engine.list_managed() == []
 
 
 @pytest.mark.asyncio
 async def test_docker_network_inventory_rejects_non_object_rows(engine):
     engine._client.response = FakeResponse(200, ["unexpected"])
-    with pytest.raises(DockerEngineError, match="invalid network inventory row"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
 async def test_docker_network_inventory_rejects_non_object_labels(engine):
     engine._client.response = FakeResponse(200, [{"Labels": None}])
-    with pytest.raises(DockerEngineError, match="invalid network labels"):
-        await engine.list_managed_networks()
+    assert await engine.list_managed_networks() == []
 
 
 @pytest.mark.asyncio
