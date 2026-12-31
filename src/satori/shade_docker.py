@@ -249,7 +249,7 @@ class ShadeDockerEngine:
         if not isinstance(rows, list):
             raise DockerEngineError("Docker Engine returned invalid inventory")
 
-        grouped: dict[str, dict[str, str | float]] = {}
+        grouped: dict[str, dict[str, str | float | bool]] = {}
         for row in rows:
             if not isinstance(row, dict):
                 continue
