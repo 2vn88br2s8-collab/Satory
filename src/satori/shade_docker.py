@@ -90,7 +90,8 @@ class ShadeDockerEngine:
             "control.token": (0o400, 10001, 10001),
         }
         if (
-            filename not in expected_metadata
+            not isinstance(filename, str)
+            or filename not in expected_metadata
             or not isinstance(secret, bytes)
             or not secret
             or len(secret) > 16_384
