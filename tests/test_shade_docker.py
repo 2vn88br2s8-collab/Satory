@@ -14,6 +14,10 @@ class FakeResponse:
     def json(self):
         return self._payload
 
+    @property
+    def text(self):
+        return self._payload if isinstance(self._payload, str) else ""
+
 
 class FakeClient:
     def __init__(self, **kwargs):
@@ -168,3 +172,16 @@ async def test_docker_inventory_discovers_only_well_formed_managed_networks(engi
     assert len(networks) == 1
     assert networks[0].session_digest == digest
     assert networks[0].kind == "session"
+
+
+@pytest.mark.asyncio
+async def test_docker_readiness_requires_engine_ok_response(engine):
+    engine._client.response = FakeResponse(200, "OK")
+    assert await engine.ping() is True
+
+    engine._client.response = FakeResponse(200, "not-ready")
+    assert await engine.ping() is False
+
+    engine._client.response = FakeResponse(503, "unavailable")
+    with pytest.raises(DockerEngineError):
+        await engine.ping()
