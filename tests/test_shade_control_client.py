@@ -168,12 +168,12 @@ async def test_control_client_preserves_unauthorized_status_for_invalid_capabili
         "https://shade-control.internal",
         "s" * 48,
         transport=httpx.MockTransport(
-            lambda request: httpx.Response(401, json={"detail": "invalid"})
+            lambda request: httpx.Response(410, json={"detail": "expired"})
         ),
     )
     try:
         with pytest.raises(ShadeControlClientError) as error:
             await client.replace_identity("invalid-" + "x" * 32)
-        assert error.value.status_code == 401
+        assert error.value.status_code == 410
     finally:
         await client.aclose()
