@@ -235,3 +235,16 @@
 
 
 - Follow-up test review found the new `faostat_csv` case also needed to be present in the service fixture map (not only the parameter list). Added it in commit `23b8428bb3e3b832e19531706bd5c11942e721d2`; exact-head CI is still pending.
+
+
+
+## Satori Shade security audit — first remediation batch (31 December 2026)
+
+- Rechecked the independent audit against current PR #2 head `52867ceaee6de062874f968903e95d22f572cacd`. The USTAR archive writer is already corrected to `mode="w", format=tarfile.USTAR_FORMAT`; that finding is not a current defect.
+- Replaced the split Redis `SET NX PX` + `INCR` lease acquisition with one Lua operation that allocates the epoch only after confirming the lease key is free. Lease values now bind the random owner token to its epoch; renew, ownership checks and release compare that complete value. Ownership checks also require at least 5 seconds of remaining TTL.
+- Gave each session lease its own fencing counter (`:session:{digest}:fence`) instead of sharing the controller counter. Added/updated regression tests for atomic acquisition, ownership and distinct fencing domains.
+- Changed Compose Redis to AOF persistence (`appendfsync everysec`), `noeviction`, and a persistent `/data` volume. Redis write failures under memory pressure remain fail-closed; production monitoring/capacity planning is required. AOF everysec is not a substitute for a durable fencing authority during asynchronous Redis failover.
+- Commits: `f7a968ef5fd270ec235a975f70f90081992addda`, `147bf94c0546b9566a5482e19dd201dfb08402de`, `cc11991166a335ab997073ae7d5645805bb2e226`, `ba48e786f4726f1ae945d28ff664a05c9b6b9757`.
+- Exact current PR head: `ba48e786f4726f1ae945d28ff664a05c9b6b9757`. GitHub returned no workflow runs or status checks for this exact head; tests have not been executed locally. Do not mark this batch CI-validated.
+- Still open: true Docker-boundary fencing proxy; independent non-label-derived browser control secret; Janitor/session-operation mutual exclusion and bounded revoke drain; rollback/reconciliation; Docker ID-based CAS and inventory quarantine; readiness lease checks and other medium-priority hardening. Keep one controller replica; do not claim that Redis-side fencing closes Docker TOCTOU.
+- PR #2 remains open, Draft, and unmerged.
