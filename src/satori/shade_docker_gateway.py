@@ -18,7 +18,7 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, contextmanager
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -213,7 +213,8 @@ class ShadeDockerGatewayClient:
             },
             headers={
                 "X-Shade-Gateway-Token": self._secret,
-                "X-Shade-Controller-Lease": controller_lease,\n                "X-Shade-Session-Lease": session_lease,
+                "X-Shade-Controller-Lease": controller_lease,
+                "X-Shade-Session-Lease": session_lease,
                 "X-Shade-Session-Digest": digest,
             },
             timeout=httpx.Timeout(30.0, connect=2.0),
