@@ -67,6 +67,8 @@ class ManagedRuntime:
     expires_at: float
     browser_running: bool = True
     gateway_running: bool = True
+    gateway_id: str = ""
+    browser_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +77,7 @@ class ManagedNetwork:
     name: str
     kind: str
     expires_at: float
+    network_id: str = ""
 
 
 class ShadeContainerEngine(Protocol):
@@ -322,7 +325,11 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._engine.remove_container(name)
+                    await self._engine.remove_container(
+                        runtime.browser_id if name == runtime.browser_name and runtime.browser_id
+                        else runtime.gateway_id if name == runtime.gateway_name and runtime.gateway_id
+                        else name
+                    )
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
@@ -332,7 +339,13 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._engine.remove_network(name)
+                    await self._engine.remove_network(
+                        name if name not in {runtime.network_name, runtime.egress_network_name}
+                        else (
+                            runtime.network_id if name == runtime.network_name and runtime.network_id
+                            else name
+                        )
+                    )
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
@@ -386,7 +399,7 @@ class ShadeSessionOrchestrator:
         ]
         if len(matches) != 1:
             raise ShadeRuntimeError("Shade browser runtime is missing or ambiguous")
-        return matches[0].browser_name
+        return matches[0].browser_id or matches[0].browser_name
 
     async def stop(
         self,
@@ -533,7 +546,7 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._engine.remove_network(network.name)
+                    await self._engine.remove_network(network.network_id or network.name)
                 except Exception:
                     # A partially-created/attached network is retried on the next pass.
                     continue
