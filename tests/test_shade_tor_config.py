@@ -97,6 +97,8 @@ def test_tor_entrypoint_uses_bounded_no_follow_bridge_file_reader():
     assert "stat.S_ISREG(metadata.st_mode)" in entrypoint
     assert "_MAX_BRIDGE_BYTES = 8_192" in entrypoint
     assert "len(chunks) > _MAX_BRIDGE_BYTES" in entrypoint
+    assert "_BRIDGE_WAIT_SECONDS = 10.0" in entrypoint
+    assert "while not bridges" in entrypoint
 
 
 def test_tor_entrypoint_rejects_custom_bridge_path_before_cleanup():
