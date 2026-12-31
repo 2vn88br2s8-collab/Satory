@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import pytest
@@ -5,6 +6,19 @@ import pytest
 from satory.shade_controller import ShadeControllerError, ShadeSessionController
 from satory.shadow_redis import ShadowSession
 from satory.shade_runtime import ShadeRuntime
+
+
+class FakeLease:
+    fencing_token = 1
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+    async def assert_owned(self):
+        return None
 
 
 @dataclass
@@ -15,6 +29,9 @@ class FakeBroker:
 
     def __post_init__(self):
         self.revoked = []
+
+    def controller_lease(self):
+        return FakeLease()
 
     def create(self):
         return self.token, ShadowSession(1900.0)
@@ -65,7 +82,7 @@ def runtime(token):
 
 
 @pytest.mark.asyncio
-async def test_controller_create_provisions_runtime_after_capability_creation():
+async def test_controller_create_provisions_runtime_under_distributed_lease():
     broker, orchestrator = FakeBroker(), FakeOrchestrator()
     token, session = await ShadeSessionController(broker, orchestrator).create()
     assert token == "new-token"
@@ -123,3 +140,19 @@ async def test_controller_reports_pending_cleanup_after_capability_revocation():
     with pytest.raises(ShadeControllerError, match="cleanup pending"):
         await ShadeSessionController(broker, orchestrator).revoke("old-token")
     assert broker.revoked == ["old-token"]
+
+
+@pytest.mark.asyncio
+async def test_controller_fails_closed_when_lease_is_lost_before_mutation():
+    class LostLease(FakeLease):
+        async def assert_owned(self):
+            raise RuntimeError("lease lost")
+
+    class LostBroker(FakeBroker):
+        def controller_lease(self):
+            return LostLease()
+
+    broker, orchestrator = LostBroker(), FakeOrchestrator()
+    with pytest.raises(ShadeControllerError, match="lease unavailable"):
+        await ShadeSessionController(broker, orchestrator).create()
+    assert orchestrator.calls == []
