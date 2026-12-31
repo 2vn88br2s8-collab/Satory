@@ -126,6 +126,8 @@ def _load_tor_entrypoint(monkeypatch):
         Path(__file__).resolve().parents[1]
         / "infra" / "shade" / "tor" / "tor_entrypoint.py"
     )
+    source_root = Path(__file__).resolve().parents[1] / "src" / "satori"
+    monkeypatch.syspath_prepend(str(source_root))
     monkeypatch.syspath_prepend(str(entrypoint_path.parent))
     spec = importlib.util.spec_from_file_location(
         "satori_shade_tor_entrypoint_test", entrypoint_path
