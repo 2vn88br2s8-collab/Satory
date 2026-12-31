@@ -227,13 +227,12 @@ class ShadeSessionController:
                     await controller_lease.assert_owned()
                     await lease.assert_owned()
                     await lease.assert_owned()
-                    with shade_docker_fencing_context(
-                        controller_lease, lease,
-                        hashlib.sha256(token.encode("ascii")).hexdigest(),
-                    ):
-                        container, transport = await self._browser(token)
-                        await lease.assert_owned()
-                        result = await operation(container, transport)
+                    digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+                    with shade_docker_fencing_context(controller_lease, lease, digest):
+                        with shade_docker_session_context(lease, digest):
+                            container, transport = await self._browser(token)
+                            await lease.assert_owned()
+                            result = await operation(container, transport)
                     await controller_lease.assert_owned()
                     await lease.assert_owned()
                     return result
