@@ -363,8 +363,6 @@ class ShadeSessionOrchestrator:
                     )
                 except ShadeRuntimeLeaseError:
                     raise
-                except ShadeRuntimeLeaseError:
-                    raise
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
@@ -378,6 +376,8 @@ class ShadeSessionOrchestrator:
                     await assert_owned()
                 try:
                     await self._engine.remove_network(network_ids.get(kind) or name)
+                except ShadeRuntimeLeaseError:
+                    raise
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
