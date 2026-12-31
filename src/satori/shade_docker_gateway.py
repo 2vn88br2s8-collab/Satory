@@ -58,7 +58,7 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
     if parsed.scheme or parsed.netloc or parsed.fragment or not parsed.path.startswith("/"):
         raise HTTPException(400, "Invalid Docker target")
     path = unquote(parsed.path)
-    if "\\x00" in path or "\\\\" in path or any(part in {".", ".."} for part in path.split("/")):
+    if "\x00" in path or "\\" in path or any(part in {".", ".."} for part in path.split("/")):
         raise HTTPException(400, "Invalid Docker target")
     if path.startswith("/v1.") or path.startswith("/_"):
         raise HTTPException(403, "Unversioned or caller-versioned Docker routes are blocked")
@@ -69,21 +69,21 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         allowed = method == "POST"
     elif path == "/networks":
         allowed = method == "GET"
-    elif re.fullmatch(r"/networks/[0-9a-f]{12,64}", path):
+    elif re.fullmatch(r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})", path):
         allowed = method in {"GET", "DELETE"}
-    elif re.fullmatch(r"/networks/[0-9a-f]{12,64}/connect", path):
+    elif re.fullmatch(r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})/connect", path):
         allowed = method == "POST"
     elif path == "/containers/create":
         allowed = method == "POST"
     elif path == "/containers/json":
         allowed = method == "GET"
-    elif re.fullmatch(r"/containers/[0-9a-f]{12,64}/json", path):
+    elif re.fullmatch(r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/json", path):
         allowed = method == "GET"
-    elif re.fullmatch(r"/containers/[0-9a-f]{12,64}/(start|stop|kill)", path):
+    elif re.fullmatch(r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/(start|stop|kill)", path):
         allowed = method == "POST"
-    elif re.fullmatch(r"/containers/[0-9a-f]{12,64}/archive", path):
+    elif re.fullmatch(r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/archive", path):
         allowed = method in {"GET", "PUT"}
-    elif re.fullmatch(r"/containers/[0-9a-f]{12,64}", path):
+    elif re.fullmatch(r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})", path):
         allowed = method in {"GET", "DELETE"}
     else:
         allowed = False
