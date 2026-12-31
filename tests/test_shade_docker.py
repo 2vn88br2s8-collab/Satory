@@ -561,3 +561,48 @@ async def test_docker_container_inventory_rejects_ambiguous_multiple_names(engin
 
     with pytest.raises(DockerEngineError, match="invalid name"):
         await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_noncanonical_name_path(engine):
+    digest = "5" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["//satori-shade-browser-" + digest[:24]],
+            "State": "running",
+            "Status": "Up 1 minute (healthy)",
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid name"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_requires_canonical_running_status(engine):
+    digest = "6" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["/satori-shade-browser-" + digest[:24]],
+            "State": "running",
+            "Status": "unknown",
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    managed = await engine.list_managed()
+    assert len(managed) == 1
+    assert managed[0].browser_running is False
