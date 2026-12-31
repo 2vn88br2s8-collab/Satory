@@ -83,7 +83,7 @@ async def test_guard_rejects_clearnet_without_opening_tor(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("request", "expected_reply"),
+    ("socks_frame", "expected_reply"),
     [
         (b"\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00", 7),
         (b"\x05\x01\x00\x01\x7f\x00\x00\x01\x01\xbb", 8),
@@ -91,7 +91,7 @@ async def test_guard_rejects_clearnet_without_opening_tor(monkeypatch):
     ],
 )
 async def test_guard_rejects_unsupported_socks_commands_addresses_and_ports(
-    monkeypatch, request: bytes, expected_reply: int
+    monkeypatch, socks_frame: bytes, expected_reply: int
 ):
     async def forbidden_connection(*args, **kwargs):
         raise AssertionError("unsupported request must not reach Tor")
@@ -100,7 +100,7 @@ async def test_guard_rejects_unsupported_socks_commands_addresses_and_ports(
     writer = RecordingWriter()
 
     await guard.handle_client(
-        reader_for(b"\x05\x01\x00" + request),
+        reader_for(b"\x05\x01\x00" + socks_frame),
         writer,
         allowed_cidr="172.30.80.0/28",
     )
