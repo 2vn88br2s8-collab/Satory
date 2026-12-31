@@ -761,6 +761,7 @@ def create_shade_docker_gateway_app(
             raise HTTPException(409, "Session lease is stale")
         request_name = "-"
         staged = False
+        relay_completed = False
 
         async def engine_request(engine_method: str, engine_path: str, *, json_body=None,
                                  content=None, headers=None, stream=False):
@@ -836,7 +837,7 @@ def create_shade_docker_gateway_app(
             return bytes(output)
 
         async def execute_browser_relay() -> dict:
-            nonlocal request_name, staged
+            nonlocal request_name, staged, relay_completed
             # Bind the requested container to the digest before allowing exec.
             inspected = await engine_request(
                 "GET", f"containers/{quote(container_id, safe='')}/json"
@@ -881,6 +882,7 @@ def create_shade_docker_gateway_app(
                 raise RuntimeError("Browser agent returned invalid data") from exc
             if not isinstance(result, dict) or "error" in result:
                 raise RuntimeError("Browser agent rejected operation")
+            relay_completed = True
             return result
 
         try:
@@ -892,7 +894,7 @@ def create_shade_docker_gateway_app(
         except Exception as exc:
             raise HTTPException(502, "Browser relay operation failed") from exc
         finally:
-            if staged and request_name != "-":
+            if staged and not relay_completed and request_name != "-":
                 # Best effort: the fixed relay normally unlinks the file itself.
                 try:
                     await asyncio.wait_for(
