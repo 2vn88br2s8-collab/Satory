@@ -831,3 +831,72 @@ def test_gateway_requires_tor_firewall_cidr_to_match_actual_session_network():
     assert not _gateway_cidr_matches_session_network(
         payload, ambiguous_ipam, session_digest=digest
     )
+
+
+def _valid_shade_network_inspection(role: str, digest: str) -> dict:
+    network = _valid_shade_network_payload(role, digest)
+    inspected = {
+        "Name": network["Name"],
+        "Driver": network["Driver"],
+        "Internal": network["Internal"],
+        "Attachable": network["Attachable"],
+        "EnableIPv6": network["EnableIPv6"],
+        "Labels": network["Labels"],
+    }
+    if role == "session":
+        inspected["IPAM"] = {
+            "Driver": "default",
+            "Config": [{"Subnet": "172.30.0.0/28", "Gateway": "172.30.0.1"}],
+        }
+    else:
+        inspected["IPAM"] = {"Driver": "default", "Config": []}
+    return inspected
+
+
+@pytest.mark.parametrize("role", ["session", "egress"])
+def test_gateway_accepts_only_inspected_session_network_policy(role):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _gateway_network_matches_session_policy
+
+    digest = "f" * 64
+    network = _valid_shade_network_inspection(role, digest)
+    assert _gateway_network_matches_session_policy(
+        network, session_digest=digest, kind=role
+    )
+    for field, value in (
+        ("Driver", "host"),
+        ("Internal", role == "egress"),
+        ("Attachable", True),
+        ("EnableIPv6", True),
+    ):
+        changed = deepcopy(network)
+        changed[field] = value
+        assert not _gateway_network_matches_session_policy(
+            changed, session_digest=digest, kind=role
+        )
+    changed = deepcopy(network)
+    changed["Labels"]["io.satori.shade.kind"] = "other"
+    assert not _gateway_network_matches_session_policy(
+        changed, session_digest=digest, kind=role
+    )
+
+
+def test_gateway_rejects_session_network_with_invalid_inspected_ipam():
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _gateway_network_matches_session_policy
+
+    digest = "f" * 64
+    network = _valid_shade_network_inspection("session", digest)
+    for subnet in ("172.30.0.1/28", "172.31.0.0/28", "172.30.0.0/24", "0.0.0.0/0"):
+        changed = deepcopy(network)
+        changed["IPAM"]["Config"][0]["Subnet"] = subnet
+        assert not _gateway_network_matches_session_policy(
+            changed, session_digest=digest, kind="session"
+        )
+    changed = deepcopy(network)
+    changed["IPAM"]["Config"].append({"Subnet": "172.30.0.16/28"})
+    assert not _gateway_network_matches_session_policy(
+        changed, session_digest=digest, kind="session"
+    )

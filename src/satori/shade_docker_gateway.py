@@ -351,6 +351,65 @@ def _valid_network_create_payload(payload: object, *, session_digest: str) -> bo
     return True
 
 
+def _gateway_network_matches_session_policy(
+    network_data: object,
+    *,
+    session_digest: str,
+    kind: str,
+) -> bool:
+    """Validate Docker's inspected network, not only the caller's create payload."""
+    if not isinstance(network_data, dict) or kind not in {"session", "egress"}:
+        return False
+    suffix = session_digest[:24]
+    expected_name = (
+        f"satori-shade-net-{suffix}"
+        if kind == "session"
+        else f"satori-shade-egress-{suffix}"
+    )
+    labels = network_data.get("Labels")
+    if (
+        network_data.get("Name") != expected_name
+        or network_data.get("Driver") != "bridge"
+        or network_data.get("Internal") is not (kind == "session")
+        or network_data.get("Attachable") is not False
+        or network_data.get("EnableIPv6") is not False
+        or not isinstance(labels, dict)
+        or set(labels) != {
+            "io.satori.shade.managed",
+            "io.satori.shade.session",
+            "io.satori.shade.expires-at",
+            "io.satori.shade.kind",
+        }
+        or not _owned_session_labels(labels, session_digest)
+        or labels.get("io.satori.shade.kind") != kind
+        or not re.fullmatch(
+            r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires-at", ""))
+        )
+    ):
+        return False
+    if kind == "egress":
+        return True
+    ipam = network_data.get("IPAM")
+    configs = ipam.get("Config") if isinstance(ipam, dict) else None
+    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
+        return False
+    try:
+        subnet = ipaddress.ip_network(configs[0]["Subnet"], strict=True)
+        gateway = configs[0].get("Gateway")
+        gateway_address = ipaddress.ip_address(gateway) if gateway else None
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (
+        subnet.version == 4
+        and subnet.prefixlen == 28
+        and subnet.subnet_of(ipaddress.ip_network("172.30.0.0/16"))
+        and (gateway_address is None or (
+            gateway_address.version == 4 and gateway_address in subnet
+            and gateway_address not in {subnet.network_address, subnet.broadcast_address}
+        ))
+    )
+
+
 def _gateway_cidr_matches_session_network(
     payload: object,
     network_data: object,
@@ -362,11 +421,8 @@ def _gateway_cidr_matches_session_network(
         return False
     suffix = session_digest[:24]
     labels = network_data.get("Labels")
-    if (
-        network_data.get("Name") != f"satori-shade-net-{suffix}"
-        or not _owned_session_labels(labels, session_digest)
-        or not isinstance(labels, dict)
-        or labels.get("io.satori.shade.kind") != "session"
+    if not _gateway_network_matches_session_policy(
+        network_data, session_digest=session_digest, kind="session"
     ):
         return False
     env = payload.get("Env")
@@ -811,11 +867,26 @@ def create_shade_docker_gateway_app(
                     )
                 ):
                     raise HTTPException(403, "Container creation violates the Shade sandbox policy")
+                session_network = f"satori-shade-net-{x_shade_session_digest[:24]}"
+                session_network_data = await require_network(session_network)
+                if not _gateway_network_matches_session_policy(
+                    session_network_data,
+                    session_digest=x_shade_session_digest,
+                    kind="session",
+                ):
+                    raise HTTPException(403, "Session network inspection violates Shade policy")
                 if container_name == expected_names[1]:
-                    session_network = f"satori-shade-net-{x_shade_session_digest[:24]}"
-                    network_data = await require_network(session_network)
+                    egress_network = f"satori-shade-egress-{x_shade_session_digest[:24]}"
+                    egress_network_data = await require_network(egress_network)
+                    if not _gateway_network_matches_session_policy(
+                        egress_network_data,
+                        session_digest=x_shade_session_digest,
+                        kind="egress",
+                    ):
+                        raise HTTPException(403, "Tor egress network inspection violates Shade policy")
                     if not _gateway_cidr_matches_session_network(
-                        payload, network_data, session_digest=x_shade_session_digest
+                        payload, session_network_data,
+                        session_digest=x_shade_session_digest,
                     ):
                         raise HTTPException(
                             403, "Tor firewall CIDR does not match the session network"
