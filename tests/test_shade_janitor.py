@@ -24,14 +24,17 @@ class FakeOrchestrator:
     def __init__(self, *, fail=False):
         self.fail = fail
         self.calls = []
+        self.session_lease_provider = None
 
-    async def cleanup_incomplete(self, *, assert_owned=None):
+    async def cleanup_incomplete(self, *, assert_owned=None, session_lease_provider=None):
+        self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
         self.calls.append("incomplete")
         return 1
 
-    async def cleanup_expired(self, *, assert_owned=None):
+    async def cleanup_expired(self, *, assert_owned=None, session_lease_provider=None):
+        self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
         self.calls.append("expired")
@@ -39,7 +42,8 @@ class FakeOrchestrator:
             raise RuntimeError("docker unavailable")
         return 2
 
-    async def cleanup_inactive(self, is_digest_active, *, assert_owned=None):
+    async def cleanup_inactive(self, is_digest_active, *, assert_owned=None, session_lease_provider=None):
+        self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
         self.calls.append("inactive")
@@ -71,6 +75,21 @@ async def test_janitor_reconciles_expired_inactive_and_orphan_resources_under_le
     assert result.orphan_networks_removed == 3
     assert orchestrator.calls == ["incomplete", "expired", "inactive", "orphans"]
     assert janitor.last_pass_failed is False
+
+
+@pytest.mark.asyncio
+async def test_janitor_passes_session_lease_provider_to_runtime_cleanup():
+    orchestrator = FakeOrchestrator()
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, lease_provider, is_digest_active,
+        session_lease_provider=lambda _digest: FakeLease(),
+        interval_seconds=10,
+    )
+
+    await janitor.run_once()
+
+    assert orchestrator.session_lease_provider is not None
+    assert orchestrator.session_lease_provider("a" * 64).__class__ is FakeLease
 
 
 @pytest.mark.asyncio
