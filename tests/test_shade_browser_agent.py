@@ -98,3 +98,22 @@ def test_chromium_startup_diagnostics_are_bounded_and_safe_for_empty_logs():
     detail = _chromium_stderr_tail(io.BytesIO(content), limit=128)
     assert len(detail) <= 128
     assert detail.endswith("Chromium failed to start")
+
+
+
+def test_ci_browser_container_matches_production_isolation():
+    from pathlib import Path
+
+    workflow = (
+        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
+    ).read_text(encoding="utf-8")
+    for setting in (
+        "--read-only",
+        "--init",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges:true",
+        "--memory 1g",
+        "--cpus 1",
+        "--pids-limit 256",
+    ):
+        assert setting in workflow
