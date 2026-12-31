@@ -77,6 +77,9 @@ def chromium_arguments(chromium: str, profile: str) -> list[str]:
         "--proxy-server=socks5://shade-tor:9050",
         "--proxy-bypass-list=<-loopback>",
         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor",
+        # Docker already supplies the outer per-session isolation boundary;
+        # Chromium user namespaces are unavailable on standard hosted CI runners.
+        "--no-sandbox",
         "--disable-setuid-sandbox",
         "--no-zygote",
         "--disable-dev-shm-usage",
