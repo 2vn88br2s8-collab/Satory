@@ -156,6 +156,8 @@ async def test_inventory_includes_gateway_only_partial_runtime(engine):
         200,
         [{
             "Names": ["/satori-shade-tor-" + digest[:24]],
+            "State": "running",
+            "Status": "Up 1 minute (healthy)",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
@@ -325,3 +327,37 @@ async def test_docker_network_inventory_skips_malformed_label_types(engine):
     )
 
     assert await engine.list_managed_networks() == []
+
+
+
+@pytest.mark.asyncio
+async def test_docker_inventory_marks_exited_or_unhealthy_containers_incomplete(engine):
+    digest = "f" * 64
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+    }
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Names": ["/satori-shade-tor-" + digest[:24]],
+                "State": "exited",
+                "Status": "Exited (1) 2 minutes ago",
+                "Labels": {**labels, "io.satori.shade.kind": "gateway"},
+            },
+            {
+                "Names": ["/satori-shade-browser-" + digest[:24]],
+                "State": "running",
+                "Status": "Up 1 minute (unhealthy)",
+                "Labels": {**labels, "io.satori.shade.kind": "browser"},
+            },
+        ],
+    )
+
+    managed = await engine.list_managed()
+
+    assert len(managed) == 1
+    assert managed[0].gateway_running is False
+    assert managed[0].browser_running is False
