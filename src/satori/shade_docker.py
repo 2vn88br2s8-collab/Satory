@@ -309,7 +309,10 @@ class ShadeDockerEngine:
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
                 raise DockerEngineError("Shade container inventory has an invalid expiry")
-            name = names[0].lstrip("/")
+            raw_name = names[0]
+            if not raw_name.startswith("/") or raw_name.count("/") != 1:
+                raise DockerEngineError("Shade container inventory has an invalid name")
+            name = raw_name[1:]
             suffix = digest[:24]
             expected_prefix = (
                 "satori-shade-browser-" if kind == "browser" else "satori-shade-tor-"
@@ -339,6 +342,7 @@ class ShadeDockerEngine:
             running = (
                 state == "running"
                 and isinstance(status, str)
+                and status.startswith("Up ")
                 and "(unhealthy)" not in status.lower()
             )
             item["gateway_running" if kind == "gateway" else "browser_running"] = running
