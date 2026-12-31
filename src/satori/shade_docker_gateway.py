@@ -234,6 +234,15 @@ class GatewayConfigError(RuntimeError):
     pass
 
 
+def _owned_session_labels(labels: object, session_digest: str) -> bool:
+    """Accept only resources explicitly managed for this exact session digest."""
+    return (
+        isinstance(labels, dict)
+        and labels.get("io.satori.shade.managed") == "true"
+        and labels.get("io.satori.shade.session") == session_digest
+    )
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
@@ -422,11 +431,7 @@ def create_shade_docker_gateway_app(
 
         try:
             def owned_labels(labels: object) -> bool:
-                return (
-                    isinstance(labels, dict)
-                    and labels.get("io.satori.shade.managed") == "true"
-                    and labels.get("io.satori.shade.session") == x_shade_session_digest
-                )
+                return _owned_session_labels(labels, x_shade_session_digest)
     
             async def require_container(container_ref: str) -> None:
                 if not re.fullmatch(
