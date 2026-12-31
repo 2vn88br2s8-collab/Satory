@@ -8,9 +8,14 @@ from __future__ import annotations
 import hmac
 from typing import Annotated
 
+from pydantic import BaseModel, SecretStr
 from fastapi import APIRouter, Header, HTTPException, Response, status
 
 from satori.shade_controller import ShadeControllerError, ShadeSessionController
+
+
+class CapabilityInput(BaseModel):
+    capability: SecretStr
 
 
 def create_shade_control_router(
@@ -45,13 +50,15 @@ def create_shade_control_router(
 
     @router.post("/sessions/identity")
     async def replace_identity(
-        capability: str,
+        payload: CapabilityInput,
         response: Response,
         authorization: Annotated[str | None, Header()] = None,
     ) -> dict[str, object]:
         authorize(authorization)
         try:
-            token, session = await controller.replace_identity(capability)
+            token, session = await controller.replace_identity(
+                payload.capability.get_secret_value()
+            )
         except ShadeControllerError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         response.headers["Cache-Control"] = "no-store"
@@ -60,13 +67,13 @@ def create_shade_control_router(
 
     @router.delete("/sessions")
     async def revoke_session(
-        capability: str,
+        payload: CapabilityInput,
         response: Response,
         authorization: Annotated[str | None, Header()] = None,
     ) -> Response:
         authorize(authorization)
         try:
-            await controller.revoke(capability)
+            await controller.revoke(payload.capability.get_secret_value())
         except ShadeControllerError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         response.headers["Cache-Control"] = "no-store"
