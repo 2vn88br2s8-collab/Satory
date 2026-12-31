@@ -1108,7 +1108,7 @@ def test_gateway_system_inventory_exposes_only_strictly_owned_shade_resources(re
     }
 
     assert _filter_managed_listing(
-        [valid, unmanaged], resource_kind=resource_kind
+        [valid, unmanaged, {**valid, "Labels": None}], resource_kind=resource_kind
     ) == [valid]
     with pytest.raises(ValueError, match="name violates Shade policy"):
         _filter_managed_listing([wrong_name], resource_kind=resource_kind)
