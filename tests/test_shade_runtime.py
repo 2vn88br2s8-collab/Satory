@@ -519,3 +519,49 @@ async def test_orphan_network_cleanup_stops_after_controller_lease_loss():
 
     assert names[0] not in engine.networks
     assert names[1] in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_runtime_provisioning_stops_after_controller_lease_loss():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    checks = 0
+
+    async def assert_owned():
+        nonlocal checks
+        checks += 1
+        if checks == 4:
+            raise RuntimeError("controller lease lost")
+
+    with pytest.raises(ShadeRuntimeError, match="network provisioning failed"):
+        await orchestrator.start(
+            "lease-lost-create", 1900.0, assert_owned=assert_owned
+        )
+
+    # The confirmed session network is left for the next leased janitor pass.
+    assert len(engine.networks) == 1
+    assert next(iter(engine.networks)).startswith("satori-shade-net-")
+    assert engine.gateways == {}
+    assert engine.browsers == {}
+
+
+@pytest.mark.asyncio
+async def test_runtime_identity_rotation_checks_lease_before_replacing_old_runtime():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    old = await orchestrator.start("old-identity", 1900.0)
+    checks = 0
+
+    async def assert_owned():
+        nonlocal checks
+        checks += 1
+        if checks == 3:
+            raise RuntimeError("controller lease lost")
+
+    with pytest.raises(RuntimeError, match="controller lease lost"):
+        await orchestrator.replace_identity(
+            "old-identity", "new-identity", 1900.0, assert_owned=assert_owned
+        )
+
+    assert old.browser_name in engine.browsers
+    assert old.gateway_name in engine.gateways
