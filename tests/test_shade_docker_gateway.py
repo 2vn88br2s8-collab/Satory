@@ -927,3 +927,13 @@ def test_gateway_rejects_malformed_or_ambiguous_upstream_content_length(value):
 
     with pytest.raises(ValueError, match="content length is invalid"):
         _content_length_exceeds_limit(value, 1024)
+
+
+def test_gateway_operation_admission_prunes_expired_entries_and_rejects_reused_ids():
+    from satori.shade_docker_gateway import _OPERATION_BEGIN
+
+    assert _OPERATION_BEGIN.count("ZREMRANGEBYSCORE") == 1
+    assert _OPERATION_BEGIN.count("ZSCORE") == 1
+    assert _OPERATION_BEGIN.count("'NX'") == 2
+    assert "KEYS[3]" in _OPERATION_BEGIN and "KEYS[4]" in _OPERATION_BEGIN
+    assert "redis.call('ZREM', KEYS[3], ARGV[3])" in _OPERATION_BEGIN
