@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import httpx
 
-from satori.shade_runtime import ManagedRuntime, ShadeRuntimeError
+from satori.shade_runtime import ManagedNetwork, ManagedRuntime, ShadeRuntimeError
 
 
 class DockerEngineError(ShadeRuntimeError):
@@ -233,3 +233,45 @@ class ShadeDockerEngine:
             )
             for digest, item in grouped.items()
         ]
+
+    async def list_managed_networks(self) -> list[ManagedNetwork]:
+        """Inventory only networks carrying the private Shade management labels."""
+        filters = quote('{"label":["io.satori.shade.managed=true"]}', safe="")
+        response = await self._request(
+            "GET", f"/networks?filters={filters}", expected={200}
+        )
+        try:
+            rows = response.json()
+        except ValueError as exc:
+            raise DockerEngineError("Docker Engine returned invalid network inventory") from exc
+        if not isinstance(rows, list):
+            raise DockerEngineError("Docker Engine returned invalid network inventory")
+
+        managed: list[ManagedNetwork] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            labels = row.get("Labels")
+            if not isinstance(labels, dict):
+                continue
+            if labels.get("io.satori.shade.managed") != "true":
+                continue
+            digest = labels.get("io.satori.shade.session", "")
+            kind = labels.get("io.satori.shade.kind", "")
+            name = row.get("Name", "")
+            expiry = labels.get("io.satori.shade.expires-at", "")
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                continue
+            suffix = digest[:24]
+            expected = {
+                "session": f"satori-shade-net-{suffix}",
+                "egress": f"satori-shade-egress-{suffix}",
+            }
+            if kind not in expected or name != expected[kind]:
+                continue
+            try:
+                expires_at = float(int(expiry))
+            except (TypeError, ValueError):
+                continue
+            managed.append(ManagedNetwork(digest, name, kind, expires_at))
+        return managed
