@@ -11,7 +11,10 @@ from satori.shadow_redis import (
     ShadowSessionError,
 )
 from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
-from satori.shade_browser_transport import ShadeDockerBrowserTransport
+from satori.shade_browser_transport import (
+    ShadeBrowserTransportError,
+    ShadeDockerBrowserTransport,
+)
 
 
 class ShadeControllerError(RuntimeError):
@@ -134,29 +137,35 @@ class ShadeSessionController:
             raise ShadeControllerError("Shade browser runtime is unavailable") from exc
         return container, self._browser_transport
 
+    async def _browser_call(self, operation):
+        try:
+            return await operation
+        except ShadeBrowserTransportError as exc:
+            raise ShadeControllerError("Shade browser operation failed") from exc
+
     async def browser_tabs(self, token: str) -> dict:
         container, transport = await self._browser(token)
-        return await transport.list_tabs(container)
+        return await self._browser_call(transport.list_tabs(container))
 
     async def browser_create_tab(self, token: str) -> dict:
         container, transport = await self._browser(token)
-        return await transport.create_tab(container)
+        return await self._browser_call(transport.create_tab(container))
 
     async def browser_navigate(self, token: str, target_id: str, url: str) -> dict:
         container, transport = await self._browser(token)
-        return await transport.navigate(container, target_id, url)
+        return await self._browser_call(transport.navigate(container, target_id, url))
 
     async def browser_screenshot(self, token: str, target_id: str) -> bytes:
         container, transport = await self._browser(token)
-        return await transport.screenshot(container, target_id)
+        return await self._browser_call(transport.screenshot(container, target_id))
 
     async def browser_input(self, token: str, target_id: str, action: dict) -> dict:
         container, transport = await self._browser(token)
-        return await transport.send_input(container, target_id, action)
+        return await self._browser_call(transport.send_input(container, target_id, action))
 
     async def browser_close_tab(self, token: str, target_id: str) -> dict:
         container, transport = await self._browser(token)
-        return await transport.close_tab(container, target_id)
+        return await self._browser_call(transport.close_tab(container, target_id))
 
     async def revoke(self, token: str) -> bool:
         async with self._lock:
