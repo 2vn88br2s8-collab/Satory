@@ -157,3 +157,54 @@ def test_production_shade_controller_url_must_use_https():
             shade_control_url="http://127.0.0.1:8081",
             shade_control_secret=SecretStr("s" * 48),
         )
+
+
+def test_production_shade_gateway_requires_https_and_mutual_tls_identity():
+    from pydantic import SecretStr
+
+    common = {
+        "environment": "production",
+        "redis_url": "redis://localhost:6379/0",
+        "shade_docker_gateway_secret": SecretStr("g" * 48),
+    }
+    with pytest.raises(ValidationError, match="HTTPS"):
+        Settings(
+            _env_file=None,
+            **common,
+            shade_docker_gateway_url="http://shade-gateway.internal:8765",
+        )
+    with pytest.raises(ValidationError, match="trusted CA"):
+        Settings(
+            _env_file=None,
+            **common,
+            shade_docker_gateway_url="https://shade-gateway.internal:8765",
+        )
+    with pytest.raises(ValidationError, match="client identity"):
+        Settings(
+            _env_file=None,
+            **common,
+            shade_docker_gateway_url="https://shade-gateway.internal:8765",
+            shade_docker_gateway_ca_file="/run/secrets/gateway-ca.pem",
+        )
+
+    configured = Settings(
+        _env_file=None,
+        **common,
+        shade_docker_gateway_url="https://shade-gateway.internal:8765",
+        shade_docker_gateway_ca_file="/run/secrets/gateway-ca.pem",
+        shade_docker_gateway_client_cert_file="/run/secrets/controller.crt",
+        shade_docker_gateway_client_key_file="/run/secrets/controller.key",
+    )
+    assert configured.shade_docker_gateway_url.startswith("https://")
+
+
+def test_shade_gateway_client_certificate_and_key_must_be_paired():
+    from pydantic import SecretStr
+
+    with pytest.raises(ValidationError, match="must be paired"):
+        Settings(
+            _env_file=None,
+            shade_docker_gateway_url="http://shade-gateway:8765",
+            shade_docker_gateway_secret=SecretStr("g" * 48),
+            shade_docker_gateway_client_cert_file="/tmp/controller.crt",
+        )
