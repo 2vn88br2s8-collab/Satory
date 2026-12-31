@@ -33,7 +33,7 @@ class FakeOrchestrator:
         self.calls.append("incomplete")
         return 1
 
-    async def cleanup_expired(self, *, assert_owned=None, session_lease_provider=None):
+    async def cleanup_expired(self, is_digest_active=None, *, assert_owned=None, session_lease_provider=None):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
