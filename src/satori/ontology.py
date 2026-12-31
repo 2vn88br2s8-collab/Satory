@@ -189,6 +189,10 @@ class OntologyRegistry:
             source.entity_id, target.entity_id
         ):
             raise OntologyError("Relationship endpoint IDs do not match supplied entities")
+        if (record.source_entity_type, record.target_entity_type) != (
+            source.entity_type, target.entity_type
+        ):
+            raise OntologyError("Relationship endpoint types do not match supplied entities")
         if source.entity_type not in relation.source_types:
             raise OntologyError("Source entity type is not allowed for this relationship")
         if target.entity_type not in relation.target_types:
