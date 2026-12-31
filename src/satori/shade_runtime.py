@@ -649,6 +649,8 @@ class ShadeSessionOrchestrator:
                         await self._engine.remove_network(
                             network.network_id or network.name
                         )
+                    except ShadeRuntimeLeaseError:
+                        raise
                     except Exception:
                         # Keep reconciling other resources, but report the incomplete
                         # pass so operators and the next retry can see the failure.
