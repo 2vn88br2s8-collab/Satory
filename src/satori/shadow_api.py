@@ -175,7 +175,7 @@ def create_shade_router(
             )
         try:
             session = await run_in_threadpool(broker.validate, token)
-        except ShadowSessionError as exc:
+        except ShadowSessionError:
             invalid = JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "Shade session is missing or expired"},
