@@ -124,7 +124,10 @@ class ShadeDockerEngine:
             container_id = response.json().get("Id")
         except (AttributeError, ValueError) as exc:
             raise DockerEngineError("Docker Engine returned an invalid container identity") from exc
-        if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+        if (
+                not isinstance(container_id, str)
+                or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+            ):
             raise DockerEngineError("Docker Engine returned an invalid container identity")
         return container_id
 
@@ -221,7 +224,8 @@ class ShadeDockerEngine:
                     "NetworkMode": egress_network, "ReadonlyRootfs": True,
                     "Privileged": False, "CapDrop": ["ALL"],
                     "SecurityOpt": ["no-new-privileges:true"],
-                    "Memory": memory_bytes, "MemorySwap": memory_bytes, "PidsLimit": pids_limit, "Init": True,
+                    "Memory": memory_bytes, "MemorySwap": memory_bytes,
+                    "PidsLimit": pids_limit, "Init": True,
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
