@@ -77,7 +77,8 @@ jobs:
           done
           docker compose ps shade-tor || true
           docker compose logs --no-color shade-tor || true
-          docker inspect satori-shade-tor-dev-1 --format '{{json .State}}' 2>/dev/null || true
+          container_id="$(docker compose ps -q shade-tor)"
+          if [ -n "$container_id" ]; then docker inspect "$container_id" --format '{{json .State}}' || true; fi
           exit 1
       - name: Exercise isolated Chromium and Tor SOCKS policy
         run: |
