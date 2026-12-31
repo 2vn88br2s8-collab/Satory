@@ -25,6 +25,24 @@ class FakeController:
         assert capability == "old-capability-" + "a" * 32
         return True
 
+    async def browser_tabs(self, capability):
+        return {"tabs": []}
+
+    async def browser_create_tab(self, capability):
+        return {"id": "tab-12345678"}
+
+    async def browser_navigate(self, capability, target_id, url):
+        return {"accepted": True}
+
+    async def browser_screenshot(self, capability, target_id):
+        return b"jpeg-data"
+
+    async def browser_input(self, capability, target_id, action):
+        return {"accepted": True}
+
+    async def browser_close_tab(self, capability, target_id):
+        return {"closed": True}
+
 
 def controlled():
     runtime = ShadeRuntime(
@@ -81,6 +99,31 @@ def test_private_control_api_revokes_session():
     )
     assert response.status_code == 204
 
+
+
+def test_private_browser_tabs_require_control_bearer_and_capability():
+    client = make_client()
+    response = client.post(
+        "/internal/v1/shade/browser/tabs",
+        json={"capability": "old-capability-" + "a" * 32},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"tabs": []}
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_private_browser_screenshot_returns_no_store_jpeg():
+    client = make_client()
+    response = client.post(
+        "/internal/v1/shade/browser/screenshot",
+        json={"capability": "old-capability-" + "a" * 32, "target_id": "tab-12345678"},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 200
+    assert response.content == b"jpeg-data"
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["cache-control"] == "no-store"
 
 def test_private_control_api_rejects_short_shared_secret():
     import pytest
