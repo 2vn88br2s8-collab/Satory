@@ -38,6 +38,8 @@ def create_shade_controller_app(
         raise ValueError("private Shade controller requires fixed browser and gateway images")
 
     if getattr(config, "environment", "development").lower() == "production":
+        if not config.shade_docker_gateway_url or not config.shade_docker_gateway_secret:
+            raise ValueError("production Shade controller requires the Docker fencing gateway")
         images = (
             config.shade_runtime_browser_image,
             config.shade_runtime_gateway_image,
@@ -61,7 +63,12 @@ def create_shade_controller_app(
         max_sessions=config.shade_runtime_max_sessions,
     )
     browser_client = browser_transport or ShadeDockerBrowserTransport(
-        config.shade_docker_socket_path
+        config.shade_docker_socket_path,
+        gateway_url=config.shade_docker_gateway_url,
+        gateway_secret=(
+            config.shade_docker_gateway_secret.get_secret_value()
+            if config.shade_docker_gateway_secret else None
+        ),
     )
     controller = ShadeSessionController(session_broker, orchestrator, browser_client)
 
