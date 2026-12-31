@@ -1,6 +1,6 @@
 # Satori Shade Docker fencing gateway
 
-Status: implementation foundation only; not connected to the controller yet.
+Status: adapter foundation connected for controller lifecycle mutations and janitor cleanup; full Docker boundary migration remains incomplete.
 
 ## What is implemented
 
@@ -26,18 +26,14 @@ The gateway entry point is registered as `satori-shade-docker-gateway`.
 
 This commit does **not** complete the Docker boundary migration:
 
-1. `ShadeDockerEngine` still opens `docker.sock` directly.
-2. The controller does not yet propagate both live lease values and the session
-   digest to a gateway client for every Engine request.
+1. `ShadeDockerEngine` can use the gateway for lifecycle calls, but retains its direct-socket fallback; `ShadeDockerBrowserTransport` still opens `docker.sock` directly for browser relay/exec.
+2. Controller create, identity replacement, revoke and janitor cleanup now bind the exact controller/session lease values plus session digest to gateway calls. Browser relay calls are not migrated.
 3. The gateway is not deployed in Compose and has no dedicated socket-owning
    service boundary yet.
-4. Docker exec/attach streaming is deliberately unsupported and must be
-   implemented before any controller operation depends on it.
-5. The new gateway tests have not yet been run in CI.
+4. Docker exec/attach remains deliberately unsupported by the gateway. Browser relay still uses direct Docker Engine access until a bounded server-side exec relay is implemented.
+5. Exact-head CI is pending; no tests are claimed passed.
 
-Do not mount the Docker socket into the public API or browser containers. Keep
-the Shade controller private and at one replica until the adapter migration,
-stream lifecycle, deployment isolation, and exact-head CI are complete.
+Do not mount the Docker socket into the public API or browser containers. Keep the Shade controller private and at one replica. Do not enable gateway-only deployment until browser relay is migrated, all Docker operations use the gateway, and the Compose socket boundary is validated.
 
 ## Intended deployment contract
 
@@ -55,6 +51,13 @@ three fencing headers: `X-Shade-Controller-Lease`,
 `X-Shade-Session-Lease`, and `X-Shade-Session-Digest`. These values are
 credentials and must only travel over a private authenticated network.
 
-Before enabling the service, implement mTLS or an equivalent authenticated
-private service identity between controller and gateway, then remove the
-socket mount and direct Docker transport from the controller.
+The controller gateway client now authenticates with a shared secret and production configuration requires HTTPS. Before enabling the service, add mTLS or an equivalent private service identity, migrate browser exec/relay, deploy the gateway as the sole socket owner, and remove all controller socket mounts.
+
+
+## Dual-lease janitor integration (31 December 2026)
+
+- Controller lifecycle operations now place Docker Engine calls inside a context carrying the exact live controller lease, per-session lease, and SHA-256 session digest.
+- Janitor cleanup now acquires the same per-session lease before deleting runtimes or orphan networks and binds both lease values to the gateway context. Lost controller ownership is no longer swallowed as an ordinary orphan-network cleanup failure.
+- Gateway request bodies are bounded while streaming into memory, not only checked after an unbounded read. Production gateway URLs require HTTPS; gateway base URLs with ambiguous paths are rejected.
+- ShadeDockerEngine can be configured with SATORI_SHADE_DOCKER_GATEWAY_URL and SATORI_SHADE_DOCKER_GATEWAY_SECRET. The private controller server passes these settings into the adapter.
+- This is not yet an exclusive Docker boundary: browser relay remains on the direct socket and Compose has not been split into a gateway socket-owner service plus a socket-free controller.
