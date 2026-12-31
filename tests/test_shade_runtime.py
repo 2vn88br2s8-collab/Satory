@@ -546,13 +546,13 @@ async def test_runtime_cleanup_stops_after_controller_lease_is_lost_between_muta
     async def assert_owned():
         nonlocal checks
         checks += 1
-        if checks == 2:
+        if checks == 4:
             raise RuntimeError("controller lease lost")
 
     with pytest.raises(RuntimeError, match="controller lease lost"):
         await orchestrator._remove(managed, assert_owned=assert_owned)
 
-    # The first deletion completed; no later container or network mutation starts.
+    # The browser deletion completed; no later container or network mutation starts.
     assert engine.removed == [("browser", runtime.browser_name)]
     assert runtime.gateway_name in engine.gateways
     assert runtime.network_name in engine.networks
@@ -645,8 +645,8 @@ async def test_runtime_rolls_back_if_capability_expires_during_readiness():
     now = [1000.0]
 
     class SlowBrowserEngine(FakeEngine):
-        async def wait_browser_ready(self, name):
-            await super().wait_browser_ready(name)
+        async def wait_browser_ready(self, name, *, assert_owned=None):
+            await super().wait_browser_ready(name, assert_owned=assert_owned)
             now[0] = 1901.0
 
     engine = SlowBrowserEngine()
@@ -673,7 +673,7 @@ async def test_runtime_rolls_back_and_preserves_cancellation_during_browser_read
     import asyncio
 
     class CancelledBrowserEngine(FakeEngine):
-        async def wait_browser_ready(self, name):
+        async def wait_browser_ready(self, name, *, assert_owned=None):
             raise asyncio.CancelledError
 
     engine = CancelledBrowserEngine()
