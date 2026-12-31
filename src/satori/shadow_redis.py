@@ -87,7 +87,9 @@ _LEASE_ACQUIRE_SCRIPT = """
 -- A successor may not acquire a lease while a Docker request admitted under
 -- the previous lease is still active. Expired operation records are pruned;
 -- the gateway enforces a shorter hard request deadline than this grace window.
-redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', redis.call('TIME')[1] * 1000)
+local lease_clock = redis.call('TIME')
+local lease_now = tonumber(lease_clock[1]) * 1000 + math.floor(tonumber(lease_clock[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', lease_now)
 if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('ZCARD', KEYS[3]) > 0 then
   return {0, 0}
 end
