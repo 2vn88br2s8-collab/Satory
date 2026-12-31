@@ -146,10 +146,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_shade_control_settings(self):
-        if bool(self.shade_control_url) != bool(self.shade_control_secret):
+        secret = (
+            self.shade_control_secret.get_secret_value()
+            if self.shade_control_secret is not None
+            else ""
+        )
+        if bool(self.shade_control_url) != bool(secret):
             raise ValueError(
                 "Shade controller URL and shared secret must be configured together"
             )
+        if secret and len(secret) < 32:
+            raise ValueError("Shade controller secret must contain at least 256 bits")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         return self
