@@ -179,6 +179,7 @@ def main() -> None:
         proxy_headers=False,
         server_header=False,
         date_header=False,
+        access_log=False,
     )
 
 
