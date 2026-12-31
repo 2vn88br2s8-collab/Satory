@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
-from satory.faostat import FAOSTATDataClient, parse_faostat_csv
-from satory.ingestion.models import SourceFetchError
+from satori.faostat import FAOSTATDataClient, parse_faostat_csv
+from satori.ingestion.models import SourceFetchError
 
 
 CSV = b"Area Code,Area,Item Code,Item,Element Code,Element,Year,Unit,Value,Flag\n"
