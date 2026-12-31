@@ -118,11 +118,24 @@ async def test_transport_cleans_staged_request_when_exec_creation_fails(monkeypa
             self.calls.append((method, path))
             if method == "PUT":
                 return Response(200)
-            if method == "POST":
-                return Response(500)
             if method == "DELETE":
                 return Response(200)
             raise AssertionError(f"unexpected request: {method}")
+
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def stream(self, method, path, **kwargs):
+            self.calls.append((method, path))
+            class Streamed:
+                status_code = 500
+                headers = {}
+                request = None
+
+                async def aiter_bytes(self):
+                    yield b""
+
+            yield Streamed()
 
         async def aclose(self):
             return None
@@ -162,8 +175,19 @@ async def test_browser_transport_bounds_complete_docker_response(monkeypatch) ->
         def __init__(self, **kwargs):
             pass
 
-        async def request(self, *args, **kwargs):
-            return httpx.Response(200, content=b"x" * (1024 * 1024))
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def stream(self, *args, **kwargs):
+            class Streamed:
+                status_code = 200
+                headers = {}
+                request = None
+
+                async def aiter_bytes(self):
+                    yield b"x" * (1024 * 1024)
+
+            yield Streamed()
 
         async def aclose(self):
             return None
@@ -190,7 +214,14 @@ async def test_browser_transport_rejects_non_object_exec_create_response(monkeyp
             self.calls.append((method, path))
             if method == "PUT":
                 return httpx.Response(200)
-            return httpx.Response(201, json=["unexpected"])
+            raise AssertionError("exec creation uses the bounded stream reader")
+
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def stream(self, method, path, **kwargs):
+            self.calls.append((method, path))
+            yield httpx.Response(201, json=["unexpected"])
 
         async def aclose(self):
             return None
