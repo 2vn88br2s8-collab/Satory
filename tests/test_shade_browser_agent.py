@@ -286,6 +286,14 @@ def test_browser_control_token_requires_private_owned_regular_file(tmp_path, mon
     with pytest.raises(RuntimeError, match="invalid"):
         agent._read_token()
 
+    token_file.unlink()
+    target = tmp_path / "target.token"
+    target.write_text("a" * 64, encoding="ascii")
+    target.chmod(0o600)
+    token_file.symlink_to(target)
+    with pytest.raises(RuntimeError, match="not regular"):
+        agent._read_token()
+
 
 @pytest.mark.asyncio
 async def test_create_tab_refuses_to_exceed_page_limit(monkeypatch):
