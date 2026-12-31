@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import base64
 import io
-import tarfile
-import uuid
 import json
 import re
+import tarfile
+import uuid
 from typing import Any
 from urllib.parse import quote
 
@@ -138,7 +138,10 @@ class ShadeDockerBrowserTransport:
             try:
                 response = await self._client.request(
                     "PUT",
-                    f"/{self._api_version}/containers/{quote(container_id, safe='')}/archive?path=%2Frun%2Fshade",
+                    (
+                        f"/{self._api_version}/containers/"
+                        f"{quote(container_id, safe='')}/archive?path=%2Frun%2Fshade"
+                    ),
                     content=archive.getvalue(),
                     headers={"Content-Type": "application/x-tar"},
                 )
