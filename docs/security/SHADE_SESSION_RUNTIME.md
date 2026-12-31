@@ -90,3 +90,24 @@ tmpfs paths. Browser requests cannot supply Docker settings.
 Unit tests of the orchestrator do not prove container or network isolation.
 Do not advertise public onion browsing until the remaining controls are tested
 against a real Docker environment.
+
+
+## Distributed controller lease — 31 December 2026
+
+- Redis now provides an exclusive renewable controller lease with a 5-minute TTL,
+  owner-token compare-and-renew/release scripts, an ownership assertion, and a
+  monotonic fencing generation.
+- Controller create, identity replacement and revoke operations acquire the shared
+  lease and check ownership around capability/runtime mutations. Redis contention
+  or lease loss fails closed; no process-local fallback is used.
+- The lease heartbeat renews while an operation is active. Tests cover successful
+  acquisition/release, competing-controller rejection, lost ownership and controller
+  fail-closed behavior.
+- **Remaining fencing limitation:** Docker Engine does not yet validate the fencing
+  generation on every individual Engine request. A paused process could theoretically
+  resume after lease expiry while a replacement owner is active. Therefore this
+  increment does not authorize multiple active controller replicas in production;
+  keep one controller replica until per-operation fence validation or an equivalent
+  externally enforced single-writer boundary is added.
+- The controller lease is coordination metadata only. It contains no user, session
+  capability, onion destination or browsing information.
