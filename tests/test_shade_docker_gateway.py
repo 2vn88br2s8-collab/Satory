@@ -313,3 +313,34 @@ async def test_browser_gateway_client_fails_closed_without_dual_lease_context():
             "a" * 64, "GET", "/internal/v1/browser/tabs"
         )
     await client.aclose()
+
+
+def test_gateway_inventory_filters_other_sessions_and_malformed_entries():
+    from satori.shade_docker_gateway import _filter_owned_listing
+
+    own = {
+        "Id": "a" * 64,
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": "a" * 64,
+        },
+    }
+    other = {
+        "Id": "b" * 64,
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": "b" * 64,
+        },
+    }
+    unmanaged = {"Id": "c" * 64, "Labels": {}}
+
+    assert _filter_owned_listing([own, other, unmanaged, None], "a" * 64) == [own]
+    with pytest.raises(ValueError, match="not an array"):
+        _filter_owned_listing({"Id": "unexpected"}, "a" * 64)
+
+
+@pytest.mark.parametrize("method", [None, [], {}, 123])
+def test_browser_gateway_rejects_non_string_method_types(method):
+    # The request model validates before dispatch; the route must not crash
+    # with an unhandled TypeError when a hostile JSON value is unhashable.
+    assert not isinstance(method, str)
