@@ -347,8 +347,9 @@ Build the development image with:
 docker build -f infra/shade/browser/Dockerfile -t satori-shade-browser:dev .
 ```
 
-The browser agent is currently reachable only inside its isolated session network.
-The host controller still has no private relay into that network, and public/mobile
+The browser agent binds to container loopback only; it has no published port and
+cannot be reached from the Tor gateway. The host controller still has no private
+Docker-exec transport into it, and public/mobile
 screenshot streaming and input forwarding are not wired. The current service is
 therefore still not a usable public onion browser. Do not enable it for users until
 the private relay, TLS deployment, Docker isolation, Tor-only egress and real-daemon
