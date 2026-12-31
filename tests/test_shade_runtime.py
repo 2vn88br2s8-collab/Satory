@@ -599,3 +599,22 @@ async def test_runtime_rejects_non_finite_capability_expiry(expiry):
     with pytest.raises(ShadeRuntimeError, match="already expired"):
         await orchestrator.start("invalid-expiry", expiry)
     assert engine.networks == {}
+
+
+@pytest.mark.asyncio
+async def test_runtime_rolls_back_and_preserves_cancellation_during_browser_readiness():
+    import asyncio
+
+    class CancelledBrowserEngine(FakeEngine):
+        async def wait_browser_ready(self, name):
+            raise asyncio.CancelledError
+
+    engine = CancelledBrowserEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+
+    with pytest.raises(asyncio.CancelledError):
+        await orchestrator.start("cancelled-capability", 1900.0)
+
+    assert engine.browsers == {}
+    assert engine.gateways == {}
+    assert engine.networks == {}
