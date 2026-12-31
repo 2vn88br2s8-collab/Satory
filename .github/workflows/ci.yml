@@ -29,10 +29,10 @@ jobs:
         run: python -m pip wheel . --no-deps --wheel-dir /tmp/satori-wheel
       - name: Verify canonical package and compatibility namespace
         run: python -c "import satori, satori.main, satory; assert satori.__version__ == \"0.1.0\""
-      - run: python -m compileall -q scripts/verify_imf_live.py scripts/verify-shade-egress.py scripts/check-shade-gateway.py
+      - run: python -m compileall -q scripts/verify_imf_live.py scripts/verify-shade-egress.py scripts/check-shade-gateway.py scripts/verify-shade-redis-fencing.py
       - name: Apply safe Ruff autofixes
-        run: ruff check --fix src tests scripts/check-shade-gateway.py
-      - run: ruff check src tests scripts/check-shade-gateway.py
+        run: ruff check --fix src tests scripts/check-shade-gateway.py scripts/verify-shade-redis-fencing.py
+      - run: ruff check src tests scripts/check-shade-gateway.py scripts/verify-shade-redis-fencing.py
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh scripts/monitor-production.sh
       - run: sh -n scripts/deploy-production.sh scripts/verify-production-compose.sh scripts/verify-shade-compose.sh
       - name: Validate production Compose overlay
