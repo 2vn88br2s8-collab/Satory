@@ -30,6 +30,8 @@ assert set(("db", "redis", "api", "worker", "caddy")) <= set(services)
 for name in ("db", "redis", "api"):
     assert not services[name].get("ports"), f"{name} must not publish a host port"
 assert services["caddy"]["ports"]
+caddyfile_mounts = [mount for mount in services["caddy"]["volumes"] if mount.get("target") == "/etc/caddy/Caddyfile"]
+assert len(caddyfile_mounts) == 1 and caddyfile_mounts[0]["source"].endswith("/infra/caddy/Caddyfile")
 assert all(port.get("published") in ("80", "443") for port in services["caddy"]["ports"])
 assert services["api"]["environment"]["SATORI_ENVIRONMENT"] == "production"
 assert services["api"]["environment"]["SATORI_REDIS_URL"].startswith("redis://:ci-redis-password-not-for-deployment@")
