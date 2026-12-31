@@ -464,11 +464,15 @@ def _gateway_network_matches_session_policy(
         )
     ):
         return False
-    if kind == "egress":
-        return True
     ipam = network_data.get("IPAM")
-    configs = ipam.get("Config") if isinstance(ipam, dict) else None
-    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
+    if not isinstance(ipam, dict) or ipam.get("Driver") != "default":
+        return False
+    configs = ipam.get("Config")
+    if not isinstance(configs, list):
+        return False
+    if kind == "egress":
+        return not configs
+    if len(configs) != 1 or not isinstance(configs[0], dict):
         return False
     try:
         subnet = ipaddress.ip_network(configs[0]["Subnet"], strict=True)
