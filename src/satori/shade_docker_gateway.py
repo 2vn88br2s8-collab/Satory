@@ -358,6 +358,7 @@ def main() -> None:
         socket_path=os.getenv("SATORI_SHADE_DOCKER_SOCKET", "/var/run/docker.sock"),
         api_version=os.getenv("SATORI_SHADE_DOCKER_API_VERSION", "v1.45"),
         max_operation_seconds=int(os.getenv("SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS", "120")),
+        shared_secret=os.environ["SATORI_SHADE_GATEWAY_SECRET"],
     )
     uvicorn.run(app, host=os.getenv("SATORI_SHADE_GATEWAY_HOST", "0.0.0.0"),
                 port=int(os.getenv("SATORI_SHADE_GATEWAY_PORT", "8765")),
