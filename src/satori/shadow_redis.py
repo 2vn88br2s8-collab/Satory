@@ -335,7 +335,10 @@ class RedisShadeControllerLease:
         if (
             not isinstance(operation_id, str)
             or not 16 <= len(operation_id) <= 128
-            or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in operation_id)
+            or any(
+                ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+                for ch in operation_id
+            )
         ):
             raise ValueError("invalid Docker operation identity")
         released = await asyncio.to_thread(
