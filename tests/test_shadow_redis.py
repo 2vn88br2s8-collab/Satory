@@ -188,3 +188,23 @@ async def test_controller_lease_detects_lost_ownership():
         client.values["shade:controller"] = "another-owner"
         with pytest.raises(ShadeControllerLeaseError):
             await lease.assert_owned()
+
+
+def test_redis_shadow_checks_runtime_digest_activity_without_raw_capability(monkeypatch):
+    broker, fake = make_broker(monkeypatch, [1, 0])
+    digest = sha256(b"opaque-capability").hexdigest()
+
+    assert broker.is_digest_active(digest) is True
+    assert broker.is_digest_active(digest) is False
+    assert fake.calls[0][1] == 1
+    assert fake.calls[0][2] == "satory:shadow:test:sessions:v1"
+    assert fake.calls[0][3] == digest
+
+
+def test_redis_shadow_rejects_malformed_runtime_digest(monkeypatch):
+    broker, fake = make_broker(monkeypatch, [])
+
+    with pytest.raises(ShadowSessionError):
+        broker.is_digest_active("not-a-digest")
+
+    assert fake.calls == []
