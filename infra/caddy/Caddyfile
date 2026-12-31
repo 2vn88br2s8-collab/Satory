@@ -2,7 +2,7 @@
 	admin off
 }
 
-${SATORI_DOMAIN} {
+{$SATORI_DOMAIN} {
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -14,10 +14,10 @@ ${SATORI_DOMAIN} {
 }
 
 :8443 {
-    tls ${SATORI_SHADE_CONTROL_TLS_CERT} ${SATORI_SHADE_CONTROL_TLS_KEY} {
+    tls {$SATORI_SHADE_CONTROL_TLS_CERT} {$SATORI_SHADE_CONTROL_TLS_KEY} {
         client_auth {
             mode require_and_verify
-            trusted_ca_cert_file ${SATORI_SHADE_CONTROL_CLIENT_CA}
+            trusted_ca_cert_file {$SATORI_SHADE_CONTROL_CLIENT_CA}
         }
     }
     reverse_proxy shade-controller:8081
