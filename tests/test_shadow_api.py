@@ -203,3 +203,26 @@ def test_session_status_fails_closed_when_redis_is_unavailable():
     response = client.get("/api/v1/shade/session")
 
     assert response.status_code == 503
+
+
+def test_identity_replacement_clears_cookie_when_controller_rejects_expired_capability():
+    class ExpiredController(FakeController):
+        async def replace_identity(self, capability):
+            raise ShadeControlClientError(
+                "invalid", status_code=401
+            )
+
+    client = make_client(controller=ExpiredController())
+    client.cookies.set(
+        COOKIE_NAME, "expired-capability-" + "a" * 32,
+        path=COOKIE_PATH, secure=True,
+    )
+
+    response = client.post(
+        "/api/v1/shade/session/identity",
+        headers={"Origin": "https://satori.example"},
+    )
+
+    assert response.status_code == 401
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+    assert response.headers["cache-control"] == "no-store"
