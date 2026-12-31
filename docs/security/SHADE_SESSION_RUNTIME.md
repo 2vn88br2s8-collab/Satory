@@ -202,3 +202,21 @@ against a real Docker environment.
 - Required next work: implement a narrowly scoped private controller relay that can reach exactly one session agent at a time without attaching the controller or public API to browser session networks; add authenticated screenshot streaming and input forwarding; verify isolation against a real Docker daemon and host firewall.
 - Build the image for local development with \`docker build -f infra/shade/browser/Dockerfile -t satori-shade-browser:dev .\`. Production configuration must continue to pin both browser and gateway images by immutable SHA-256 digest.
 - Unit tests cover onion-only URL policy, input validation, container hardening and tmpfs secret injection. These tests do not prove Chromium sandbox behavior, proxy DNS semantics or real network isolation.
+
+
+## Crash recovery for partially provisioned sessions
+
+The Docker inventory groups managed browser and Tor gateway containers by the
+SHA-256 session-capability digest. A normal runtime must contain exactly one
+browser and one gateway. A controller crash between gateway startup and browser
+creation can leave a gateway-only runtime while its Redis capability is still
+active. The janitor now removes any incomplete managed runtime before checking
+expiry or capability activity. This is safe because every janitor pass holds the
+same distributed controller lease as provisioning and identity rotation; an
+active provisioning operation cannot overlap the reconciliation pass.
+
+Cleanup remains idempotent and best-effort. If container or network removal
+fails, the next leased janitor pass retries. The janitor records incomplete
+runtime removals separately from expired sessions, revoked sessions, and orphan
+networks. This does not replace the single-controller release constraint: Docker
+operations still do not enforce fencing tokens individually.
