@@ -595,17 +595,19 @@ class ShadeSessionOrchestrator:
                     continue
                 if assert_owned is not None:
                     await assert_owned()
-                try:
-                    async with _session_cleanup_guard(
-                        session_lease_provider, network.session_digest, controller_lease
-                    ):
-                        if assert_owned is not None:
-                            await assert_owned()
-                        await self._engine.remove_network(network.network_id or network.name)
-                except Exception:
-                    # A partially-created/attached network is retried on the next pass.
-                    continue
-                if assert_owned is not None:
-                    await assert_owned()
+                async with _session_cleanup_guard(
+                    session_lease_provider, network.session_digest, controller_lease
+                ):
+                    if assert_owned is not None:
+                        await assert_owned()
+                    try:
+                        await self._engine.remove_network(
+                            network.network_id or network.name
+                        )
+                    except Exception:
+                        # A partially-created/attached network is retried next pass.
+                        continue
+                    if assert_owned is not None:
+                        await assert_owned()
                 removed += 1
             return removed
