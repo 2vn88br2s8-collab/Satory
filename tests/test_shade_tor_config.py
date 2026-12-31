@@ -68,3 +68,19 @@ def test_transport_mismatch_is_rejected():
 def test_bridge_count_is_bounded():
     with pytest.raises(TorTransportConfigError):
         build_tor_transport_directives("snowflake", [SNOWFLAKE] * 9)
+
+
+def test_tor_entrypoint_starts_the_session_socks_guard_after_building_config():
+    from pathlib import Path
+
+    entrypoint = (
+        Path(__file__).resolve().parents[1]
+        / "infra"
+        / "shade"
+        / "tor"
+        / "tor_entrypoint.py"
+    ).read_text(encoding="utf-8")
+
+    assert 'os.environ["SHADE_TORRC_PATH"] = str(target)' in entrypoint
+    assert 'os.execvp("python3", ["python3", "/opt/shade/socks_guard.py"])' in entrypoint
+    assert 'os.execvp("tor", ["tor", "-f", str(target)])' not in entrypoint
