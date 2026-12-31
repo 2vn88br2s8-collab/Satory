@@ -75,7 +75,7 @@ def test_private_control_api_rotates_identity():
 def test_private_control_api_revokes_session():
     response = make_client().delete(
         "/internal/v1/shade/sessions",
-        json={"capability": "old-capability"},
+        json={"capability": "old-capability-" + "a" * 32},
         headers={"Authorization": "Bearer " + "x" * 48},
     )
     assert response.status_code == 204
