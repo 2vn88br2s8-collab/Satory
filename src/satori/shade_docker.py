@@ -248,7 +248,7 @@ class ShadeDockerEngine:
         if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
             raise DockerEngineError("Shade browser session identity is invalid")
         proxy = "socks5h://shade-tor:9050"
-        response = await self._request(
+        response = await self._mutating_request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
                 "Image": image,
@@ -319,7 +319,7 @@ class ShadeDockerEngine:
 
     async def start_browser(self, name: str) -> None:
         try:
-            await self._request(
+            await self._mutating_request(
                 "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
             )
         except BaseException:
