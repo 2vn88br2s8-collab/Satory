@@ -445,10 +445,18 @@ async def test_runtime_does_not_retry_generic_network_creation_failure():
 
 
 @pytest.mark.asyncio
-async def test_runtime_retries_only_actual_subnet_conflicts():
+async def test_runtime_retries_after_an_actual_subnet_conflict():
     engine = FakeEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
-    await orchestrator.start("first-session", 1900.0)
-    second = await orchestrator.start("second-session", 1900.0)
+    digest = orchestrator._digest("second-session")
+    conflicting_subnet = orchestrator._subnet(digest, 0)
+    engine.networks["pre-existing-network"] = {
+        "subnet": conflicting_subnet,
+        "labels": {},
+        "internal": True,
+    }
 
-    assert second.subnet != next(iter(engine.gateways.values()))["subnet"]
+    runtime = await orchestrator.start("second-session", 1900.0)
+
+    assert runtime.subnet != conflicting_subnet
+    assert runtime.network_name in engine.networks
