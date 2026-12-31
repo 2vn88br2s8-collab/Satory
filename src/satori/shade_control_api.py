@@ -46,7 +46,11 @@ def create_shade_control_router(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Shade control authentication failed",
-                headers={"WWW-Authenticate": "Bearer"},
+                headers={
+                    "WWW-Authenticate": "Bearer",
+                    "Cache-Control": "no-store",
+                    "Pragma": "no-cache",
+                },
             )
 
     @router.post("/sessions", status_code=status.HTTP_201_CREATED)
@@ -58,7 +62,11 @@ def create_shade_control_router(
         try:
             token, session = await controller.create()
         except ShadeControllerError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=503,
+                detail="Shade controller unavailable",
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            ) from exc
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         return {"capability": token, "expires_at": session.expires_at}
