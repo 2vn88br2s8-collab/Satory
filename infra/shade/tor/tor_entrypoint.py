@@ -33,7 +33,10 @@ def main() -> int:
         encoding="utf-8",
     )
     target.chmod(0o600)
-    os.execvp("tor", ["tor", "-f", str(target)])
+    # The guard supervises Tor and exposes only filtered SOCKS5 CONNECT traffic
+    # on the per-session network. Tor itself stays on loopback:9051.
+    os.environ["SHADE_TORRC_PATH"] = str(target)
+    os.execvp("python3", ["python3", "/opt/shade/socks_guard.py"])
     return 127
 
 
