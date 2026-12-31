@@ -900,3 +900,30 @@ def test_gateway_rejects_session_network_with_invalid_inspected_ipam():
     assert not _gateway_network_matches_session_policy(
         changed, session_digest=digest, kind="session"
     )
+
+
+
+@pytest.mark.parametrize(
+    ("value", "maximum", "expected"),
+    [
+        (None, 1024, False),
+        ("0", 1024, False),
+        ("1024", 1024, False),
+        ("1025", 1024, True),
+        ("99999999999999999999", 1024, True),
+    ],
+)
+def test_gateway_parses_upstream_content_length_with_a_strict_limit(
+    value, maximum, expected
+):
+    from satori.shade_docker_gateway import _response_content_length_exceeds_limit
+
+    assert _response_content_length_exceeds_limit(value, maximum) is expected
+
+
+@pytest.mark.parametrize("value", ["", "-1", "+1", "1.0", "1, 2", "999999999999999999999"])
+def test_gateway_rejects_malformed_or_ambiguous_upstream_content_length(value):
+    from satori.shade_docker_gateway import _response_content_length_exceeds_limit
+
+    with pytest.raises(ValueError, match="content length is invalid"):
+        _response_content_length_exceeds_limit(value, 1024)
