@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from satori.shade_docker import DockerEngineError, ShadeDockerEngine
+from satori.shade_runtime import ShadeRuntimeLeaseError
 
 
 class FakeResponse:
@@ -55,6 +56,14 @@ class FakeClient:
 def engine(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
     return ShadeDockerEngine("/var/run/docker.sock")
+
+
+@pytest.mark.asyncio
+async def test_gateway_forbidden_mutation_is_classified_as_lease_loss(engine):
+    engine._client.response = FakeResponse(403, {})
+
+    with pytest.raises(ShadeRuntimeLeaseError, match="fencing lease"):
+        await engine.remove_network("satori-shade-net-" + "a" * 24)
 
 
 @pytest.mark.asyncio
