@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import ipaddress
 import math
@@ -16,6 +17,21 @@ _MANAGED = "io.satori.shade.managed"
 _SESSION = "io.satori.shade.session"
 _EXPIRY = "io.satori.shade.expires-at"
 _POOL = ipaddress.ip_network("172.30.0.0/16")
+
+
+@asynccontextmanager
+async def _session_cleanup_guard(
+    provider: Callable[[str], object] | None, digest: str
+):
+    """Fence cleanup against browser calls using the same session lease."""
+    if provider is None:
+        yield
+        return
+    lease = provider(digest)
+    async with lease:
+        await lease.assert_owned()
+        yield
+        await lease.assert_owned()
 
 
 class ShadeRuntimeError(RuntimeError):
@@ -396,7 +412,9 @@ class ShadeSessionOrchestrator:
             return True
 
     async def cleanup_expired(
-        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+        self, *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+        session_lease_provider: Callable[[str], object] | None = None,
     ) -> int:
         """Remove expired container-backed runtimes; failures remain retryable."""
         async with self._start_lock:
@@ -410,7 +428,12 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._remove(runtime, assert_owned=assert_owned)
+                    async with _session_cleanup_guard(
+                        session_lease_provider, runtime.session_digest
+                    ):
+                        if assert_owned is not None:
+                            await assert_owned()
+                        await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
@@ -421,6 +444,7 @@ class ShadeSessionOrchestrator:
         is_digest_active: Callable[[str], bool],
         *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
+        session_lease_provider: Callable[[str], object] | None = None,
     ) -> int:
         """Remove managed runtimes whose volatile Redis capability no longer exists."""
         async with self._start_lock:
@@ -436,14 +460,21 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._remove(runtime, assert_owned=assert_owned)
+                    async with _session_cleanup_guard(
+                        session_lease_provider, runtime.session_digest
+                    ):
+                        if assert_owned is not None:
+                            await assert_owned()
+                        await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
             return removed
 
     async def cleanup_incomplete(
-        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+        self, *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+        session_lease_provider: Callable[[str], object] | None = None,
     ) -> int:
         """Remove partially provisioned runtimes left by a controller crash.
 
@@ -466,7 +497,12 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._remove(runtime, assert_owned=assert_owned)
+                    async with _session_cleanup_guard(
+                        session_lease_provider, runtime.session_digest
+                    ):
+                        if assert_owned is not None:
+                            await assert_owned()
+                        await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
