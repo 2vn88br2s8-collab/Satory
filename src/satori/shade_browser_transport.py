@@ -77,6 +77,9 @@ class ShadeDockerBrowserTransport:
         max_output_bytes: int = 6_000_000,
         gateway_url: str | None = None,
         gateway_secret: str | None = None,
+        gateway_ca_file: str | None = None,
+        gateway_client_cert_file: str | None = None,
+        gateway_client_key_file: str | None = None,
     ) -> None:
         if not socket_path.startswith("/") or not api_version.startswith("v1."):
             raise ValueError("invalid Docker transport configuration")
@@ -90,6 +93,11 @@ class ShadeDockerBrowserTransport:
             ShadeDockerGatewayClient(
                 gateway_url, gateway_secret, api_version=api_version,
                 timeout_seconds=timeout_seconds,
+                verify=gateway_ca_file or True,
+                client_cert=(
+                    (gateway_client_cert_file, gateway_client_key_file)
+                    if gateway_client_cert_file and gateway_client_key_file else None
+                ),
             )
             if gateway_url and gateway_secret else None
         )
