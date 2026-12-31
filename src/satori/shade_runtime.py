@@ -325,7 +325,12 @@ class ShadeSessionOrchestrator:
         network_ids: dict[str, str] = {}
         list_networks = getattr(self._engine, "list_managed_networks", None)
         if callable(list_networks):
-            for network in await list_networks():
+            if assert_owned is not None:
+                await assert_owned()
+            networks = await list_networks()
+            if assert_owned is not None:
+                await assert_owned()
+            for network in networks:
                 if network.session_digest == runtime.session_digest:
                     network_ids[network.kind] = network.network_id
         # Continue after individual failures: a failed browser stop must not prevent
@@ -439,7 +444,11 @@ class ShadeSessionOrchestrator:
         """Remove expired runtimes using Redis server time when a validator is supplied."""
         async with self._start_lock:
             now = self._clock()
+            if assert_owned is not None:
+                await assert_owned()
             inventory = await self._engine.list_managed()
+            if assert_owned is not None:
+                await assert_owned()
             if is_digest_active is None:
                 expired = [item for item in inventory if item.expires_at <= now]
             else:
@@ -448,6 +457,8 @@ class ShadeSessionOrchestrator:
                     if assert_owned is not None:
                         await assert_owned()
                     active = await asyncio.to_thread(is_digest_active, item.session_digest)
+                    if assert_owned is not None:
+                        await assert_owned()
                     if not active:
                         expired.append(item)
             removed = 0
@@ -476,12 +487,19 @@ class ShadeSessionOrchestrator:
         """Remove managed runtimes whose volatile Redis capability no longer exists."""
         async with self._start_lock:
             removed = 0
-            for runtime in await self._engine.list_managed():
+            if assert_owned is not None:
+                await assert_owned()
+            inventory = await self._engine.list_managed()
+            if assert_owned is not None:
+                await assert_owned()
+            for runtime in inventory:
                 if assert_owned is not None:
                     await assert_owned()
                 active = await asyncio.to_thread(
                     is_digest_active, runtime.session_digest
                 )
+                if assert_owned is not None:
+                    await assert_owned()
                 if active:
                     continue
                 if assert_owned is not None:
@@ -510,8 +528,13 @@ class ShadeSessionOrchestrator:
         so no live provisioning operation can be mistaken for an orphan.
         """
         async with self._start_lock:
+            if assert_owned is not None:
+                await assert_owned()
+            inventory = await self._engine.list_managed()
+            if assert_owned is not None:
+                await assert_owned()
             incomplete = [
-                item for item in await self._engine.list_managed()
+                item for item in inventory
                 if (
                     not item.browser_name
                     or not item.gateway_name
