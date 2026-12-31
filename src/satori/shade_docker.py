@@ -161,7 +161,7 @@ class ShadeDockerEngine:
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
-                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0777",
+                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0755",
                     },
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
