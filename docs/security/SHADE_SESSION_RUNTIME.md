@@ -189,3 +189,16 @@ against a real Docker environment.
 - This recovers containers left behind when the controller crashes after capability
   revocation or when Docker teardown partially fails. Redis unavailability fails the
   reconciliation pass closed; it never interprets all sessions as inactive.
+
+
+## Chromium image and private browser agent — 31 December 2026
+
+- Added \`infra/shade/browser/Dockerfile\`, a dedicated non-root Chromium image. The browser has a read-only root filesystem, no host mounts, no published ports, dropped capabilities, no-new-privileges, bounded memory/CPU/PIDs and volatile profile/tmpfs storage.
+- Chromium starts headless with a SOCKS5 proxy to the session's \`shade-tor:9050\` guard, local resolver blocking, WebRTC restrictions, background network features disabled and browser downloads denied through CDP. The guard remains the independent egress policy: it accepts only v3 onion hostnames on ports 80/443.
+- Added \`src/satori/shade_browser_agent.py\`, a private per-session HTTP control agent. It exposes bounded tab creation/list/close, onion navigation, JPEG screenshot capture and mouse/text/key/scroll input over Chromium DevTools Protocol. It does not expose the DevTools port outside the container.
+- Every agent operation requires a constant-time-checked bearer token. The token is derived from the high-entropy capability digest already used as the private runtime identity, then injected into a browser tmpfs file through Docker's archive API. It is not placed in Docker environment metadata.
+- Tor bridge lines are now injected into a volatile \`/run/shade/bridges\` file and removed by the Tor entrypoint after configuration generation; they are no longer passed in Docker environment metadata.
+- The browser agent currently listens only on its per-session internal Docker network and its control token is private. **The host controller still has no authenticated route into that isolated network, and no public/mobile screenshot streaming or input relay is wired.** Do not treat the agent endpoints as a complete remote browser product.
+- Required next work: implement a narrowly scoped private controller relay that can reach exactly one session agent at a time without attaching the controller or public API to browser session networks; add authenticated screenshot streaming and input forwarding; verify isolation against a real Docker daemon and host firewall.
+- Build the image for local development with \`docker build -f infra/shade/browser/Dockerfile -t satori-shade-browser:dev .\`. Production configuration must continue to pin both browser and gateway images by immutable SHA-256 digest.
+- Unit tests cover onion-only URL policy, input validation, container hardening and tmpfs secret injection. These tests do not prove Chromium sandbox behavior, proxy DNS semantics or real network isolation.
