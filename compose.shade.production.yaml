@@ -1,6 +1,7 @@
 services:
   shade-docker-gateway:
     environment:
+      SATORI_SHADE_REDIS_URL: redis://:${SATORI_REDIS_PASSWORD:?Set SATORI_REDIS_PASSWORD}@redis:6379/0
       SATORI_ENVIRONMENT: production
       SATORI_SHADE_GATEWAY_TLS_CERT: /run/shade-tls/gateway-server.crt
       SATORI_SHADE_GATEWAY_TLS_KEY: /run/shade-tls/gateway-server.key
@@ -12,6 +13,7 @@ services:
 
   shade-controller:
     environment:
+      SATORI_REDIS_URL: redis://:${SATORI_REDIS_PASSWORD:?Set SATORI_REDIS_PASSWORD}@redis:6379/0
       SATORI_ENVIRONMENT: production
       SATORI_SHADE_DOCKER_GATEWAY_URL: https://shade-docker-gateway:8765
       SATORI_SHADE_DOCKER_GATEWAY_CA_FILE: /run/shade-tls/ca.crt
