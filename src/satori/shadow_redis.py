@@ -83,6 +83,16 @@ redis.call('ZREM', key, old_digest)
 return expiry
 """
 
+_LEASE_ACQUIRE_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 1 then
+  return {0, 0}
+end
+local epoch = redis.call('INCR', KEYS[2])
+local value = ARGV[1] .. ':' .. tostring(epoch)
+redis.call('SET', KEYS[1], value, 'PX', tonumber(ARGV[2]))
+return {1, epoch}
+"""
+
 _LEASE_RENEW_SCRIPT = """
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
@@ -98,10 +108,14 @@ return redis.call('DEL', KEYS[1])
 """
 
 _LEASE_OWNED_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-  return 1
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
 end
-return 0
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl < tonumber(ARGV[2]) then
+  return 0
+end
+return 1
 """
 
 
@@ -144,56 +158,47 @@ class RedisShadeControllerLease:
         self._ttl_ms = ttl_ms
         self._token = secrets.token_urlsafe(32)
         self.fencing_token: int | None = None
+        self._lease_value: str | None = None
         self._heartbeat: asyncio.Task[None] | None = None
         self._lost = asyncio.Event()
 
     async def _release_owned(self) -> None:
         """Release only this lease token, including during interrupted acquisition."""
-        await asyncio.to_thread(
-            self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
-        )
+        if self._lease_value is not None:
+            await asyncio.to_thread(
+                self._client.eval, _LEASE_RELEASE_SCRIPT, 1,
+                self._key, self._lease_value,
+            )
 
     async def __aenter__(self) -> "RedisShadeControllerLease":
-        # Redis calls run in worker threads and cannot be cancelled. Shield each
-        # mutation, await its actual result after cancellation, then undo ownership.
+        # Lease ownership and epoch allocation are one Redis operation. A stalled
+        # caller cannot obtain a newer epoch after its lease has expired.
         acquire_task = asyncio.create_task(asyncio.to_thread(
-            self._client.set, self._key, self._token, nx=True, px=self._ttl_ms
+            self._client.eval,
+            _LEASE_ACQUIRE_SCRIPT,
+            2,
+            self._key,
+            self._fence_key,
+            self._token,
+            self._ttl_ms,
         ))
         try:
-            acquired = await asyncio.shield(acquire_task)
+            result = await asyncio.shield(acquire_task)
         except asyncio.CancelledError:
             try:
-                acquired = await acquire_task
-                if acquired:
+                result = await acquire_task
+                if result and int(result[0]):
+                    self.fencing_token = int(result[1])
+                    self._lease_value = f"{self._token}:{self.fencing_token}"
                     await self._release_owned()
             except Exception:
-                # The lease has a bounded TTL if Redis cannot confirm cleanup.
+                # Redis TTL bounds any cleanup failure after cancellation.
                 pass
             raise
-        if not acquired:
+        if not result or not int(result[0]):
             raise ShadeControllerLeaseError("another Shade controller holds the lease")
-
-        fence_task = asyncio.create_task(
-            asyncio.to_thread(self._client.incr, self._fence_key)
-        )
-        try:
-            self.fencing_token = int(await asyncio.shield(fence_task))
-        except asyncio.CancelledError:
-            try:
-                await fence_task
-            except Exception:
-                pass
-            try:
-                await self._release_owned()
-            except Exception:
-                pass
-            raise
-        except BaseException:
-            try:
-                await self._release_owned()
-            except Exception:
-                pass
-            raise
+        self.fencing_token = int(result[1])
+        self._lease_value = f"{self._token}:{self.fencing_token}"
         self._heartbeat = asyncio.create_task(self._renew_loop())
         return self
 
@@ -207,7 +212,7 @@ class RedisShadeControllerLease:
                     _LEASE_RENEW_SCRIPT,
                     1,
                     self._key,
-                    self._token,
+                    self._lease_value,
                     self._ttl_ms,
                 )
             except Exception:
@@ -221,7 +226,8 @@ class RedisShadeControllerLease:
         if self._lost.is_set():
             raise ShadeControllerLeaseError("Shade controller lease was lost")
         owned = await asyncio.to_thread(
-            self._client.eval, _LEASE_OWNED_SCRIPT, 1, self._key, self._token
+            self._client.eval, _LEASE_OWNED_SCRIPT, 1,
+            self._key, self._lease_value, 5_000,
         )
         if not owned:
             self._lost.set()
@@ -239,7 +245,8 @@ class RedisShadeControllerLease:
             # A cancelled Redis worker thread can still finish its mutation.
             # Shield release and wait for its result before propagating cancellation.
             release_task = asyncio.create_task(asyncio.to_thread(
-                self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
+                self._client.eval, _LEASE_RELEASE_SCRIPT, 1,
+                self._key, self._lease_value,
             ))
             try:
                 await asyncio.shield(release_task)
@@ -307,7 +314,7 @@ class RedisShadowSessionBroker:
         return RedisShadeControllerLease(
             self._client,
             f"{self._key}:session:{digest}",
-            fence_key=self._key + ":controller-lease:fence",
+            fence_key=f"{self._key}:session:{digest}:fence",
         )
 
     def create(self) -> tuple[str, ShadowSession]:
