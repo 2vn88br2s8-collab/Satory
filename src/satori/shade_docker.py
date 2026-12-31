@@ -36,6 +36,9 @@ class ShadeDockerEngine:
         self, socket_path: str = "/var/run/docker.sock", *,
         api_version: str = "v1.45", timeout_seconds: float = 10.0,
         gateway_url: str | None = None, gateway_secret: str | None = None,
+        gateway_ca_file: str | None = None,
+        gateway_client_cert_file: str | None = None,
+        gateway_client_key_file: str | None = None,
     ) -> None:
         if not socket_path.startswith("/"):
             raise ValueError("Docker socket path must be absolute")
@@ -43,6 +46,10 @@ class ShadeDockerEngine:
             raise ValueError("unsupported Docker Engine API version")
         if bool(gateway_url) != bool(gateway_secret):
             raise ValueError("Shade Docker gateway URL and secret must be configured together")
+        if bool(gateway_client_cert_file) != bool(gateway_client_key_file):
+            raise ValueError("Shade Docker gateway client certificate and key must be paired")
+        if gateway_url and gateway_url.startswith("https://") and not gateway_ca_file:
+            raise ValueError("HTTPS Shade Docker gateway requires a trusted CA file")
         self._api_version = api_version
         self._pending_secrets: dict[str, tuple[str, str, bytes, int, int, int]] = {}
         self._mutation_lock = asyncio.Lock()
@@ -50,6 +57,11 @@ class ShadeDockerEngine:
             self._client = ShadeDockerGatewayClient(
                 gateway_url, gateway_secret, api_version=api_version,
                 timeout_seconds=timeout_seconds,
+                verify=gateway_ca_file or True,
+                client_cert=(
+                    (gateway_client_cert_file, gateway_client_key_file)
+                    if gateway_client_cert_file and gateway_client_key_file else None
+                ),
             )
             self._via_gateway = True
         else:
