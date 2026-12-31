@@ -75,7 +75,9 @@ class ShadeSessionController:
                     token, session = await asyncio.to_thread(self._broker.create)
                     try:
                         await lease.assert_owned()
-                        runtime = await self._orchestrator.start(token, session.expires_at)
+                        runtime = await self._orchestrator.start(
+                            token, session.expires_at, assert_owned=lease.assert_owned
+                        )
                         await lease.assert_owned()
                     except Exception as exc:
                         await asyncio.to_thread(self._broker.revoke, token)
@@ -105,7 +107,8 @@ class ShadeSessionController:
                     try:
                         await lease.assert_owned()
                         runtime = await self._orchestrator.replace_identity(
-                            old_token, new_token, session.expires_at
+                            old_token, new_token, session.expires_at,
+                            assert_owned=lease.assert_owned,
                         )
                         await lease.assert_owned()
                     except Exception as exc:
@@ -178,7 +181,9 @@ class ShadeSessionController:
                         return False
                     try:
                         await lease.assert_owned()
-                        await self._orchestrator.stop(token)
+                        await self._orchestrator.stop(
+                            token, assert_owned=lease.assert_owned
+                        )
                         await lease.assert_owned()
                     except Exception as exc:
                         raise ShadeControllerError(
