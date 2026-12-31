@@ -546,7 +546,7 @@ class ShadeSessionOrchestrator:
                         if assert_owned is not None:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
-                except ShadeRuntimeError:
+                except ShadeRuntimeCleanupError:
                     failures += 1
                     continue
                 removed += 1
@@ -595,7 +595,7 @@ class ShadeSessionOrchestrator:
                         if assert_owned is not None:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
-                except ShadeRuntimeError:
+                except ShadeRuntimeCleanupError:
                     failures += 1
                     continue
                 removed += 1
