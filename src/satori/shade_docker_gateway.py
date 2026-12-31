@@ -728,11 +728,24 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
     if not allowed:
         raise HTTPException(403, "Docker route is outside the Shade allowlist")
     from urllib.parse import parse_qsl, urlencode
-    pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=False)
-    if any(key not in _ALLOWED_QUERY for key, _ in pairs):
+    if re.search(r"%(?![0-9A-Fa-f]{2})", parsed.query):
+        raise HTTPException(400, "Docker query encoding is invalid")
+    try:
+        pairs = parse_qsl(
+            parsed.query,
+            keep_blank_values=True,
+            strict_parsing=True,
+            max_num_fields=16,
+            encoding="utf-8",
+            errors="strict",
+        )
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(400, "Docker query encoding is invalid") from exc
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise HTTPException(400, "Duplicate Docker query parameters are not allowed")
+    if any(key not in _ALLOWED_QUERY for key in keys):
         raise HTTPException(400, "Docker query parameter is not allowed")
-    if len(pairs) > 16:
-        raise HTTPException(400, "Too many Docker query parameters")
     if path.endswith("/archive"):
         archive_paths = [value for key, value in pairs if key == "path"]
         if archive_paths != ["/run/shade"]:
