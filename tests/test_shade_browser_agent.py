@@ -182,3 +182,48 @@ def test_ci_runs_shade_egress_smoke_without_writing_to_read_only_container():
     ).read_text(encoding="utf-8")
     assert "docker exec -i shade-browser-ci python - < scripts/verify-shade-egress.py" in workflow
     assert "docker cp scripts/verify-shade-egress.py" not in workflow
+
+
+
+def test_browser_debug_websocket_accepts_only_browser_endpoint_path():
+    from satori.shade_browser_agent import _valid_debug_websocket
+
+    assert _valid_debug_websocket(
+        "ws://127.0.0.1:9222/devtools/browser/abc",
+        path_prefix="/devtools/browser/",
+    )
+    assert not _valid_debug_websocket(
+        "ws://127.0.0.1:9222/devtools/page/abc",
+        path_prefix="/devtools/browser/",
+    )
+
+
+@pytest.mark.asyncio
+async def test_close_tab_rejects_untrusted_browser_debug_endpoint(monkeypatch):
+    import httpx
+    import satori.shade_browser_agent as agent
+
+    monkeypatch.setattr(agent, "_TOKEN", "a" * 64)
+
+    async def target(_target_id):
+        return {"id": "page-123", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/page-123"}
+
+    async def version(_path):
+        return {"webSocketDebuggerUrl": "ws://attacker.invalid:9222/devtools/browser/abc"}
+
+    async def cdp(*_args, **_kwargs):
+        raise AssertionError("untrusted DevTools endpoint must never be contacted")
+
+    monkeypatch.setattr(agent, "_target", target)
+    monkeypatch.setattr(agent, "_json", version)
+    monkeypatch.setattr(agent, "_cdp", cdp)
+
+    transport = httpx.ASGITransport(app=agent.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://shade.test") as client:
+        response = await client.delete(
+            "/internal/v1/browser/tabs/page-123",
+            headers={"Authorization": "Bearer " + "a" * 64},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "browser control endpoint is invalid"
