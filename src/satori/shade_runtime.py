@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import ipaddress
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -282,6 +283,25 @@ class ShadeSessionOrchestrator:
             ]
             removed = 0
             for runtime in expired:
+                try:
+                    await self._remove(runtime)
+                except ShadeRuntimeError:
+                    continue
+                removed += 1
+            return removed
+
+    async def cleanup_inactive(
+        self, is_digest_active: Callable[[str], bool]
+    ) -> int:
+        """Remove managed runtimes whose volatile Redis capability no longer exists."""
+        async with self._start_lock:
+            removed = 0
+            for runtime in await self._engine.list_managed():
+                active = await asyncio.to_thread(
+                    is_digest_active, runtime.session_digest
+                )
+                if active:
+                    continue
                 try:
                     await self._remove(runtime)
                 except ShadeRuntimeError:
