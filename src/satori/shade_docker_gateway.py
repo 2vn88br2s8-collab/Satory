@@ -204,15 +204,6 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         allowed = method == "POST"
     elif re.fullmatch(r"/exec/[0-9a-f]{12,64}/json", path):
         allowed = method == "GET"
-    elif re.fullmatch(
-        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-browser-[0-9a-f]{24})/exec",
-        path,
-    ):
-        allowed = method == "POST"
-    elif re.fullmatch(r"/exec/[0-9a-f]{12,64}/start", path):
-        allowed = method == "POST"
-    elif re.fullmatch(r"/exec/[0-9a-f]{12,64}/json", path):
-        allowed = method == "GET"
     else:
         allowed = False
     if not allowed:
