@@ -178,3 +178,67 @@ async def test_control_client_preserves_unauthorized_status_for_invalid_capabili
         assert error.value.status_code == 410
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_control_client_forwards_browser_operations_with_capability_in_body():
+    calls = []
+    token = "browser-capability-" + "x" * 32
+    target = "abcdef12-3456"
+
+    def handler(request):
+        calls.append(request)
+        if request.url.path == "/browser/screenshot":
+            return httpx.Response(200, content=b"jpeg-bytes", headers={"Content-Type": "image/jpeg"})
+        responses = {
+            "/browser/tabs": {"tabs": []},
+            "/browser/tabs/create": {"id": target},
+            "/browser/navigate": {"accepted": True},
+            "/browser/input": {"accepted": True},
+            "/browser/tabs/close": {"closed": True},
+        }
+        return httpx.Response(200, json=responses[request.url.path])
+
+    client = ShadeControlClient(
+        "https://shade-control.internal",
+        "s" * 48,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert await client.browser_tabs(token) == {"tabs": []}
+        assert await client.browser_create_tab(token) == {"id": target}
+        assert await client.browser_navigate(token, target, "http://" + "a" * 56 + ".onion") == {"accepted": True}
+        assert await client.browser_screenshot(token, target) == b"jpeg-bytes"
+        assert await client.browser_input(token, target, {"kind": "scroll", "x": 640, "y": 400}) == {"accepted": True}
+        assert await client.browser_close_tab(token, target) == {"closed": True}
+        assert [call.url.path for call in calls] == [
+            "/browser/tabs",
+            "/browser/tabs/create",
+            "/browser/navigate",
+            "/browser/screenshot",
+            "/browser/input",
+            "/browser/tabs/close",
+        ]
+        for call in calls:
+            assert token not in str(call.url)
+            assert call.headers["authorization"] == "Bearer " + "s" * 48
+            assert call.json()["capability"] == token
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_control_client_preserves_expired_browser_session_status():
+    client = ShadeControlClient(
+        "https://shade-control.internal",
+        "s" * 48,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(410, json={"detail": "expired"})
+        ),
+    )
+    try:
+        with pytest.raises(ShadeControlClientError) as error:
+            await client.browser_tabs("browser-capability-" + "x" * 32)
+        assert error.value.status_code == 410
+    finally:
+        await client.aclose()
