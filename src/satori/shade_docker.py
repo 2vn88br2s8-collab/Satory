@@ -261,9 +261,11 @@ class ShadeDockerEngine:
             digest = labels.get("io.satori.shade.session", "")
             expiry = labels.get("io.satori.shade.expires-at", "")
             kind = labels.get("io.satori.shade.kind", "")
-            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            if not isinstance(digest, str) or len(digest) != 64:
                 continue
-            if kind not in {"browser", "gateway"}:
+            if any(char not in "0123456789abcdef" for char in digest):
+                continue
+            if not isinstance(kind, str) or kind not in {"browser", "gateway"}:
                 continue
             try:
                 expires_at = float(int(expiry))
@@ -331,7 +333,11 @@ class ShadeDockerEngine:
             kind = labels.get("io.satori.shade.kind", "")
             name = row.get("Name", "")
             expiry = labels.get("io.satori.shade.expires-at", "")
-            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            if not isinstance(digest, str) or len(digest) != 64:
+                continue
+            if any(char not in "0123456789abcdef" for char in digest):
+                continue
+            if not isinstance(kind, str):
                 continue
             suffix = digest[:24]
             expected = {
