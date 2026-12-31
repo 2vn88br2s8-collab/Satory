@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 export SATORI_SHADE_CONTROL_SECRET=ci-only-shade-controller-secret-0123456789abcdef
 export SATORI_SHADE_GATEWAY_SECRET=ci-only-shade-gateway-secret-0123456789abcdef
 export SATORI_REDIS_PASSWORD=ci-only-redis-password-0123456789abcdef
+export REDIS_PASSWORD="$SATORI_REDIS_PASSWORD"
 export SATORI_SHADE_RUNTIME_BROWSER_IMAGE=satori-shade-browser:ci
 export SATORI_SHADE_RUNTIME_GATEWAY_IMAGE=satori-shade-tor:ci
 
