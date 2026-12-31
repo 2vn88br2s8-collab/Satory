@@ -325,7 +325,7 @@ def _valid_container_create_payload(
     else:
         if (
             len(env) != 3
-            or not any(re.fullmatch(r"SHADE_SESSION_CIDR=\\d{1,3}(?:\\.\\d{1,3}){3}/28", x) for x in env)
+            or not any(re.fullmatch(r"SHADE_SESSION_CIDR=\d{1,3}(?:\.\d{1,3}){3}/28", x) for x in env)
             or not any(re.fullmatch(r"SHADE_TOR_TRANSPORT=(?:direct|obfs4|snowflake|meek)", x) for x in env)
             or "SHADE_BRIDGE_FILE=/run/shade/bridges" not in env
         ):
