@@ -91,7 +91,11 @@ def test_tor_entrypoint_starts_the_session_socks_guard_after_building_config():
 def test_tor_entrypoint_uses_bounded_no_follow_bridge_file_reader():
     from pathlib import Path
 
-    entrypoint = (Path(__file__).resolve().parents[1] / "infra" / "shade" / "tor" / "tor_entrypoint.py").read_text(encoding="utf-8")
+    entrypoint_path = (
+        Path(__file__).resolve().parents[1]
+        / "infra" / "shade" / "tor" / "tor_entrypoint.py"
+    )
+    entrypoint = entrypoint_path.read_text(encoding="utf-8")
     assert "O_NOFOLLOW" in entrypoint
     assert "os.fstat(descriptor)" in entrypoint
     assert "stat.S_ISREG(metadata.st_mode)" in entrypoint
@@ -114,9 +118,14 @@ def _load_tor_entrypoint(monkeypatch):
     import importlib.util
     from pathlib import Path
 
-    entrypoint_path = Path(__file__).resolve().parents[1] / "infra" / "shade" / "tor" / "tor_entrypoint.py"
+    entrypoint_path = (
+        Path(__file__).resolve().parents[1]
+        / "infra" / "shade" / "tor" / "tor_entrypoint.py"
+    )
     monkeypatch.syspath_prepend(str(entrypoint_path.parent))
-    spec = importlib.util.spec_from_file_location("satori_shade_tor_entrypoint_test", entrypoint_path)
+    spec = importlib.util.spec_from_file_location(
+        "satori_shade_tor_entrypoint_test", entrypoint_path
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
