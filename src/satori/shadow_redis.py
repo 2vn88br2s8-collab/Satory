@@ -322,6 +322,15 @@ class RedisShadowSessionBroker:
     def session_lease(self, token: str) -> RedisShadeControllerLease:
         """Serialize operations for one capability without blocking other sessions."""
         digest = self._digest(token)
+        return self.session_lease_for_digest(digest)
+
+    def session_lease_for_digest(self, digest: str) -> RedisShadeControllerLease:
+        """Return the same per-session lease using an already stored digest."""
+        if (
+            not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise ShadowSessionError("Invalid Shade session digest")
         return RedisShadeControllerLease(
             self._client,
             f"{self._key}:session:{digest}",
