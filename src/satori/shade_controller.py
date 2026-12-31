@@ -39,6 +39,7 @@ class _SessionBroker(Protocol):
     def revoke(self, token: str) -> bool: ...
     def validate(self, token: str) -> ShadowSession: ...
     def controller_lease(self) -> _Lease: ...
+    def session_lease(self, token: str) -> _Lease: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,13 +75,24 @@ class ShadeSessionController:
                     await lease.assert_owned()
                     token, session = await asyncio.to_thread(self._broker.create)
                     try:
-                        await lease.assert_owned()
-                        runtime = await self._orchestrator.start(
-                            token, session.expires_at, assert_owned=lease.assert_owned
-                        )
-                        await lease.assert_owned()
+                        async with self._broker.session_lease(token) as session_lease:
+                            async def assert_owned() -> None:
+                                await lease.assert_owned()
+                                await session_lease.assert_owned()
+
+                            await assert_owned()
+                            runtime = await self._orchestrator.start(
+                                token, session.expires_at, assert_owned=assert_owned
+                            )
+                            await assert_owned()
                     except Exception as exc:
-                        await asyncio.to_thread(self._broker.revoke, token)
+                        # The token is never returned unless provisioning succeeds.
+                        # Revoke only while this controller still owns the global lease.
+                        try:
+                            await lease.assert_owned()
+                            await asyncio.to_thread(self._broker.revoke, token)
+                        except Exception:
+                            pass
                         raise ShadeControllerError(
                             "Shade runtime could not be provisioned"
                         ) from exc
@@ -96,30 +108,42 @@ class ShadeSessionController:
             try:
                 async with self._broker.controller_lease() as lease:
                     await lease.assert_owned()
-                    try:
-                        new_token, session = await asyncio.to_thread(
-                            self._broker.rotate, old_token
-                        )
-                    except ShadowSessionError as exc:
-                        raise ShadeControllerSessionError(
-                            "Shade session is invalid or expired"
-                        ) from exc
-                    try:
+                    # Wait for any in-flight browser operation on the old identity
+                    # before rotating its capability or destroying its runtime.
+                    async with self._broker.session_lease(old_token) as old_session_lease:
                         await lease.assert_owned()
-                        runtime = await self._orchestrator.replace_identity(
-                            old_token, new_token, session.expires_at,
-                            assert_owned=lease.assert_owned,
-                        )
-                        await lease.assert_owned()
-                    except Exception as exc:
+                        await old_session_lease.assert_owned()
                         try:
-                            await asyncio.to_thread(self._broker.revoke, new_token)
-                        except Exception:
-                            pass
-                        raise ShadeControllerError(
-                            "Shade identity replacement failed closed"
-                        ) from exc
-                    return new_token, ShadeControlledSession(session.expires_at, runtime)
+                            new_token, session = await asyncio.to_thread(
+                                self._broker.rotate, old_token
+                            )
+                        except ShadowSessionError as exc:
+                            raise ShadeControllerSessionError(
+                                "Shade session is invalid or expired"
+                            ) from exc
+                        try:
+                            async with self._broker.session_lease(new_token) as new_session_lease:
+                                async def assert_owned() -> None:
+                                    await lease.assert_owned()
+                                    await old_session_lease.assert_owned()
+                                    await new_session_lease.assert_owned()
+
+                                await assert_owned()
+                                runtime = await self._orchestrator.replace_identity(
+                                    old_token, new_token, session.expires_at,
+                                    assert_owned=assert_owned,
+                                )
+                                await assert_owned()
+                        except Exception as exc:
+                            try:
+                                await lease.assert_owned()
+                                await asyncio.to_thread(self._broker.revoke, new_token)
+                            except Exception:
+                                pass
+                            raise ShadeControllerError(
+                                "Shade identity replacement failed closed"
+                            ) from exc
+                        return new_token, ShadeControlledSession(session.expires_at, runtime)
             except ShadeControllerError:
                 raise
             except Exception as exc:
@@ -140,56 +164,74 @@ class ShadeSessionController:
             raise ShadeControllerError("Shade browser runtime is unavailable") from exc
         return container, self._browser_transport
 
-    async def _browser_call(self, operation):
+    async def _browser_call(self, token: str, operation):
+        # Session-scoped leases serialize browser I/O with revoke and identity
+        # rotation, while allowing unrelated sessions to browse concurrently.
         try:
-            return await operation
+            async with self._broker.session_lease(token) as lease:
+                await lease.assert_owned()
+                container, transport = await self._browser(token)
+                await lease.assert_owned()
+                result = await operation(container, transport)
+                await lease.assert_owned()
+                return result
         except ShadeBrowserTransportError as exc:
             raise ShadeControllerError("Shade browser operation failed") from exc
 
     async def browser_tabs(self, token: str) -> dict:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.list_tabs(container))
+        return await self._browser_call(token, lambda container, transport: transport.list_tabs(container))
 
     async def browser_create_tab(self, token: str) -> dict:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.create_tab(container))
+        return await self._browser_call(token, lambda container, transport: transport.create_tab(container))
 
     async def browser_navigate(self, token: str, target_id: str, url: str) -> dict:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.navigate(container, target_id, url))
+        return await self._browser_call(
+            token, lambda container, transport: transport.navigate(container, target_id, url)
+        )
 
     async def browser_screenshot(self, token: str, target_id: str) -> bytes:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.screenshot(container, target_id))
+        return await self._browser_call(
+            token, lambda container, transport: transport.screenshot(container, target_id)
+        )
 
     async def browser_input(self, token: str, target_id: str, action: dict) -> dict:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.send_input(container, target_id, action))
+        return await self._browser_call(
+            token, lambda container, transport: transport.send_input(container, target_id, action)
+        )
 
     async def browser_close_tab(self, token: str, target_id: str) -> dict:
-        container, transport = await self._browser(token)
-        return await self._browser_call(transport.close_tab(container, target_id))
+        return await self._browser_call(
+            token, lambda container, transport: transport.close_tab(container, target_id)
+        )
 
     async def revoke(self, token: str) -> bool:
         async with self._lock:
             try:
                 async with self._broker.controller_lease() as lease:
                     await lease.assert_owned()
-                    try:
-                        revoked = await asyncio.to_thread(self._broker.revoke, token)
-                    except ShadowSessionError:
-                        return False
-                    try:
-                        await lease.assert_owned()
-                        await self._orchestrator.stop(
-                            token, assert_owned=lease.assert_owned
-                        )
-                        await lease.assert_owned()
-                    except Exception as exc:
-                        raise ShadeControllerError(
-                            "Shade capability revoked; runtime cleanup pending"
-                        ) from exc
-                    return revoked
+                    # Drain the session's in-flight browser request before revoking
+                    # its capability and deleting the corresponding containers.
+                    async with self._broker.session_lease(token) as session_lease:
+                        async def assert_owned() -> None:
+                            await lease.assert_owned()
+                            await session_lease.assert_owned()
+
+                        await assert_owned()
+                        try:
+                            revoked = await asyncio.to_thread(self._broker.revoke, token)
+                        except ShadowSessionError:
+                            return False
+                        try:
+                            await assert_owned()
+                            await self._orchestrator.stop(
+                                token, assert_owned=assert_owned
+                            )
+                            await assert_owned()
+                        except Exception as exc:
+                            raise ShadeControllerError(
+                                "Shade capability revoked; runtime cleanup pending"
+                            ) from exc
+                        return revoked
             except ShadeControllerError:
                 raise
             except Exception as exc:
