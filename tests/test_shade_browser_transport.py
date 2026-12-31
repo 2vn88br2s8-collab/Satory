@@ -139,3 +139,39 @@ async def test_transport_cleans_staged_request_when_exec_creation_fails(monkeypa
         assert "/archive?path=%2Frun%2Fshade%2Frequest-" in transport._client.calls[-1][1]
     finally:
         await transport.aclose()
+
+
+
+def test_docker_exec_demux_rejects_nonzero_reserved_header_bytes() -> None:
+    malformed = bytes([1, 1, 0, 0]) + (1).to_bytes(4, "big") + b"x"
+    with pytest.raises(ShadeBrowserTransportError, match="header"):
+        ShadeDockerBrowserTransport._demux(malformed, 1024)
+
+
+def test_docker_exec_demux_rejects_excessive_frame_count() -> None:
+    empty_stderr = _frame(2, b"")
+    with pytest.raises(ShadeBrowserTransportError, match="frame"):
+        ShadeDockerBrowserTransport._demux(empty_stderr * 4097, 1024)
+
+
+@pytest.mark.asyncio
+async def test_browser_transport_bounds_complete_docker_response(monkeypatch) -> None:
+    import httpx
+
+    class LargeResponseClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def request(self, *args, **kwargs):
+            return httpx.Response(200, content=b"x" * (1024 * 1024))
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(httpx, "AsyncClient", LargeResponseClient)
+    transport = ShadeDockerBrowserTransport(max_output_bytes=1024)
+    try:
+        with pytest.raises(ShadeBrowserTransportError, match="exceeds size limit"):
+            await transport._request("GET", "exec/test/json", expected={200})
+    finally:
+        await transport.aclose()
