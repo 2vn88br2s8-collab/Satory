@@ -918,6 +918,54 @@ def test_gateway_rejects_egress_network_with_unexpected_ipam_subnet():
         network, session_digest=digest, kind="egress"
     )
 
+@pytest.mark.parametrize(
+    ("role", "mutate"),
+    [
+        (
+            "session",
+            lambda network: network["IPAM"]["Config"][0].update(
+                {"IPRange": "172.30.0.0/29"}
+            ),
+        ),
+        (
+            "session",
+            lambda network: network["IPAM"]["Config"][0].update(
+                {"AuxiliaryAddresses": {"reserved": "172.30.0.2"}}
+            ),
+        ),
+        (
+            "egress",
+            lambda network: network["IPAM"].update(
+                {"Options": {"driver-option": "unexpected"}}
+            ),
+        ),
+    ],
+)
+def test_gateway_rejects_unapproved_inspected_ipam_options(role, mutate):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _gateway_network_matches_session_policy
+
+    digest = "f" * 64
+    network = deepcopy(_valid_shade_network_inspection(role, digest))
+    mutate(network)
+    assert not _gateway_network_matches_session_policy(
+        network, session_digest=digest, kind=role
+    )
+
+
+def test_gateway_accepts_docker_default_null_ipam_options():
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _gateway_network_matches_session_policy
+
+    digest = "f" * 64
+    network = deepcopy(_valid_shade_network_inspection("session", digest))
+    network["IPAM"]["Options"] = None
+    assert _gateway_network_matches_session_policy(
+        network, session_digest=digest, kind="session"
+    )
+
 
 def test_gateway_rejects_session_network_with_invalid_inspected_ipam():
     from copy import deepcopy
