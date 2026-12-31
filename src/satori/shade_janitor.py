@@ -17,6 +17,7 @@ class _Lease(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ShadeJanitorPass:
+    incomplete_runtimes_removed: int
     expired_runtimes_removed: int
     inactive_runtimes_removed: int
     orphan_networks_removed: int
@@ -49,6 +50,7 @@ class ShadeRuntimeJanitor:
     async def run_once(self) -> ShadeJanitorPass:
         try:
             async with self._lease_provider() as lease:
+                incomplete = await self._orchestrator.cleanup_incomplete()
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired()
                 await lease.assert_owned()
@@ -61,7 +63,7 @@ class ShadeRuntimeJanitor:
         except Exception:
             self.last_pass_failed = True
             raise
-        result = ShadeJanitorPass(expired, inactive, orphans)
+        result = ShadeJanitorPass(incomplete, expired, inactive, orphans)
         self.last_pass = result
         self.last_pass_failed = False
         return result
