@@ -14,7 +14,8 @@ from urllib.parse import quote
 
 import httpx
 
-from satori.shade_docker_gateway import ShadeDockerGatewayClient\nfrom satori.shade_runtime import (
+from satori.shade_docker_gateway import ShadeDockerGatewayClient\nfrom satori.shade_docker_gateway import ShadeDockerGatewayClient
+from satori.shade_runtime import (
     ManagedNetwork,
     ManagedRuntime,
     ShadeRuntimeError,
@@ -31,23 +32,34 @@ class DockerEngineError(ShadeRuntimeError):
 class ShadeDockerEngine:
     """Local Unix-socket Docker client with fixed container security settings."""
 
-    def __init__(self, socket_path: str = "/var/run/docker.sock", *,
-                 api_version: str = "v1.45", timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self, socket_path: str = "/var/run/docker.sock", *,
+        api_version: str = "v1.45", timeout_seconds: float = 10.0,
+        gateway_url: str | None = None, gateway_secret: str | None = None,
+    ) -> None:
         if not socket_path.startswith("/"):
             raise ValueError("Docker socket path must be absolute")
         if not api_version.startswith("v1."):
             raise ValueError("unsupported Docker Engine API version")
+        if bool(gateway_url) != bool(gateway_secret):
+            raise ValueError("Shade Docker gateway URL and secret must be configured together")
         self._api_version = api_version
         self._pending_secrets: dict[str, tuple[str, str, bytes, int, int, int]] = {}
-        # Serialize mutations within this process and drain an in-flight Engine
-        # request before cancellation can trigger runtime rollback or lease release.
         self._mutation_lock = asyncio.Lock()
-        self._client = httpx.AsyncClient(
-            base_url="http://docker/",
-            transport=httpx.AsyncHTTPTransport(uds=socket_path),
-            timeout=httpx.Timeout(timeout_seconds, connect=2.0),
-            trust_env=False,
-        )
+        if gateway_url and gateway_secret:
+            self._client = ShadeDockerGatewayClient(
+                gateway_url, gateway_secret, api_version=api_version,
+                timeout_seconds=timeout_seconds,
+            )
+            self._via_gateway = True
+        else:
+            self._client = httpx.AsyncClient(
+                base_url="http://docker/",
+                transport=httpx.AsyncHTTPTransport(uds=socket_path),
+                timeout=httpx.Timeout(timeout_seconds, connect=2.0),
+                trust_env=False,
+            )
+            self._via_gateway = False
 
     async def aclose(self) -> None:
         async with self._mutation_lock:
