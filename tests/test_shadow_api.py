@@ -247,3 +247,33 @@ def test_legacy_satory_cookie_is_migrated_to_satori_cookie():
     cookies = response.headers.get_list("set-cookie")
     assert any(COOKIE_NAME in cookie and "max-age=900" in cookie for cookie in cookies)
     assert any(LEGACY_COOKIE_NAME in cookie and "max-age=0" in cookie for cookie in cookies)
+
+
+def test_identity_rejects_malformed_cookie_without_contacting_controller():
+    controller = FakeController()
+    client = make_client(controller=controller)
+    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH, secure=True)
+
+    response = client.post(
+        "/api/v1/shade/session/identity",
+        headers={"Origin": "https://satori.example"},
+    )
+
+    assert response.status_code == 401
+    assert controller.replaced == []
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+
+def test_revoke_clears_malformed_cookie_without_contacting_controller():
+    controller = FakeController()
+    client = make_client(controller=controller)
+    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH, secure=True)
+
+    response = client.delete(
+        "/api/v1/shade/session",
+        headers={"Origin": "https://satori.example"},
+    )
+
+    assert response.status_code == 204
+    assert controller.revoked == []
+    assert "max-age=0" in response.headers["set-cookie"].lower()
