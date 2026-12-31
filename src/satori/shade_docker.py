@@ -277,10 +277,10 @@ class ShadeDockerEngine:
         grouped: dict[str, dict[str, str | float | bool]] = {}
         for row in rows:
             if not isinstance(row, dict):
-                continue
+                raise DockerEngineError("Docker Engine returned an invalid container inventory row")
             labels, names = row.get("Labels"), row.get("Names")
             if not isinstance(labels, dict):
-                continue
+                raise DockerEngineError("Docker Engine returned invalid container labels")
             if labels.get("io.satori.shade.managed") != "true":
                 continue
             if (
@@ -378,10 +378,10 @@ class ShadeDockerEngine:
         identities: dict[str, tuple[float, set[str]]] = {}
         for row in rows:
             if not isinstance(row, dict):
-                continue
+                raise DockerEngineError("Docker Engine returned an invalid network inventory row")
             labels = row.get("Labels")
             if not isinstance(labels, dict):
-                continue
+                raise DockerEngineError("Docker Engine returned invalid network labels")
             if labels.get("io.satori.shade.managed") != "true":
                 continue
             digest = labels.get("io.satori.shade.session")
