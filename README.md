@@ -333,8 +333,23 @@ SATORI_SHADE_CONTROL_URL to the private HTTPS endpoint and
 generate a unique 256-bit bearer secret for SATORI_SHADE_CONTROL_SECRET, delivered
 through a secret manager. Do not put secrets in image layers or source control.
 
-The controller's browser image and authenticated remote rendering/control transport
-are not yet implemented. The current service is an orchestration/control-plane
-foundation, not a usable public onion browser. Do not enable it for users until
-the browser runtime, private TLS deployment, Docker isolation, Tor-only egress,
-bridge-secret delivery and real-daemon security tests are complete.
+A dedicated non-root Chromium image is defined at
+`infra/shade/browser/Dockerfile`. It contains a per-session authenticated browser
+agent with tab management, v3 onion navigation, JPEG screenshots and bounded
+mouse/text/key/scroll input. Chromium uses the session Tor SOCKS guard; the
+browser container has no published ports, host mounts or Docker socket. Browser
+control tokens and Tor bridge lines are injected into volatile tmpfs files rather
+than Docker environment metadata.
+
+Build the development image with:
+
+```bash
+docker build -f infra/shade/browser/Dockerfile -t satori-shade-browser:dev .
+```
+
+The browser agent is currently reachable only inside its isolated session network.
+The host controller still has no private relay into that network, and public/mobile
+screenshot streaming and input forwarding are not wired. The current service is
+therefore still not a usable public onion browser. Do not enable it for users until
+the private relay, TLS deployment, Docker isolation, Tor-only egress and real-daemon
+security tests are complete.
