@@ -265,3 +265,31 @@ async def test_runtime_cleanup_keeps_networks_for_live_managed_runtime():
     assert await orchestrator.cleanup_orphan_networks() == 0
     assert live.network_name in engine.networks
     assert live.egress_network_name in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_resources_with_revoked_capabilities():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("revoked-capability", 1900.0)
+
+    removed = await orchestrator.cleanup_inactive(lambda digest: False)
+
+    assert removed == 1
+    assert runtime.browser_name not in engine.browsers
+    assert runtime.gateway_name not in engine.gateways
+    assert runtime.network_name not in engine.networks
+    assert runtime.egress_network_name not in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_keeps_resources_with_active_capabilities():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("active-capability", 1900.0)
+
+    removed = await orchestrator.cleanup_inactive(lambda digest: True)
+
+    assert removed == 0
+    assert runtime.browser_name in engine.browsers
+    assert runtime.gateway_name in engine.gateways
