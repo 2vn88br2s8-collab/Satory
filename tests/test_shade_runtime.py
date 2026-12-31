@@ -19,6 +19,8 @@ class FakeEngine:
         self.browsers = {}
         self.started = []
         self.removed = []
+        self.container_remove_requests = []
+        self.network_remove_requests = []
         self.fail_browser = False
 
     async def create_network(self, name, subnet, labels, *, internal):
@@ -75,6 +77,7 @@ class FakeEngine:
         self.started.append(("browser-ready", name))
 
     async def remove_container(self, name):
+        self.container_remove_requests.append(name)
         if name in self.browsers:
             self.browsers.pop(name)
             self.removed.append(("browser", name))
@@ -83,6 +86,7 @@ class FakeEngine:
             self.removed.append(("gateway", name))
 
     async def remove_network(self, name):
+        self.network_remove_requests.append(name)
         if any(item["network"] == name for item in self.browsers.values()):
             raise RuntimeError("browser still attached")
         if any(item.get("session") == name for item in self.gateways.values()):
@@ -290,6 +294,31 @@ async def test_expired_cleanup_waits_for_active_session_lease_before_deleting_ru
     release.set()
     assert await asyncio.wait_for(task, timeout=1) == 1
     assert runtime.browser_name not in engine.browsers
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_uses_immutable_container_and_network_ids():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("immutable-id-capability", 1900.0)
+    digest = runtime.session_digest
+    runtime = ManagedRuntime(
+        runtime.session_digest, runtime.network_name, runtime.egress_network_name,
+        runtime.gateway_name, runtime.browser_name, runtime.expires_at,
+        True, True, "a" * 64, "b" * 64,
+    )
+
+    async def list_networks():
+        return [
+            ManagedNetwork(digest, runtime.network_name, "session", 1900.0, "c" * 64),
+            ManagedNetwork(digest, runtime.egress_network_name, "egress", 1900.0, "d" * 64),
+        ]
+
+    engine.list_managed_networks = list_networks
+    await orchestrator._remove(runtime)
+
+    assert engine.container_remove_requests == ["b" * 64, "a" * 64]
+    assert engine.network_remove_requests == ["c" * 64, "d" * 64]
 
 
 @pytest.mark.asyncio
