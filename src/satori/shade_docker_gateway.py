@@ -200,6 +200,7 @@ def create_shade_docker_gateway_app(
     max_request_bytes: int = 2 * 1024 * 1024,
     max_response_bytes: int = 16 * 1024 * 1024,
     max_operation_seconds: int = 120,
+    shared_secret: str | None = None,
 ) -> FastAPI:
     """Create the isolated gateway. Never mount this app into the public API."""
     if (not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace)):\n        raise GatewayConfigError("gateway Redis configuration is invalid")\n    if not isinstance(shared_secret, str) or len(shared_secret) < 32:
