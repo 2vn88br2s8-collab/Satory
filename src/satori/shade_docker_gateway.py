@@ -674,6 +674,7 @@ def create_shade_docker_gateway_app(
                 re.fullmatch(r"[0-9a-f]{12,64}", container_id)
                 or container_id == f"satori-shade-browser-{x_shade_session_digest[:24]}"
             )
+            or not isinstance(method, str)
             or method not in {"GET", "POST", "DELETE"}
             or not isinstance(path, str)
             or not (
