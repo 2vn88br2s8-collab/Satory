@@ -129,7 +129,8 @@ export function mountShadeLanding(root: HTMLElement): void {
     addButton.disabled = !active;
     identityButton.disabled = !active;
     closeButton.disabled = !active;
-    goButton.disabled = !active;
+    // Address validation must remain available before a session is created.
+    goButton.disabled = false;
     typeInput.disabled = !active;
     const send = typeForm.querySelector<HTMLButtonElement>("button");
     if (send) send.disabled = !active;
