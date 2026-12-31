@@ -6,7 +6,6 @@ container; no browser port is published or attached to the Tor egress network.
 """
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import re
@@ -102,7 +101,7 @@ class ShadeDockerBrowserTransport:
 
     async def _call(self, container_id: str, method: str, path: str,
                     payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+        if not re.fullmatch(r"(?:[0-9a-f]{12,64}|satori-shade-browser-[0-9a-f]{24})", container_id):
             raise ValueError("invalid browser container identity")
         if method not in {"GET", "POST", "DELETE"}:
             raise ValueError("unsupported browser operation")
