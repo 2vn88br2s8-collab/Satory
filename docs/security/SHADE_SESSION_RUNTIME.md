@@ -239,3 +239,13 @@ operations still do not enforce fencing tokens individually.
 - Added regression tests for staged-request cleanup after exec creation failure, the cleanup helper, duplicate managed network identities, and mismatched network expiry metadata.
 - Commits: 55d0d4c2e01486ef6c06cb57fb31e9b14d362be0, 59961dc71c1bb90af4d5742f96a0595c867bd10a, 0c12862f4fc2b5638e04626a74ad0a3873c33ca0, 3df885c19397e6cd334ddb341d9d9418ebd96cca, 1776dbff9d9a750d7f0246e721058082e647ca04, 2618537c4604ca3ac7ec22617df78e9e44d3d53d.
 - Exact-head CI for this increment is pending; no local test run is claimed. PR #2 remains open, Draft and unmerged.
+
+
+## Shade provisioning retry classification — 31 December 2026
+
+- Fixed a retry-loop hazard in runtime provisioning: any exception from the first Docker network create previously triggered up to 4,096 subnet attempts, including daemon outages, permission failures and duplicate-name conflicts.
+- Added an explicit retryable subnet-conflict exception. The Docker adapter classifies only the Docker address-pool overlap response as retryable; all other network creation failures now fail immediately with a bounded error.
+- On an ambiguous transport failure during network creation, the orchestrator makes a best-effort removal of the deterministic session network name and relies on the existing orphan-network janitor if Docker is still unavailable.
+- Added tests for one-attempt failure on generic Docker errors, actual subnet-overlap retry, and distinguishing duplicate-name conflicts from pool overlap.
+- Commits: a9c1527e5fb736141e1d7b18373dba6c7609ce8a, 6a9004f096b59b2342b224c09d56a54935c686d4, 264908a05455f9c21561a42eff59ec374d8fbc87, 4b6af4124e4538b11f990ac41c27c174980f7c77, 251c974fcd16352f8aaeade936e04c14c99425d7.
+- Exact-head CI is pending; no local test run is claimed.
