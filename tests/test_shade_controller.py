@@ -49,6 +49,10 @@ class FakeBroker:
         self.revoked.append(token)
         return True
 
+    def validate(self, token):
+        assert token
+        return ShadowSession(1900.0)
+
 
 class FakeOrchestrator:
     def __init__(self, *, fail_start=False, fail_replace=False, fail_stop=False):
