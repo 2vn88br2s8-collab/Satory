@@ -1,4 +1,4 @@
-.PHONY: up down logs db-init test lint backup restore
+.PHONY: up down logs db-init test lint backup restore deploy-prod verify-prod
 
 up:
 	docker compose up -d --build
@@ -24,3 +24,9 @@ backup:
 restore:
 	@test -n "$(BACKUP)" || (echo "Set BACKUP=/path/to/file.dump" >&2; exit 2)
 	SATORY_CONFIRM_RESTORE="$${SATORY_CONFIRM_RESTORE:-}" sh scripts/restore-db.sh "$(BACKUP)"
+
+deploy-prod:
+	sh scripts/deploy-production.sh
+
+verify-prod:
+	sh scripts/verify-production-compose.sh
