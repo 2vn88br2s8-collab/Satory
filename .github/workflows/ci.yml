@@ -119,8 +119,7 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
-          docker cp scripts/verify-shade-egress.py shade-browser-ci:/tmp/verify-shade-egress.py
-          docker exec shade-browser-ci python /tmp/verify-shade-egress.py
+          docker exec -i shade-browser-ci python - < scripts/verify-shade-egress.py
       - name: Clean up Shade integration containers
         if: always()
         run: |
