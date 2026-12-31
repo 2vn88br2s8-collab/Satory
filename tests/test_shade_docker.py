@@ -922,3 +922,59 @@ async def test_docker_mutation_lock_serializes_concurrent_engine_writes(engine):
 
     assert client.max_active == 1
     assert len(client.calls) == 3
+
+
+
+@pytest.mark.asyncio
+async def test_container_inventory_ignores_invalid_id_without_poisoning_valid_runtime(engine):
+    digest = "a" * 64
+    base = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+        "io.satori.shade.kind": "browser",
+    }
+    engine._client.response = FakeResponse(200, [
+        {
+            "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "invalid",
+            "State": "running",
+            "Status": "Up 1 minute (healthy)",
+            "Labels": base,
+        },
+        {
+            "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Id": "a" * 64,
+            "State": "running",
+            "Status": "Up 1 minute (healthy)",
+            "Labels": base,
+        },
+    ])
+
+    managed = await engine.list_managed()
+
+    assert len(managed) == 1
+    assert managed[0].browser_id == "a" * 64
+
+
+@pytest.mark.asyncio
+async def test_network_inventory_ignores_invalid_id_without_poisoning_valid_network(engine):
+    digest = "b" * 64
+    row = {
+        "Name": "satori-shade-net-" + digest[:24],
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": digest,
+            "io.satori.shade.expires-at": "1900",
+            "io.satori.shade.kind": "session",
+        },
+    }
+    engine._client.response = FakeResponse(200, [
+        {**row, "Id": "invalid"},
+        {**row, "Id": "b" * 64},
+    ])
+
+    managed = await engine.list_managed_networks()
+
+    assert len(managed) == 1
+    assert managed[0].network_id == "b" * 64
