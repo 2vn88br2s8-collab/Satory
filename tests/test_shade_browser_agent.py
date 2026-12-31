@@ -237,8 +237,8 @@ async def test_close_tab_rejects_untrusted_browser_debug_endpoint(monkeypatch):
         ("/9j/2Q==", 200),
         ("bm90LWEtanBlZw==", 502),
         ("%%%invalid%%%", 502),
-        ("bm90LWEtanBlZw==", 502),
-        ("YWJjZA==", 502),
+        ("eHh4eP/Z", 502),
+        ("/9j/eHh4eA==", 502),
     ],
 )
 async def test_browser_screenshot_rejects_invalid_jpeg_payloads(
