@@ -1,0 +1,106 @@
+services:
+  api:
+    profiles: ["shade"]
+    environment:
+      SATORI_SHADE_CONTROL_URL: http://shade-controller:8081
+      SATORI_SHADE_CONTROL_SECRET: ${SATORI_SHADE_CONTROL_SECRET:?Set SATORI_SHADE_CONTROL_SECRET}
+    depends_on:
+      shade-controller:
+        condition: service_healthy
+    networks:
+      - default
+      - shade_control
+
+  shade-docker-gateway:
+    profiles: ["shade"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["satori-shade-docker-gateway"]
+    environment:
+      SATORI_SHADE_REDIS_URL: redis://redis:6379/0
+      SATORI_SHADE_NAMESPACE: default
+      SATORI_SHADE_GATEWAY_SECRET: ${SATORI_SHADE_GATEWAY_SECRET:?Set SATORI_SHADE_GATEWAY_SECRET}
+      SATORI_SHADE_DOCKER_SOCKET: /var/run/docker.sock
+      SATORI_SHADE_DOCKER_API_VERSION: v1.45
+      SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS: "120"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - shade_control
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  shade-controller:
+    profiles: ["shade"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["satori-shade-controller"]
+    environment:
+      SATORI_ENVIRONMENT: development
+      SATORI_REDIS_URL: redis://redis:6379/0
+      SATORI_SHADE_CONTROL_SECRET: ${SATORI_SHADE_CONTROL_SECRET:?Set SATORI_SHADE_CONTROL_SECRET}
+      SATORI_SHADE_DOCKER_GATEWAY_URL: http://shade-docker-gateway:8765
+      SATORI_SHADE_DOCKER_GATEWAY_SECRET: ${SATORI_SHADE_GATEWAY_SECRET:?Set SATORI_SHADE_GATEWAY_SECRET}
+      SATORI_SHADE_RUNTIME_BROWSER_IMAGE: ${SATORI_SHADE_RUNTIME_BROWSER_IMAGE:-satori-shade-browser:dev}
+      SATORI_SHADE_RUNTIME_GATEWAY_IMAGE: ${SATORI_SHADE_RUNTIME_GATEWAY_IMAGE:-satori-shade-tor:dev}
+      SATORI_SHADE_RUNTIME_MAX_SESSIONS: ${SATORI_SHADE_RUNTIME_MAX_SESSIONS:-64}
+      SATORI_SHADE_CONTROLLER_BIND_HOST: 0.0.0.0
+      SATORI_SHADE_CONTROLLER_PORT: "8081"
+    depends_on:
+      redis:
+        condition: service_healthy
+      shade-docker-gateway:
+        condition: service_healthy
+    expose:
+      - "8081"
+    networks:
+      - default
+      - shade_control
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  shade-browser-image:
+    profiles: ["shade-build"]
+    image: satori-shade-browser:dev
+    build:
+      context: .
+      dockerfile: infra/shade/browser/Dockerfile
+    entrypoint: ["true"]
+
+  shade-tor-image:
+    profiles: ["shade-build"]
+    image: satori-shade-tor:dev
+    build:
+      context: .
+      dockerfile: infra/shade/tor/Dockerfile
+    entrypoint: ["true"]
+
+networks:
+  shade_control:
+    name: ${COMPOSE_PROJECT_NAME:-satori}_shade_control
+    driver: bridge
+    internal: true
