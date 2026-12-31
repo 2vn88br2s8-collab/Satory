@@ -213,7 +213,6 @@ async def test_docker_inventory_discovers_only_well_formed_managed_networks(engi
             {
                 "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000c8",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000064",
                 "Labels": {
                     "io.satori.shade.managed": "true",
                     "io.satori.shade.session": digest,
@@ -326,7 +325,6 @@ async def test_docker_network_inventory_rejects_malformed_label_types(engine):
         [{
             "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000c9",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000065",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
@@ -385,7 +383,6 @@ async def test_docker_network_inventory_rejects_duplicate_managed_network_kind(e
     row = {
         "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000ca",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000066",
         "Labels": {
             "io.satori.shade.managed": "true",
             "io.satori.shade.session": digest,
@@ -412,13 +409,11 @@ async def test_docker_network_inventory_rejects_inconsistent_expiry(engine):
             {
                 "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000cb",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000067",
                 "Labels": {**base, "io.satori.shade.kind": "session"},
             },
             {
                 "Name": "satori-shade-egress-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000cc",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000068",
                 "Labels": {
                     **base,
                     "io.satori.shade.expires-at": "2000",
@@ -481,7 +476,6 @@ async def test_docker_network_inventory_fails_closed_on_malformed_managed_expiry
         [{
             "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000cd",
-                "Id": "0000000000000000000000000000000000000000000000000000000000000069",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
@@ -545,7 +539,6 @@ async def test_docker_network_inventory_rejects_overlong_expiry(engine):
         [{
             "Name": "satori-shade-net-" + digest[:24],
                 "Id": "00000000000000000000000000000000000000000000000000000000000000ce",
-                "Id": "000000000000000000000000000000000000000000000000000000000000006a",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
