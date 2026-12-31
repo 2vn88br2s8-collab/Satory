@@ -31,6 +31,8 @@ services:
       SATORI_SHADE_DOCKER_SOCKET: /var/run/docker.sock
       SATORI_SHADE_DOCKER_API_VERSION: v1.45
       SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS: "120"
+      SATORI_SHADE_RUNTIME_BROWSER_IMAGE: ${SATORI_SHADE_RUNTIME_BROWSER_IMAGE:-satori-shade-browser:dev}
+      SATORI_SHADE_RUNTIME_GATEWAY_IMAGE: ${SATORI_SHADE_RUNTIME_GATEWAY_IMAGE:-satori-shade-tor:dev}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
