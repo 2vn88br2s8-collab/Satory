@@ -78,14 +78,15 @@ def test_private_controller_app_exposes_only_health_and_internal_control_routes(
     app = create_shade_controller_app(
         settings(), broker=FakeBroker(), engine=FakeEngine()
     )
-    paths = {route.path for route in app.routes}
-
-    assert "/internal/v1/shade/sessions" in paths
-    assert "/internal/v1/shade/sessions/identity" in paths
-    assert "/health/live" in paths
-    assert "/health/ready" in paths
     assert app.openapi_url is None
     assert app.docs_url is None
+    with TestClient(app) as client:
+        assert client.post("/internal/v1/shade/sessions").status_code == 401
+        assert client.post("/internal/v1/shade/sessions/identity").status_code == 401
+        assert client.get("/health/live").status_code == 200
+        assert client.get("/health/ready").status_code == 200
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
 
 
 def test_private_controller_readiness_fails_closed_when_redis_is_unavailable():
