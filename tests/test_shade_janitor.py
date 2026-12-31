@@ -33,7 +33,9 @@ class FakeOrchestrator:
         self.calls.append("incomplete")
         return 1
 
-    async def cleanup_expired(self, is_digest_active=None, *, assert_owned=None, session_lease_provider=None):
+    async def cleanup_expired(
+        self, is_digest_active=None, *, assert_owned=None, session_lease_provider=None
+    ):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
@@ -42,7 +44,9 @@ class FakeOrchestrator:
             raise RuntimeError("docker unavailable")
         return 2
 
-    async def cleanup_inactive(self, is_digest_active, *, assert_owned=None, session_lease_provider=None):
+    async def cleanup_inactive(
+        self, is_digest_active, *, assert_owned=None, session_lease_provider=None
+    ):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
