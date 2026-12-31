@@ -1,4 +1,9 @@
 services:
+  redis:
+    networks:
+      - default
+      - shade_gateway
+
   api:
     profiles: ["shade"]
     environment:
@@ -31,8 +36,7 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - default
-      - shade_control
+      - shade_gateway
     healthcheck:
       test:
         - CMD
@@ -73,6 +77,7 @@ services:
     networks:
       - default
       - shade_control
+      - shade_gateway
     healthcheck:
       test:
         - CMD
@@ -102,6 +107,10 @@ services:
     entrypoint: ["true"]
 
 networks:
+  shade_gateway:
+    name: ${COMPOSE_PROJECT_NAME:-satori}_shade_gateway
+    driver: bridge
+    internal: true
   shade_control:
     name: ${COMPOSE_PROJECT_NAME:-satori}_shade_control
     driver: bridge
