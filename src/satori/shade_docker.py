@@ -443,6 +443,9 @@ class ShadeDockerEngine:
             )
             if name != expected_prefix + suffix:
                 continue
+            container_id = row.get("Id")
+            if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+                continue
             item = grouped.get(digest)
             if item is None:
                 item = {
@@ -454,15 +457,12 @@ class ShadeDockerEngine:
                     "gateway_running": False,
                     "browser_running": False,
                 }
-                grouped[digest] = item
             elif item["expires_at"] != expires_at:
                 continue
             identity_key = "gateway_name" if kind == "gateway" else "browser_name"
             if item[identity_key]:
                 continue
-            container_id = row.get("Id")
-            if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
-                continue
+            grouped.setdefault(digest, item)
             item[identity_key] = name
             item["gateway_id" if kind == "gateway" else "browser_id"] = container_id
             state = row.get("State")
@@ -544,18 +544,16 @@ class ShadeDockerEngine:
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
                 continue
+            network_id = row.get("Id")
+            if not isinstance(network_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", network_id):
+                continue
             previous = identities.get(digest)
             if previous is not None:
                 previous_expiry, previous_kinds = previous
-                if previous_expiry != expires_at:
-                    continue
-                if kind in previous_kinds:
+                if previous_expiry != expires_at or kind in previous_kinds:
                     continue
                 previous_kinds.add(kind)
             else:
                 identities[digest] = (expires_at, {kind})
-            network_id = row.get("Id")
-            if not isinstance(network_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", network_id):
-                continue
             managed.append(ManagedNetwork(digest, name, kind, expires_at, network_id))
         return managed
