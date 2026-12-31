@@ -42,6 +42,9 @@ shade_control_client = (
         settings.shade_control_url,
         settings.shade_control_secret.get_secret_value(),
         timeout_seconds=settings.shade_control_timeout_seconds,
+        ca_file=settings.shade_control_ca_file,
+        client_cert_file=settings.shade_control_client_cert_file,
+        client_key_file=settings.shade_control_client_key_file,
     )
     if settings.shade_control_url and settings.shade_control_secret
     else None
