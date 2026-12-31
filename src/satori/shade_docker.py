@@ -397,7 +397,7 @@ class ShadeDockerEngine:
                 or len(names) != 1
                 or not isinstance(names[0], str)
             ):
-                raise DockerEngineError("Shade container inventory has an invalid name")
+                continue
             digest = labels.get("io.satori.shade.session")
             expiry = labels.get("io.satori.shade.expires-at")
             kind = labels.get("io.satori.shade.kind")
@@ -406,15 +406,15 @@ class ShadeDockerEngine:
                 or len(digest) != 64
                 or any(char not in "0123456789abcdef" for char in digest)
             ):
-                raise DockerEngineError("Shade container inventory has an invalid session digest")
+                continue
             if not isinstance(kind, str) or kind not in {"browser", "gateway"}:
-                raise DockerEngineError("Shade container inventory has an invalid kind")
+                continue
             if (
                 not isinstance(expiry, str)
                 or not expiry.isdecimal()
                 or not 1 <= len(expiry) <= 12
             ):
-                raise DockerEngineError("Shade container inventory has an invalid expiry")
+                continue
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
                 raise DockerEngineError("Shade container inventory has an invalid expiry")
@@ -427,7 +427,7 @@ class ShadeDockerEngine:
                 "satori-shade-browser-" if kind == "browser" else "satori-shade-tor-"
             )
             if name != expected_prefix + suffix:
-                raise DockerEngineError("Shade container inventory has an unexpected name")
+                continue
             item = grouped.get(digest)
             if item is None:
                 item = {
@@ -441,14 +441,14 @@ class ShadeDockerEngine:
                 }
                 grouped[digest] = item
             elif item["expires_at"] != expires_at:
-                raise DockerEngineError("Shade runtime inventory has inconsistent expiry metadata")
+                continue
             identity_key = "gateway_name" if kind == "gateway" else "browser_name"
             if item[identity_key]:
-                raise DockerEngineError("Shade runtime inventory contains duplicate containers")
-            item[identity_key] = name
+                continue
             container_id = row.get("Id")
             if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
                 continue
+            item[identity_key] = name
             item["gateway_id" if kind == "gateway" else "browser_id"] = container_id
             state = row.get("State")
             status = row.get("Status")
@@ -508,24 +508,24 @@ class ShadeDockerEngine:
                 or len(digest) != 64
                 or any(char not in "0123456789abcdef" for char in digest)
             ):
-                raise DockerEngineError("Shade network inventory has an invalid session digest")
+                continue
             if not isinstance(kind, str) or kind not in {"session", "egress"}:
-                raise DockerEngineError("Shade network inventory has an invalid kind")
+                continue
             if not isinstance(name, str):
-                raise DockerEngineError("Shade network inventory has an invalid name")
+                continue
             if (
                 not isinstance(expiry, str)
                 or not expiry.isdecimal()
                 or not 1 <= len(expiry) <= 12
             ):
-                raise DockerEngineError("Shade network inventory has an invalid expiry")
+                continue
             suffix = digest[:24]
             expected = {
                 "session": f"satori-shade-net-{suffix}",
                 "egress": f"satori-shade-egress-{suffix}",
             }
             if name != expected[kind]:
-                raise DockerEngineError("Shade network inventory has an unexpected name")
+                continue
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
                 raise DockerEngineError("Shade network inventory has an invalid expiry")
@@ -533,13 +533,9 @@ class ShadeDockerEngine:
             if previous is not None:
                 previous_expiry, previous_kinds = previous
                 if previous_expiry != expires_at:
-                    raise DockerEngineError(
-                        "Shade network inventory has inconsistent expiry metadata"
-                    )
+                    continue
                 if kind in previous_kinds:
-                    raise DockerEngineError(
-                        "Shade network inventory contains duplicate networks"
-                    )
+                    continue
                 previous_kinds.add(kind)
             else:
                 identities[digest] = (expires_at, {kind})
