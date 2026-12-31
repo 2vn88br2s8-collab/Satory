@@ -8,7 +8,6 @@ from typing import Protocol
 from satori.shadow_redis import (
     RedisShadowSessionBroker,
     ShadowSession,
-    ShadeControllerLeaseError,
 )
 from satori.shade_runtime import ShadeRuntime, ShadeSessionOrchestrator
 
