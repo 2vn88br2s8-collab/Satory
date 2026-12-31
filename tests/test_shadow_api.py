@@ -1,63 +1,76 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from satory.shadow_api import COOKIE_NAME, COOKIE_PATH, create_shade_router
-from satory.shadow_redis import ShadowSession, ShadowSessionCapacityError, ShadowSessionError
+from satori.shade_control_client import ShadeControlClientError, ShadeControlSession
+from satori.shadow_api import COOKIE_NAME, COOKIE_PATH, create_shade_router
+from satori.shadow_redis import ShadowSession, ShadowSessionError
 
 
 @dataclass
 class FakeBroker:
-    token: str = "opaque-shade-capability"
     available: bool = True
-    revoked: list[str] | None = None
-
-    def __post_init__(self):
-        self.revoked = []
-
-    def create(self):
-        if not self.available:
-            raise RedisConnectionError("redis unavailable")
-        return self.token, ShadowSession(expires_at=1_800_000_900.0)
+    valid_tokens: set[str] = field(default_factory=set)
 
     def validate(self, token):
         if not self.available:
             raise RedisConnectionError("redis unavailable")
-        if token != self.token:
+        if token not in self.valid_tokens:
             raise ShadowSessionError("invalid")
         return ShadowSession(expires_at=1_800_000_900.0)
 
-    def revoke(self, token):
-        if not self.available:
-            raise RedisConnectionError("redis unavailable")
-        self.revoked.append(token)
-        return True
+
+@dataclass
+class FakeController:
+    fail: bool = False
+    created: int = 0
+    replaced: list[str] = field(default_factory=list)
+    revoked: list[str] = field(default_factory=list)
+
+    async def create(self):
+        if self.fail:
+            raise ShadeControlClientError("private controller unavailable")
+        self.created += 1
+        return ShadeControlSession("opaque-shade-capability-" + "x" * 32, 1_800_000_900.0)
+
+    async def replace_identity(self, capability):
+        if self.fail:
+            raise ShadeControlClientError("private controller unavailable")
+        self.replaced.append(capability)
+        return ShadeControlSession("rotated-shade-capability-" + "y" * 32, 1_800_000_900.0)
+
+    async def revoke(self, capability):
+        if self.fail:
+            raise ShadeControlClientError("private controller unavailable")
+        self.revoked.append(capability)
 
 
-def make_client(broker=None, *, allowed_origins=None):
+def make_client(broker=None, controller=None, *, allowed_origins=None):
     app = FastAPI()
     app.include_router(
         create_shade_router(
             broker or FakeBroker(),
+            controller or FakeController(),
             allowed_origins=allowed_origins,
             secure_cookie=True,
         )
     )
-    return TestClient(app, base_url="https://satory.example")
+    return TestClient(app, base_url="https://satori.example")
 
 
-def test_create_session_uses_secure_http_only_strict_cookie_and_no_token_body():
-    response = make_client().post(
+def test_create_session_uses_private_controller_and_secure_cookie():
+    controller = FakeController()
+    response = make_client(controller=controller).post(
         "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
+        headers={"Origin": "https://satori.example"},
     )
 
     assert response.status_code == 201
     assert response.json()["status"] == "created"
     assert "opaque-shade-capability" not in response.text
+    assert controller.created == 1
     cookie = response.headers["set-cookie"].lower()
     assert COOKIE_NAME in cookie
     assert f"path={COOKIE_PATH}" in cookie
@@ -67,18 +80,15 @@ def test_create_session_uses_secure_http_only_strict_cookie_and_no_token_body():
     assert response.headers["cache-control"] == "no-store"
 
 
-def test_session_status_requires_cookie_and_does_not_cache():
-    client = make_client()
-    assert client.get("/api/v1/shade/session").status_code == 401
-    client.post(
-        "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
-    )
+def test_session_status_uses_redis_validation_and_does_not_cache():
+    broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
+    client = make_client(broker=broker)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
 
     response = client.get("/api/v1/shade/session")
+
     assert response.status_code == 200
     assert response.json()["status"] == "active"
-    assert "opaque-shade-capability" not in response.text
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -90,23 +100,71 @@ def test_invalid_session_cookie_is_cleared():
 
     assert response.status_code == 401
     assert "max-age=0" in response.headers["set-cookie"].lower()
+    assert response.headers["cache-control"] == "no-store"
 
 
-def test_session_revoke_removes_broker_capability_and_cookie():
-    broker = FakeBroker()
-    client = make_client(broker)
-    client.post(
+def test_identity_replacement_rotates_cookie_only_after_controller_success():
+    controller = FakeController()
+    client = make_client(controller=controller)
+    client.cookies.set(COOKIE_NAME, "old-capability-" + "a" * 32, path=COOKIE_PATH, secure=True)
+
+    response = client.post(
+        "/api/v1/shade/session/identity",
+        headers={"Origin": "https://satori.example"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "identity_replaced"
+    assert controller.replaced == ["old-capability-" + "a" * 32]
+    assert "rotated-shade-capability" not in response.text
+    assert "rotated-shade-capability" in response.headers["set-cookie"]
+
+
+def test_identity_replacement_fails_without_changing_cookie():
+    controller = FakeController(fail=True)
+    client = make_client(controller=controller)
+    old = "old-capability-" + "a" * 32
+    client.cookies.set(COOKIE_NAME, old, path=COOKIE_PATH, secure=True)
+
+    response = client.post(
+        "/api/v1/shade/session/identity",
+        headers={"Origin": "https://satori.example"},
+    )
+
+    assert response.status_code == 503
+    assert COOKIE_NAME not in response.headers.get("set-cookie", "")
+
+
+def test_session_revoke_calls_private_controller_and_clears_cookie():
+    controller = FakeController()
+    client = make_client(controller=controller)
+    token = "opaque-shade-capability-" + "x" * 32
+    client.cookies.set(COOKIE_NAME, token, path=COOKIE_PATH, secure=True)
+
+    response = client.delete(
         "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
+        headers={"Origin": "https://satori.example"},
+    )
+    assert response.status_code == 204
+    assert controller.revoked == [token]
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+
+def test_session_revoke_preserves_cookie_when_controller_is_unavailable():
+    controller = FakeController(fail=True)
+    client = make_client(controller=controller)
+    client.cookies.set(
+        COOKIE_NAME, "opaque-shade-capability-" + "x" * 32,
+        path=COOKIE_PATH, secure=True,
     )
 
     response = client.delete(
         "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
+        headers={"Origin": "https://satori.example"},
     )
-    assert response.status_code == 204
-    assert broker.revoked == [broker.token]
-    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+    assert response.status_code == 503
+    assert "set-cookie" not in response.headers
 
 
 @pytest.mark.parametrize(
@@ -119,31 +177,27 @@ def test_mutating_session_routes_reject_missing_or_untrusted_origin(headers):
 
 
 def test_configured_origins_are_exact_not_suffix_matched():
-    client = make_client(allowed_origins={"https://satory.example"})
+    client = make_client(allowed_origins={"https://satori.example"})
     response = client.post(
         "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example.attacker.test"},
+        headers={"Origin": "https://satori.example.attacker.test"},
     )
     assert response.status_code == 403
 
 
-def test_session_creation_fails_closed_when_redis_is_unavailable():
-    broker = FakeBroker(available=False)
-    response = make_client(broker).post(
+def test_session_creation_fails_closed_when_controller_is_unavailable():
+    response = make_client(controller=FakeController(fail=True)).post(
         "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
+        headers={"Origin": "https://satori.example"},
     )
     assert response.status_code == 503
     assert "set-cookie" not in response.headers
 
 
-def test_session_capacity_is_reported_without_fallback():
-    class FullBroker(FakeBroker):
-        def create(self):
-            raise ShadowSessionCapacityError("full")
+def test_session_status_fails_closed_when_redis_is_unavailable():
+    client = make_client(broker=FakeBroker(available=False))
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
 
-    response = make_client(FullBroker()).post(
-        "/api/v1/shade/session",
-        headers={"Origin": "https://satory.example"},
-    )
+    response = client.get("/api/v1/shade/session")
+
     assert response.status_code == 503
