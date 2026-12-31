@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import tarfile
+
 import httpx
 import pytest
 
@@ -23,11 +26,17 @@ class FakeClient:
     def __init__(self, **kwargs):
         self.kwargs = kwargs
         self.calls = []
-        self.response = FakeResponse(201, {})
+        self.uploads = []
+        self.response = None
 
-    async def request(self, method, path, json=None):
+    async def request(self, method, path, json=None, content=None, headers=None):
         self.calls.append((method, path, json))
-        return self.response
+        if self.response is not None:
+            return self.response
+        if method == "PUT":
+            self.uploads.append((path, content, headers))
+            return FakeResponse(200, {})
+        return FakeResponse(201, {"Id": "container-id"})
 
     async def aclose(self):
         return None
@@ -62,6 +71,7 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
     assert payload["Env"] == [
         "SHADE_SESSION_CIDR=172.30.1.0/28",
         "SHADE_TOR_TRANSPORT=direct",
+        "SHADE_BRIDGE_FILE=/run/shade/bridges",
     ]
     assert payload["HostConfig"]["PortBindings"] == {}
     assert payload["HostConfig"]["Binds"] == []
@@ -70,7 +80,7 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
 
 
 @pytest.mark.asyncio
-async def test_gateway_receives_bridge_transport_without_publishing_socks(engine):
+async def test_gateway_bridge_secret_is_injected_into_tmpfs_not_environment(engine):
     bridge = (
         "Bridge obfs4 198.51.100.10:443 "
         "0123456789ABCDEF0123456789ABCDEF01234567 "
@@ -83,24 +93,49 @@ async def test_gateway_receives_bridge_transport_without_publishing_socks(engine
     )
     _, _, payload = engine._client.calls[-1]
     assert "SHADE_TOR_TRANSPORT=obfs4" in payload["Env"]
-    assert "SHADE_BRIDGE_LINES=" + bridge in payload["Env"]
-    assert payload["HostConfig"]["PortBindings"] == {}
+    assert "SHADE_BRIDGE_FILE=/run/shade/bridges" in payload["Env"]
+    assert all(bridge not in value for value in payload["Env"])
+    upload_path, archive, headers = engine._client.uploads[-1]
+    assert "/archive?path=%2Frun%2Fshade" in upload_path
+    assert headers["Content-Type"] == "application/x-tar"
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
+        member = bundle.getmember("bridges")
+        assert member.mode == 0o444
+        assert bundle.extractfile(member).read().decode() == bridge + "\n"
 
 
 @pytest.mark.asyncio
-async def test_browser_is_restricted_to_tor_proxy_and_has_no_host_mounts(engine):
+async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engine):
+    digest = "a" * 64
     await engine.create_browser(
-        "shade-browser", "satori-shade-browser:test", "shade-session", {},
+        "shade-browser", "satori-shade-browser:test", "shade-session",
+        {"io.satori.shade.session": digest},
         memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
     )
-    _, _, payload = engine._client.calls[-1]
+    _, _, payload = engine._client.calls[-2]
     assert "ALL_PROXY=socks5h://shade-tor:9050" in payload["Env"]
+    assert "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token" in payload["Env"]
+    assert digest not in "\n".join(payload["Env"])
     assert payload["HostConfig"]["NetworkMode"] == "shade-session"
     assert payload["HostConfig"]["Binds"] == []
     assert payload["HostConfig"]["PortBindings"] == {}
     assert payload["HostConfig"]["PublishAllPorts"] is False
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
     assert payload["HostConfig"]["CapDrop"] == ["ALL"]
+    _, archive, _ = engine._client.uploads[-1]
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
+        member = bundle.getmember("control.token")
+        assert member.mode == 0o400
+        assert bundle.extractfile(member).read() == digest.encode()
+
+
+@pytest.mark.asyncio
+async def test_browser_rejects_missing_or_malformed_session_digest(engine):
+    with pytest.raises(DockerEngineError):
+        await engine.create_browser(
+            "shade-browser", "satori-shade-browser:test", "shade-session", {},
+            memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
+        )
 
 
 @pytest.mark.asyncio
@@ -140,7 +175,6 @@ def test_docker_client_requires_absolute_socket_path(monkeypatch):
         ShadeDockerEngine("relative/docker.sock")
 
 
-
 @pytest.mark.asyncio
 async def test_docker_inventory_discovers_only_well_formed_managed_networks(engine):
     digest = "b" * 64
@@ -166,9 +200,7 @@ async def test_docker_inventory_discovers_only_well_formed_managed_networks(engi
             },
         ],
     )
-
     networks = await engine.list_managed_networks()
-
     assert len(networks) == 1
     assert networks[0].session_digest == digest
     assert networks[0].kind == "session"
@@ -178,10 +210,8 @@ async def test_docker_inventory_discovers_only_well_formed_managed_networks(engi
 async def test_docker_readiness_requires_engine_ok_response(engine):
     engine._client.response = FakeResponse(200, "OK")
     assert await engine.ping() is True
-
     engine._client.response = FakeResponse(200, "not-ready")
     assert await engine.ping() is False
-
     engine._client.response = FakeResponse(503, "unavailable")
     with pytest.raises(DockerEngineError):
         await engine.ping()
