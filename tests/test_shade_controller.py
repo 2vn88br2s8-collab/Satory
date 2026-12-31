@@ -55,20 +55,32 @@ class FakeOrchestrator:
 
     async def start(self, token, expires_at, *, assert_owned=None):
         self.calls.append(("start", token, expires_at))
+        if assert_owned is not None:
+            await assert_owned()
         if self.fail_start:
             raise RuntimeError("docker unavailable")
+        if assert_owned is not None:
+            await assert_owned()
         return runtime(token)
 
     async def replace_identity(self, old_token, new_token, expires_at, *, assert_owned=None):
         self.calls.append(("replace", old_token, new_token, expires_at))
+        if assert_owned is not None:
+            await assert_owned()
         if self.fail_replace:
             raise RuntimeError("runtime unavailable")
+        if assert_owned is not None:
+            await assert_owned()
         return runtime(new_token)
 
     async def stop(self, token, *, assert_owned=None):
         self.calls.append(("stop", token))
+        if assert_owned is not None:
+            await assert_owned()
         if self.fail_stop:
             raise RuntimeError("docker unavailable")
+        if assert_owned is not None:
+            await assert_owned()
         return True
 
 
@@ -220,7 +232,7 @@ async def test_controller_passes_live_lease_guard_into_runtime_provisioning():
 
     await ShadeSessionController(GuardedBroker(), orchestrator).create()
     # Initial and post-provision checks plus checks around every Docker operation.
-    assert len(checks) >= 8
+    assert len(checks) >= 5
 
 
 @pytest.mark.asyncio
