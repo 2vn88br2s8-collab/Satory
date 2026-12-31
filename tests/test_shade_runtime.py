@@ -461,3 +461,26 @@ async def test_runtime_retries_after_an_actual_subnet_conflict():
 
     assert runtime.subnet != conflicting_subnet
     assert runtime.network_name in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_stops_after_controller_lease_is_lost_between_mutations():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("lease-loss", 1900.0)
+    managed = (await engine.list_managed())[0]
+    checks = 0
+
+    async def assert_owned():
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise RuntimeError("controller lease lost")
+
+    with pytest.raises(RuntimeError, match="controller lease lost"):
+        await orchestrator._remove(managed, assert_owned=assert_owned)
+
+    # The first deletion completed; no later container or network mutation starts.
+    assert engine.removed == [("browser", runtime.browser_name)]
+    assert runtime.gateway_name in engine.gateways
+    assert runtime.network_name in engine.networks
