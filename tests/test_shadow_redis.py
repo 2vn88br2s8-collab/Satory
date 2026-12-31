@@ -128,13 +128,26 @@ class FakeLeaseRedis:
     def eval(self, script, count, *args):
         self.calls.append(("eval", script, *args))
         if "redis.call('EXISTS'" in script:
-            key, fence_key, token, ttl = args
-            if not self.acquired or key in self.values:
+            key, fence_key, active_key, token, ttl = args
+            if not self.acquired or key in self.values or self.values.get(active_key, 0):
                 return [0, 0]
             self.counter += 1
             self.values[fence_key] = self.counter
             self.values[key] = f"{token}:{self.counter}"
             return [1, self.counter]
+        if "redis.call('ZADD'" in script:
+            key, active_key, lease_value, operation_id, duration = args
+            if self.values.get(key) != lease_value:
+                return 0
+            self.values.setdefault(active_key, set()).add(operation_id)
+            return 1
+        if "redis.call('ZREM'" in script:
+            key, active_key, operation_id = args
+            active = self.values.get(active_key, set())
+            if operation_id not in active:
+                return 0
+            active.remove(operation_id)
+            return 1
         key, lease_value, *rest = args
         if "PEXPIRE" in script:
             return int(self.values.get(key) == lease_value)
@@ -370,3 +383,52 @@ async def test_controller_lease_cancellation_during_release_waits_for_redis_clea
         await task
 
     assert "shade:controller" not in client.values
+
+
+
+@pytest.mark.asyncio
+async def test_docker_operation_registration_is_bound_to_current_lease():
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    client = FakeLeaseRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    await lease.__aenter__()
+    operation_id = "operation_0123456789"
+    assert await lease.begin_docker_operation(operation_id)
+    assert operation_id in client.values["shade:controller:docker-active"]
+    assert await lease.end_docker_operation(operation_id)
+    assert not client.values["shade:controller:docker-active"]
+    await lease.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_docker_operation_registration_rejects_stale_lease():
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    client = FakeLeaseRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    await lease.__aenter__()
+    client.values["shade:controller"] = "successor:2"
+    assert not await lease.begin_docker_operation("operation_0123456789")
+    await lease.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_successor_lease_waits_until_docker_operation_drains():
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    client = FakeLeaseRedis()
+    first = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    await first.__aenter__()
+    operation_id = "operation_0123456789"
+    assert await first.begin_docker_operation(operation_id)
+    # Model an expired lease whose admitted Docker operation is still in flight.
+    client.values.pop("shade:controller")
+    second = RedisShadeControllerLease(
+        client, "shade:controller", ttl_ms=30_000, acquire_timeout_ms=50
+    )
+    with pytest.raises(Exception, match="another Shade operation"):
+        await second.__aenter__()
+    assert await first.end_docker_operation(operation_id)
+    # The old lease release is token-checked and cannot release the successor.
+    await first.__aexit__(None, None, None)
