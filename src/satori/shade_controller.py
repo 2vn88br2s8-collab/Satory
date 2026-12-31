@@ -16,6 +16,10 @@ class ShadeControllerError(RuntimeError):
     """A session capability and its disposable runtime could not be synchronized."""
 
 
+class ShadeControllerSessionError(ShadeControllerError):
+    """The supplied anonymous session capability is invalid or expired."""
+
+
 class _Lease(Protocol):
     fencing_token: int | None
 
@@ -82,9 +86,18 @@ class ShadeSessionController:
             try:
                 async with self._broker.controller_lease() as lease:
                     await lease.assert_owned()
-                    new_token, session = await asyncio.to_thread(
-                        self._broker.rotate, old_token
-                    )
+                    try:
+                        new_token, session = await asyncio.to_thread(
+                            self._broker.rotate, old_token
+                        )
+                    except Exception as exc:
+                        from satori.shadow_redis import ShadowSessionError
+
+                        if isinstance(exc, ShadowSessionError):
+                            raise ShadeControllerSessionError(
+                                "Shade session is invalid or expired"
+                            ) from exc
+                        raise
                     try:
                         await lease.assert_owned()
                         runtime = await self._orchestrator.replace_identity(
