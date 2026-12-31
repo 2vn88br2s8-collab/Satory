@@ -432,3 +432,64 @@ async def test_docker_network_creation_does_not_classify_duplicate_name_as_subne
         await engine.create_network(
             "shade-session", "172.30.1.0/28", {}, internal=True
         )
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_fails_closed_on_malformed_managed_identity(engine):
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["/satori-shade-tor-" + "a" * 24],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": "invalid",
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "gateway",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid session digest"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_fails_closed_on_malformed_managed_expiry(engine):
+    digest = "e" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Name": "satori-shade-net-" + digest[:24],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "not-an-expiry",
+                "io.satori.shade.kind": "session",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid expiry"):
+        await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_marks_missing_status_unhealthy(engine):
+    digest = "9" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["/satori-shade-browser-" + digest[:24]],
+            "State": "running",
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    managed = await engine.list_managed()
+    assert len(managed) == 1
+    assert managed[0].browser_running is False
