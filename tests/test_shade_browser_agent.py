@@ -227,3 +227,41 @@ async def test_close_tab_rejects_untrusted_browser_debug_endpoint(monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "browser control endpoint is invalid"
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoded", "expected_status"),
+    [
+        ("\/9j/2Q==", 200),
+        ("bm90LWEtanBlZw==", 502),
+        ("%%%invalid%%%", 502),
+    ],
+)
+async def test_browser_screenshot_rejects_invalid_jpeg_payloads(
+    monkeypatch, encoded, expected_status
+):
+    import httpx
+    import satori.shade_browser_agent as agent
+
+    monkeypatch.setattr(agent, "_TOKEN", "a" * 64)
+
+    async def target(_target_id):
+        return {"id": "page-123", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/page-123"}
+
+    async def cdp(*_args, **_kwargs):
+        return {"data": encoded}
+
+    monkeypatch.setattr(agent, "_target", target)
+    monkeypatch.setattr(agent, "_cdp", cdp)
+    transport = httpx.ASGITransport(app=agent.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://shade.test") as client:
+        response = await client.get(
+            "/internal/v1/browser/tabs/page-123/screenshot",
+            headers={"Authorization": "Bearer " + "a" * 64},
+        )
+
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert response.headers["content-type"] == "image/jpeg"
