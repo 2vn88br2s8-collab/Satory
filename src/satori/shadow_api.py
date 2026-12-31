@@ -1,7 +1,6 @@
 """Anonymous Shade session endpoints backed by the private runtime controller."""
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -10,11 +9,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from satori.shadow_redis import (
-    RedisShadowSessionBroker,
-    ShadowSessionCapacityError,
-    ShadowSessionError,
-)
+from satori.shade_control_client import ShadeControlClientError
+from satori.shadow_redis import RedisShadowSessionBroker, ShadowSessionError
 
 COOKIE_NAME = "satory_shade"
 COOKIE_PATH = "/api/v1/shade"
@@ -102,20 +98,12 @@ def create_shade_router(
         require_same_origin(request)
         try:
             session = await controller.create()
-        except (ShadowSessionCapacityError, RedisError) as exc:
+        except (ShadeControlClientError, RedisError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Shade session service unavailable",
+                headers={"Cache-Control": "no-store"},
             ) from exc
-        except Exception as exc:
-            from satori.shade_control_client import ShadeControlClientError
-
-            if isinstance(exc, ShadeControlClientError):
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Shade session service unavailable",
-                ) from exc
-            raise
         set_capability_cookie(response, session.capability)
         return {"status": "created", "expires_at": session.expires_at}
 
@@ -131,15 +119,12 @@ def create_shade_router(
             )
         try:
             session = await controller.replace_identity(token)
-        except Exception as exc:
-            from satori.shade_control_client import ShadeControlClientError
-
-            if isinstance(exc, ShadeControlClientError):
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Shade identity service unavailable",
-                ) from exc
-            raise
+        except ShadeControlClientError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Shade identity service unavailable",
+                headers={"Cache-Control": "no-store"},
+            ) from exc
         set_capability_cookie(response, session.capability)
         return {"status": "identity_replaced", "expires_at": session.expires_at}
 
@@ -179,15 +164,12 @@ def create_shade_router(
         if token:
             try:
                 await controller.revoke(token)
-            except Exception as exc:
-                from satori.shade_control_client import ShadeControlClientError
-
-                if isinstance(exc, ShadeControlClientError):
-                    raise HTTPException(
-                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                        detail="Shade session service unavailable",
-                    ) from exc
-                raise
+            except ShadeControlClientError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Shade session service unavailable",
+                    headers={"Cache-Control": "no-store"},
+                ) from exc
         clear_capability_cookie(response)
         return response
 
