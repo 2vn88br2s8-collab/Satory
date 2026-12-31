@@ -361,3 +361,51 @@ async def test_docker_inventory_marks_exited_or_unhealthy_containers_incomplete(
     assert len(managed) == 1
     assert managed[0].gateway_running is False
     assert managed[0].browser_running is False
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_rejects_duplicate_managed_network_kind(engine):
+    digest = "c" * 64
+    row = {
+        "Name": "satori-shade-net-" + digest[:24],
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": digest,
+            "io.satori.shade.expires-at": "1900",
+            "io.satori.shade.kind": "session",
+        },
+    }
+    engine._client.response = FakeResponse(200, [row, dict(row)])
+
+    with pytest.raises(DockerEngineError, match="duplicate networks"):
+        await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_rejects_inconsistent_expiry(engine):
+    digest = "d" * 64
+    base = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+    }
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Name": "satori-shade-net-" + digest[:24],
+                "Labels": {**base, "io.satori.shade.kind": "session"},
+            },
+            {
+                "Name": "satori-shade-egress-" + digest[:24],
+                "Labels": {
+                    **base,
+                    "io.satori.shade.expires-at": "2000",
+                    "io.satori.shade.kind": "egress",
+                },
+            },
+        ],
+    )
+
+    with pytest.raises(DockerEngineError, match="inconsistent expiry"):
+        await engine.list_managed_networks()
