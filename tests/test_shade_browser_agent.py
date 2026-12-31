@@ -83,5 +83,6 @@ def test_chromium_routes_remote_hosts_through_session_socks_guard():
     args = chromium_arguments("/usr/bin/chromium", "/home/shade/profile")
     assert "--proxy-server=socks5://shade-tor:9050" in args
     assert "--proxy-bypass-list=<-loopback>" in args
+    assert "--no-sandbox" in args
     assert "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor" in args
     assert args[-1] == "about:blank"
