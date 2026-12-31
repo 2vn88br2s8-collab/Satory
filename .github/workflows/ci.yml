@@ -34,7 +34,7 @@ jobs:
         run: ruff check --fix src tests
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh scripts/monitor-production.sh
-      - run: sh -n scripts/deploy-production.sh scripts/verify-production-compose.sh
+      - run: sh -n scripts/deploy-production.sh scripts/verify-production-compose.sh scripts/verify-shade-compose.sh
       - name: Validate production Compose overlay
         run: sh scripts/verify-production-compose.sh
       - run: pytest
@@ -65,6 +65,8 @@ jobs:
         run: docker compose config --quiet
       - name: Validate optional Shade network profile
         run: docker compose --profile shade-infra config --quiet
+      - name: Validate isolated Shade controller/gateway profile
+        run: sh scripts/verify-shade-compose.sh
       - name: Build isolated Shade Tor gateway
         run: docker compose --profile shade-infra build shade-tor
       - name: Build isolated Shade Chromium image
