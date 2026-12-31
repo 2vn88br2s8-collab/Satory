@@ -304,3 +304,15 @@ operations still do not enforce fencing tokens individually.
 - This reduces stale-controller activity but cannot cancel an already in-flight Docker Engine request. Docker-boundary fencing is still required before multiple controller replicas are safe.
 - Commits: `35872f57e87290922d92d5a217193010f28fbc49`, `f6a77cb4645d0db8dbac881a72f95ecc5f6a9d63`, `bddb00eedf154d6f20aa4830799e05d76df88c8c`, `ab58336aece5b596c258706ab36ac735913ea962`, `cfc3b1a995cb1e5432742944279f45fb05bcb660`.
 - Exact-head CI remains unverified.
+
+
+
+## Per-session browser/lifecycle serialization — 31 December 2026
+
+- Added a Redis lease namespace derived from the SHA-256 digest of each anonymous capability. It stores no raw capability and exposes a monotonic fencing generation per session.
+- Browser tab, navigation, screenshot and input operations now acquire the session-scoped lease, validate the capability while holding it, and check ownership again after the transport call.
+- Create, revoke and identity rotation coordinate with the same session lease. Revoke/rotation wait for an in-flight browser operation on that session before changing the capability or tearing down its containers.
+- The global controller lease still serializes lifecycle mutations, while independent browser sessions use independent session leases and do not block each other.
+- This closes the controller-level validation-to-browser-operation race for revoke/rotation. It does not make Docker Engine itself fence requests already in flight; the existing single-controller deployment restriction remains.
+- Regression coverage checks that session lease keys contain only the digest and that browser operations hold the session lease through validation and transport.
+- Exact-head CI and local tests remain unverified.
