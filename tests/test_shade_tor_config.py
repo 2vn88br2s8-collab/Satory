@@ -86,3 +86,14 @@ def test_tor_entrypoint_starts_the_session_socks_guard_after_building_config():
     assert 'os.environ["SHADE_TORRC_PATH"] = str(target)' in entrypoint
     assert 'os.execvp("python3", ["python3", "/opt/shade/socks_guard.py"])' in entrypoint
     assert 'os.execvp("tor", ["tor", "-f", str(target)])' not in entrypoint
+
+
+def test_tor_entrypoint_uses_bounded_no_follow_bridge_file_reader():
+    from pathlib import Path
+
+    entrypoint = (Path(__file__).resolve().parents[1] / "infra" / "shade" / "tor" / "tor_entrypoint.py").read_text(encoding="utf-8")
+    assert "os.O_NOFOLLOW" in entrypoint
+    assert "os.fstat(descriptor)" in entrypoint
+    assert "stat.S_ISREG(metadata.st_mode)" in entrypoint
+    assert "_MAX_BRIDGE_BYTES = 8_192" in entrypoint
+    assert "len(chunks) > _MAX_BRIDGE_BYTES" in entrypoint
