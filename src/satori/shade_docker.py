@@ -1,4 +1,4 @@
-"""Minimal asynchronous Docker Engine adapter for isolated Shade sessions."""
+"""Asynchronous Docker Engine adapter for isolated Shade sessions."""
 from __future__ import annotations
 
 import asyncio
@@ -30,7 +30,7 @@ class DockerEngineError(ShadeRuntimeError):
 
 
 class ShadeDockerEngine:
-    """Local Unix-socket Docker client with fixed container security settings."""
+    """Docker adapter with fixed container settings and a fenced gateway transport."""
 
     def __init__(
         self, socket_path: str = "/var/run/docker.sock", *,
@@ -117,8 +117,9 @@ class ShadeDockerEngine:
 
         Docker may commit a mutation even when its response is lost. Letting the
         caller roll back while the request is still in flight can race that late
-        commit. This local drain narrows that ambiguity; it is not distributed
-        fencing and does not make multiple controller replicas safe.
+        commit. The gateway adapter additionally admits the request under both
+        Redis lease domains and retains that admission until the response drains.
+        Direct-socket mode remains a development/test fallback only.
         """
         versioned_path = f"/{self._api_version}/{path.lstrip('/')}"
         async with self._mutation_lock:
