@@ -61,7 +61,15 @@ if [ -n "${SATORI_BACKUP_S3_URI:-${SATORY_BACKUP_S3_URI:-}}" ]; then
   [ "$remote_manifest_size" = "$local_manifest_size" ] || {
     echo "Remote checksum manifest size does not match." >&2; exit 1;
   }
-  echo "Uploaded and size-verified backup plus checksum manifest: $remote_uri"
+  local_digest="$(sha256sum "$target" | awk '{print $1}')"
+  remote_digest="$(aws s3 cp "$remote_uri" - | sha256sum | awk '{print $1}')"
+  [ "$remote_digest" = "$local_digest" ] || {
+    echo "Downloaded S3 backup checksum does not match the local dump." >&2; exit 1;
+  }
+  aws s3 cp "$remote_uri.sha256" - | cmp - "$manifest" || {
+    echo "Downloaded S3 checksum manifest does not match the local manifest." >&2; exit 1;
+  }
+  echo "Uploaded and downloaded-checksum-verified backup plus manifest: $remote_uri"
   echo "S3 server-side encryption was requested; configure immutable retention/versioning separately."
 fi
 
