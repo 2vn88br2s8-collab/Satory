@@ -67,10 +67,6 @@ except urllib.error.HTTPError as error:
 """
 
 _OPERATION_END = """
-return redis.call('ZREM', KEYS[1], ARGV[1])
-"""
-
-_OPERATION_END = """
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
 return 1
