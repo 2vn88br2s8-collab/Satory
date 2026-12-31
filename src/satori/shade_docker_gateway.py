@@ -61,9 +61,6 @@ def shade_docker_fencing_context(
     """Bind exact live Redis leases to Docker calls in this async task context."""
     controller_value = getattr(controller_lease, "lease_value", None)
     session_value = getattr(session_lease, "lease_value", None)
-    if controller_value is None and session_value is None:
-        yield
-        return
     if not isinstance(controller_value, str) or not isinstance(session_value, str):
         raise RuntimeError("Shade fencing lease is not active")
     if not _DIGEST.fullmatch(session_digest):
@@ -292,9 +289,21 @@ def create_shade_docker_gateway_app(
         if len(target_header) > 2048:
             raise HTTPException(400, "Docker target is too long")
         target = _safe_engine_target(request.method, target_header)
-        body = await request.body()
-        if len(body) > max_request_bytes:
-            raise HTTPException(413, "Docker request body too large")
+        declared_length = request.headers.get("content-length")
+        if declared_length:
+            try:
+                if int(declared_length) > max_request_bytes:
+                    raise HTTPException(413, "Docker request body too large")
+            except ValueError as exc:
+                raise HTTPException(400, "Invalid content length") from exc
+        body_parts: list[bytes] = []
+        body_size = 0
+        async for part in request.stream():
+            body_size += len(part)
+            if body_size > max_request_bytes:
+                raise HTTPException(413, "Docker request body too large")
+            body_parts.append(part)
+        body = b"".join(body_parts)
         if (
             request.headers.get("upgrade")
             or request.headers.get("connection", "").lower() == "upgrade"
