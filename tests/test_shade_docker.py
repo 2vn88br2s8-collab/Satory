@@ -77,7 +77,7 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
     assert payload["HostConfig"]["Binds"] == []
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
     assert payload["HostConfig"]["CapDrop"] == ["ALL"]
-    assert "mode=0777" in payload["HostConfig"]["Tmpfs"]["/run/shade"]
+    assert "mode=0755" in payload["HostConfig"]["Tmpfs"]["/run/shade"]
 
 
 @pytest.mark.asyncio
