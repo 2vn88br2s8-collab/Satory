@@ -64,22 +64,33 @@ class ShadeControlClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _request(self, method: str, path: str, *, capability: str | None = None):
-        payload = {"capability": capability} if capability is not None else None
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        capability: str | None = None,
+        payload: dict | None = None,
+        expected_status: int | None = None,
+    ) -> httpx.Response:
+        body = dict(payload or {})
+        if capability is not None:
+            body["capability"] = capability
         try:
             response = await self._client.request(
                 method,
                 path,
-                json=payload,
+                json=body if body else None,
                 headers={"Authorization": "Bearer " + self._shared_secret},
             )
         except httpx.HTTPError as exc:
             raise ShadeControlClientError("Shade controller is unavailable") from exc
-        expected_status = (
-            201 if method == "POST" and path == "sessions"
-            else 200 if method == "POST"
-            else 204
-        )
+        if expected_status is None:
+            expected_status = (
+                201 if method == "POST" and path == "sessions"
+                else 200 if method == "POST"
+                else 204
+            )
         if response.status_code != expected_status:
             raise ShadeControlClientError(
                 "Shade controller rejected the operation",
@@ -108,6 +119,43 @@ class ShadeControlClient:
             raise ShadeControlClientError("Shade controller returned an invalid response")
         return ShadeControlSession(capability, expires_at)
 
+    @staticmethod
+    def _target(target_id: str) -> str:
+        import re
+
+        if not re.fullmatch(r"[0-9A-Fa-f-]{8,64}", target_id):
+            raise ValueError("invalid Shade browser target")
+        return target_id
+
+    async def _browser_request(
+        self,
+        path: str,
+        capability: str,
+        *,
+        payload: dict | None = None,
+        image: bool = False,
+    ):
+        response = await self._request(
+            "POST",
+            path,
+            capability=capability,
+            payload=payload,
+            expected_status=200,
+        )
+        if image:
+            if response.headers.get("content-type", "").split(";", 1)[0].lower() != "image/jpeg":
+                raise ShadeControlClientError("Shade controller returned an invalid screenshot")
+            if len(response.content) > 4 * 1024 * 1024:
+                raise ShadeControlClientError("Shade screenshot exceeds size limit")
+            return response.content
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise ShadeControlClientError("Shade controller returned invalid browser data") from exc
+        if not isinstance(result, dict):
+            raise ShadeControlClientError("Shade controller returned invalid browser data")
+        return result
+
     async def ping(self) -> bool:
         """Check the private controller readiness endpoint without sending secrets."""
         try:
@@ -132,3 +180,33 @@ class ShadeControlClient:
 
     async def revoke(self, capability: str) -> None:
         await self._request("DELETE", "sessions", capability=capability)
+
+    async def browser_tabs(self, capability: str) -> dict:
+        return await self._browser_request("browser/tabs", capability)
+
+    async def browser_create_tab(self, capability: str) -> dict:
+        return await self._browser_request("browser/tabs/create", capability)
+
+    async def browser_navigate(self, capability: str, target_id: str, url: str) -> dict:
+        return await self._browser_request(
+            "browser/navigate", capability,
+            payload={"target_id": self._target(target_id), "url": url},
+        )
+
+    async def browser_screenshot(self, capability: str, target_id: str) -> bytes:
+        return await self._browser_request(
+            "browser/screenshot", capability,
+            payload={"target_id": self._target(target_id)}, image=True,
+        )
+
+    async def browser_input(self, capability: str, target_id: str, action: dict) -> dict:
+        return await self._browser_request(
+            "browser/input", capability,
+            payload={"target_id": self._target(target_id), "action": action},
+        )
+
+    async def browser_close_tab(self, capability: str, target_id: str) -> dict:
+        return await self._browser_request(
+            "browser/tabs/close", capability,
+            payload={"target_id": self._target(target_id)},
+        )
