@@ -1,0 +1,125 @@
+from dataclasses import dataclass
+
+import pytest
+
+from satory.shade_controller import ShadeControllerError, ShadeSessionController
+from satory.shadow_redis import ShadowSession
+from satory.shade_runtime import ShadeRuntime
+
+
+@dataclass
+class FakeBroker:
+    token: str = "new-token"
+    fail_rotate: bool = False
+    revoked: list[str] | None = None
+
+    def __post_init__(self):
+        self.revoked = []
+
+    def create(self):
+        return self.token, ShadowSession(1900.0)
+
+    def rotate(self, old_token):
+        if self.fail_rotate:
+            raise RuntimeError("redis unavailable")
+        assert old_token == "old-token"
+        return self.token, ShadowSession(1900.0)
+
+    def revoke(self, token):
+        self.revoked.append(token)
+        return True
+
+
+class FakeOrchestrator:
+    def __init__(self, *, fail_start=False, fail_replace=False, fail_stop=False):
+        self.fail_start = fail_start
+        self.fail_replace = fail_replace
+        self.fail_stop = fail_stop
+        self.calls = []
+
+    async def start(self, token, expires_at):
+        self.calls.append(("start", token, expires_at))
+        if self.fail_start:
+            raise RuntimeError("docker unavailable")
+        return runtime(token)
+
+    async def replace_identity(self, old_token, new_token, expires_at):
+        self.calls.append(("replace", old_token, new_token, expires_at))
+        if self.fail_replace:
+            raise RuntimeError("runtime unavailable")
+        return runtime(new_token)
+
+    async def stop(self, token):
+        self.calls.append(("stop", token))
+        if self.fail_stop:
+            raise RuntimeError("docker unavailable")
+        return True
+
+
+def runtime(token):
+    return ShadeRuntime(
+        session_digest=token, network_name="net", egress_network_name="egress",
+        gateway_name="gateway", browser_name="browser",
+        subnet="172.30.1.0/28", expires_at=1900.0,
+    )
+
+
+@pytest.mark.asyncio
+async def test_controller_create_provisions_runtime_after_capability_creation():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    token, session = await ShadeSessionController(broker, orchestrator).create()
+    assert token == "new-token"
+    assert session.runtime.browser_name == "browser"
+    assert orchestrator.calls == [("start", token, 1900.0)]
+
+
+@pytest.mark.asyncio
+async def test_controller_create_revokes_capability_when_runtime_fails():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator(fail_start=True)
+    with pytest.raises(ShadeControllerError):
+        await ShadeSessionController(broker, orchestrator).create()
+    assert broker.revoked == ["new-token"]
+
+
+@pytest.mark.asyncio
+async def test_controller_identity_rotation_uses_atomic_new_capability_then_replaces_runtime():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    token, session = await ShadeSessionController(broker, orchestrator).replace_identity(
+        "old-token"
+    )
+    assert token == "new-token"
+    assert session.runtime.session_digest == token
+    assert orchestrator.calls == [("replace", "old-token", "new-token", 1900.0)]
+
+
+@pytest.mark.asyncio
+async def test_controller_identity_rotation_revokes_new_capability_on_runtime_failure():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator(fail_replace=True)
+    with pytest.raises(ShadeControllerError):
+        await ShadeSessionController(broker, orchestrator).replace_identity("old-token")
+    assert broker.revoked == ["new-token"]
+
+
+@pytest.mark.asyncio
+async def test_controller_does_not_touch_runtime_if_redis_rotation_fails():
+    broker, orchestrator = FakeBroker(fail_rotate=True), FakeOrchestrator()
+    with pytest.raises(ShadeControllerError):
+        await ShadeSessionController(broker, orchestrator).replace_identity("old-token")
+    assert orchestrator.calls == []
+
+
+@pytest.mark.asyncio
+async def test_controller_revokes_capability_before_runtime_teardown():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    result = await ShadeSessionController(broker, orchestrator).revoke("old-token")
+    assert result is True
+    assert broker.revoked == ["old-token"]
+    assert orchestrator.calls == [("stop", "old-token")]
+
+
+@pytest.mark.asyncio
+async def test_controller_reports_pending_cleanup_after_capability_revocation():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator(fail_stop=True)
+    with pytest.raises(ShadeControllerError, match="cleanup pending"):
+        await ShadeSessionController(broker, orchestrator).revoke("old-token")
+    assert broker.revoked == ["old-token"]
