@@ -109,6 +109,7 @@ export function mountShadeLanding(root: HTMLElement): void {
   let tabs: ShadeTab[] = [];
   let activeTarget = "";
   let screenshotBusy = false;
+  let screenshotGeneration = 0;
   let pollHandle = 0;
   let screenshotUrl = "";
 
@@ -150,6 +151,7 @@ export function mountShadeLanding(root: HTMLElement): void {
       button.title = tab.url || "Blank tab";
       button.addEventListener("click", () => {
         activeTarget = tab.id;
+        screenshotGeneration += 1;
         urlInput.value = tab.url.startsWith("http") ? tab.url : "";
         renderTabs();
         void refreshScreenshot();
@@ -176,11 +178,13 @@ export function mountShadeLanding(root: HTMLElement): void {
   const refreshScreenshot = async () => {
     if (!sessionActive || !activeTarget || screenshotBusy) return;
     screenshotBusy = true;
+    const targetId = activeTarget;
+    const generation = ++screenshotGeneration;
     try {
       const response = await fetch(API + "/browser/screenshot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target_id: activeTarget }),
+        body: JSON.stringify({ target_id: targetId }),
         credentials: "same-origin",
         cache: "no-store",
       });
@@ -190,6 +194,7 @@ export function mountShadeLanding(root: HTMLElement): void {
       }
       const blob = await response.blob();
       if (blob.size > 4 * 1024 * 1024) throw new Error("Снимок страницы слишком большой.");
+      if (generation !== screenshotGeneration || targetId !== activeTarget) return;
       const nextUrl = URL.createObjectURL(blob);
       const previous = screenshotUrl;
       screenshotUrl = nextUrl;
@@ -199,7 +204,14 @@ export function mountShadeLanding(root: HTMLElement): void {
       if (previous) URL.revokeObjectURL(previous);
       setStatus("TOR BROWSER · CONNECTED");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Shade browser unavailable", true);
+      const message = error instanceof Error ? error.message : "Shade browser unavailable";
+      setStatus(message, true);
+      if (message.startsWith("Сессия Shade истекла")) {
+        setControls(false);
+        if (pollHandle) window.clearInterval(pollHandle);
+        pollHandle = 0;
+        showEmpty(message);
+      }
     } finally {
       screenshotBusy = false;
     }
@@ -308,6 +320,10 @@ export function mountShadeLanding(root: HTMLElement): void {
       await request("/browser/input", {
         method: "POST",
         body: JSON.stringify({ target_id: activeTarget, action: { kind: "text", text } }),
+      });
+      await request("/browser/input", {
+        method: "POST",
+        body: JSON.stringify({ target_id: activeTarget, action: { kind: "key", key: "Enter" } }),
       });
       typeInput.value = "";
       await refreshScreenshot();
