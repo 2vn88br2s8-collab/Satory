@@ -60,6 +60,7 @@ def engine(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_gateway_forbidden_mutation_is_classified_as_lease_loss(engine):
+    engine._via_gateway = True
     engine._client.response = FakeResponse(403, {})
 
     with pytest.raises(ShadeRuntimeLeaseError, match="fencing lease"):
