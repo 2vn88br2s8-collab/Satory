@@ -90,7 +90,9 @@ class ShadeDockerEngine:
             "control.token": (0o400, 10001, 10001),
         }
         if (
-            not isinstance(filename, str)
+            not isinstance(container_id, str)
+            or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+            or not isinstance(filename, str)
             or filename not in expected_metadata
             or not isinstance(secret, bytes)
             or not secret
@@ -100,11 +102,17 @@ class ShadeDockerEngine:
             raise DockerEngineError("Shade ephemeral secret payload is invalid")
         archive = io.BytesIO()
         info = tarfile.TarInfo(filename)
+        info.type = tarfile.REGTYPE
         info.size = len(secret)
         info.mode = mode
         info.uid = uid
         info.gid = gid
-        with tarfile.open(fileobj=archive, mode="w") as bundle:
+        info.mtime = 0
+        info.uname = ""
+        info.gname = ""
+        info.linkname = ""
+        info.pax_headers = {}
+        with tarfile.open(fileobj=archive, mode=tarfile.USTAR_FORMAT) as bundle:
             bundle.addfile(info, io.BytesIO(secret))
         path = (
             f"/{self._api_version}/containers/{quote(container_id, safe='')}"
