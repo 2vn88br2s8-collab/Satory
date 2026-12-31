@@ -142,6 +142,7 @@ async def test_control_client_readiness_probe_uses_health_endpoint():
         assert await client.ping() is True
         assert calls[0].method == "GET"
         assert calls[0].url.path == "/health/ready"
+        assert "authorization" not in calls[0].headers
     finally:
         await client.aclose()
 
