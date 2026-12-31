@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     shade_control_url: str | None = None
     shade_control_secret: SecretStr | None = None
     shade_control_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
+    shade_runtime_browser_image: str | None = None
+    shade_runtime_gateway_image: str | None = None
+    shade_runtime_max_sessions: int = Field(default=64, ge=1, le=4096)
+    shade_docker_socket_path: str = "/var/run/docker.sock"
     cors_allowed_origins: list[str] = Field(default_factory=list)
     osm_rate_limit_requests: int = Field(default=60, ge=1, le=10_000)
     osm_rate_limit_window_seconds: float = Field(default=60.0, gt=0, le=3600)
@@ -146,6 +150,8 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Shade controller URL and shared secret must be configured together"
             )
+        if self.shade_control_url and not self.redis_url:
+            raise ValueError("Shade public API requires shared Redis")
         return self
 
     @field_validator("cors_allowed_origins")
