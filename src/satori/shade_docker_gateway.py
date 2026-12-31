@@ -400,11 +400,28 @@ def _valid_container_create_payload(
         if set(env) != expected_env or len(env) != len(expected_env):
             return False
     else:
+        if len(env) != 3:
+            return False
+        env_values: dict[str, str] = {}
+        for item in env:
+            key, separator, value = item.partition("=")
+            if not separator or key in env_values:
+                return False
+            env_values[key] = value
+        try:
+            session_cidr = ipaddress.ip_network(
+                env_values["SHADE_SESSION_CIDR"], strict=True
+            )
+        except (KeyError, TypeError, ValueError):
+            return False
         if (
-            len(env) != 3
-            or not any(re.fullmatch(r"SHADE_SESSION_CIDR=\d{1,3}(?:\.\d{1,3}){3}/28", x) for x in env)
-            or not any(re.fullmatch(r"SHADE_TOR_TRANSPORT=(?:direct|obfs4|snowflake)", x) for x in env)
-            or "SHADE_BRIDGE_FILE=/run/shade/bridges" not in env
+            session_cidr.version != 4
+            or session_cidr.prefixlen != 28
+            or not session_cidr.subnet_of(ipaddress.ip_network("172.30.0.0/16"))
+            or env_values.get("SHADE_TOR_TRANSPORT") not in {
+                "direct", "obfs4", "snowflake"
+            }
+            or env_values.get("SHADE_BRIDGE_FILE") != "/run/shade/bridges"
         ):
             return False
     host = payload.get("HostConfig")
@@ -1170,11 +1187,20 @@ def main() -> None:
     tls_values = (tls_cert, tls_key, client_ca)
     if any(tls_values) and not all(tls_values):
         raise GatewayConfigError("gateway mTLS requires server certificate, key and client CA")
-    if (
-        os.getenv("SATORI_ENVIRONMENT", "development").lower() == "production"
-        and not all(tls_values)
-    ):
+    production = os.getenv("SATORI_ENVIRONMENT", "development").lower() == "production"
+    if production and not all(tls_values):
         raise GatewayConfigError("production gateway requires mutual TLS")
+    if production:
+        for label, image in (
+            ("browser", os.getenv("SATORI_SHADE_RUNTIME_BROWSER_IMAGE")),
+            ("Tor gateway", os.getenv("SATORI_SHADE_RUNTIME_GATEWAY_IMAGE")),
+        ):
+            if not isinstance(image, str) or not re.fullmatch(
+                r"[^\\s@]+@sha256:[0-9a-f]{64}", image
+            ):
+                raise GatewayConfigError(
+                    f"production Shade {label} image must be pinned by sha256 digest"
+                )
     options = {}
     if all(tls_values):
         import ssl
