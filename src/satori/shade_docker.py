@@ -37,6 +37,9 @@ class ShadeDockerEngine:
             raise ValueError("unsupported Docker Engine API version")
         self._api_version = api_version
         self._pending_secrets: dict[str, tuple[str, str, bytes, int, int, int]] = {}
+        # Serialize mutations within this process and drain an in-flight Engine
+        # request before cancellation can trigger runtime rollback or lease release.
+        self._mutation_lock = asyncio.Lock()
         self._client = httpx.AsyncClient(
             base_url="http://docker/",
             transport=httpx.AsyncHTTPTransport(uds=socket_path),
@@ -45,8 +48,9 @@ class ShadeDockerEngine:
         )
 
     async def aclose(self) -> None:
-        self._pending_secrets.clear()
-        await self._client.aclose()
+        async with self._mutation_lock:
+            self._pending_secrets.clear()
+            await self._client.aclose()
 
     async def ping(self) -> bool:
         """Check the unversioned Docker ping endpoint without exposing response details."""
@@ -70,6 +74,47 @@ class ShadeDockerEngine:
                 f"Docker Engine operation failed with HTTP {response.status_code}"
             )
         return response
+
+    async def _mutating_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        expected: set[int],
+        json: dict[str, Any] | None = None,
+        content: bytes | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        """Serialize and drain a Docker mutation before propagating cancellation.
+
+        Docker may commit a mutation even when its response is lost. Letting the
+        caller roll back while the request is still in flight can race that late
+        commit. This local drain narrows that ambiguity; it is not distributed
+        fencing and does not make multiple controller replicas safe.
+        """
+        versioned_path = f"/{self._api_version}/{path.lstrip('/')}"
+        async with self._mutation_lock:
+            request_task = asyncio.create_task(
+                self._client.request(
+                    method, versioned_path, json=json, content=content, headers=headers
+                )
+            )
+            try:
+                response = await asyncio.shield(request_task)
+            except asyncio.CancelledError:
+                try:
+                    await request_task
+                except BaseException:
+                    # Preserve cancellation; the caller will reconcile ambiguous state.
+                    pass
+                raise
+            except httpx.HTTPError as exc:
+                raise DockerEngineError("Docker Engine is unavailable") from exc
+            if response.status_code not in expected:
+                raise DockerEngineError(
+                    f"Docker Engine operation failed with HTTP {response.status_code}"
+                )
+            return response
 
     @staticmethod
     def _container_id(response: httpx.Response) -> str:
@@ -119,15 +164,13 @@ class ShadeDockerEngine:
             "/archive?path=%2Frun%2Fshade"
         )
         try:
-            response = await self._client.request(
-                "PUT", path, content=archive.getvalue(),
+            response = await self._mutating_request(
+                "PUT", path, expected={200}, content=archive.getvalue(),
                 headers={"Content-Type": "application/x-tar"},
             )
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine secret injection failed") from exc
-        if response.status_code != 200:
-            raise DockerEngineError("Docker Engine secret injection failed")
-
+        
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None:
         payload: dict[str, Any] = {
@@ -138,8 +181,8 @@ class ShadeDockerEngine:
         if subnet:
             payload["IPAM"] = {"Driver": "default", "Config": [{"Subnet": subnet}]}
         try:
-            response = await self._client.request(
-                "POST", f"/{self._api_version}/networks/create", json=payload
+            response = await self._mutating_request(
+                "POST", "/networks/create", expected={201, 409}, json=payload
             )
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine is unavailable") from exc
@@ -170,7 +213,7 @@ class ShadeDockerEngine:
             f"SHADE_TOR_TRANSPORT={transport}",
             "SHADE_BRIDGE_FILE=/run/shade/bridges",
         ]
-        response = await self._request(
+        response = await self._mutating_request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
                 "Image": image, "Env": gateway_env,
@@ -198,7 +241,7 @@ class ShadeDockerEngine:
             )
 
     async def connect_gateway(self, name: str, session_network: str) -> None:
-        await self._request(
+        await self._mutating_request(
             "POST", f"/networks/{quote(session_network, safe='')}/connect",
             expected={200},
             json={"Container": name, "EndpointConfig": {"Aliases": ["shade-tor"]}},
@@ -249,7 +292,7 @@ class ShadeDockerEngine:
 
     async def start_gateway(self, name: str) -> None:
         try:
-            await self._request(
+            await self._mutating_request(
                 "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
             )
         except BaseException:
@@ -316,13 +359,13 @@ class ShadeDockerEngine:
 
     async def remove_container(self, name: str) -> None:
         self._pending_secrets.pop(name, None)
-        await self._request(
+        await self._mutating_request(
             "DELETE", f"/containers/{quote(name, safe='')}?force=true&v=false",
             expected={204, 404},
         )
 
     async def remove_network(self, name: str) -> None:
-        await self._request(
+        await self._mutating_request(
             "DELETE", f"/networks/{quote(name, safe='')}", expected={204, 404}
         )
 
