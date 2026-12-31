@@ -8,6 +8,7 @@ from typing import Protocol
 from satori.shadow_redis import (
     RedisShadowSessionBroker,
     ShadowSession,
+    ShadowSessionError,
 )
 from satori.shade_runtime import ShadeRuntime, ShadeSessionOrchestrator
 
@@ -90,14 +91,10 @@ class ShadeSessionController:
                         new_token, session = await asyncio.to_thread(
                             self._broker.rotate, old_token
                         )
-                    except Exception as exc:
-                        from satori.shadow_redis import ShadowSessionError
-
-                        if isinstance(exc, ShadowSessionError):
-                            raise ShadeControllerSessionError(
-                                "Shade session is invalid or expired"
-                            ) from exc
-                        raise
+                    except ShadowSessionError as exc:
+                        raise ShadeControllerSessionError(
+                            "Shade session is invalid or expired"
+                        ) from exc
                     try:
                         await lease.assert_owned()
                         runtime = await self._orchestrator.replace_identity(
