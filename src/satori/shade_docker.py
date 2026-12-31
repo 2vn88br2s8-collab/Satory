@@ -35,6 +35,11 @@ class ShadeDockerEngine:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    async def ping(self) -> bool:
+        """Check the local Docker Engine without exposing daemon response details."""
+        response = await self._request("GET", "/_ping", expected={200})
+        return response.text.strip().upper() == "OK"
+
     async def _request(self, method: str, path: str, *, expected: set[int],
                        json: dict[str, Any] | None = None) -> httpx.Response:
         try:
