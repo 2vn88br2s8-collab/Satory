@@ -1,0 +1,88 @@
+from dataclasses import dataclass
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from satory.shade_control_api import create_shade_control_router
+from satory.shade_controller import ShadeControlledSession
+from satory.shade_runtime import ShadeRuntime
+
+
+@dataclass
+class FakeController:
+    fail: bool = False
+
+    async def create(self):
+        if self.fail:
+            raise RuntimeError("must be translated")
+        return "opaque-control-capability", controlled()
+
+    async def replace_identity(self, capability):
+        assert capability == "old-capability"
+        return "rotated-control-capability", controlled()
+
+    async def revoke(self, capability):
+        assert capability == "old-capability"
+        return True
+
+
+def controlled():
+    runtime = ShadeRuntime(
+        session_digest="digest", network_name="net", egress_network_name="egress",
+        gateway_name="gateway", browser_name="browser",
+        subnet="172.30.1.0/28", expires_at=1900.0,
+    )
+    return ShadeControlledSession(1900.0, runtime)
+
+
+def make_client(controller=None):
+    app = FastAPI()
+    app.include_router(
+        create_shade_control_router(
+            controller or FakeController(), shared_secret="x" * 48
+        )
+    )
+    return TestClient(app)
+
+
+def test_private_control_api_requires_bearer_secret():
+    response = make_client().post("/internal/v1/shade/sessions")
+    assert response.status_code == 401
+
+
+def test_private_control_api_returns_capability_only_over_no_store_channel():
+    response = make_client().post(
+        "/internal/v1/shade/sessions",
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 201
+    assert response.json()["capability"] == "opaque-control-capability"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["pragma"] == "no-cache"
+
+
+def test_private_control_api_rotates_identity():
+    response = make_client().post(
+        "/internal/v1/shade/sessions/identity",
+        params={"capability": "old-capability"},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 200
+    assert response.json()["capability"] == "rotated-control-capability"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_private_control_api_revokes_session():
+    response = make_client().delete(
+        "/internal/v1/shade/sessions",
+        params={"capability": "old-capability"},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 204
+
+
+def test_private_control_api_rejects_short_shared_secret():
+    import pytest
+
+    with pytest.raises(ValueError):
+        create_shade_control_router(FakeController(), shared_secret="short")
