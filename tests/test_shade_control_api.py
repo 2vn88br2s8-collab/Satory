@@ -22,7 +22,7 @@ class FakeController:
         return "rotated-control-capability", controlled()
 
     async def revoke(self, capability):
-        assert capability == "old-capability"
+        assert capability == "old-capability-" + "a" * 32
         return True
 
 
