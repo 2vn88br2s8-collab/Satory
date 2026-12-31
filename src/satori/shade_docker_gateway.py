@@ -18,7 +18,7 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, contextmanager
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -37,17 +37,6 @@ redis.call('ZADD', KEYS[3], expires, ARGV[3])
 redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[4]) + 30000)
 redis.call('ZADD', KEYS[4], expires, ARGV[3])
 redis.call('PEXPIRE', KEYS[4], tonumber(ARGV[4]) + 30000)
-return 1
-"""
-
-_BROWSER_OPERATION_BEGIN = """
-local session = redis.call('GET', KEYS[1])
-if not session or session ~= ARGV[1] then return 0 end
-local now = redis.call('TIME')
-local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
-local expires = now_ms + tonumber(ARGV[3])
-redis.call('ZADD', KEYS[2], expires, ARGV[2])
-redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]) + 30000)
 return 1
 """
 
@@ -77,7 +66,7 @@ except urllib.error.HTTPError as error:
  sys.exit(20)
 """
 
-_BROWSER_OPERATION_END = """
+_OPERATION_END = """
 return redis.call('ZREM', KEYS[1], ARGV[1])
 """
 
@@ -87,7 +76,6 @@ redis.call('ZREM', KEYS[2], ARGV[1])
 return 1
 """
 
-_ID = re.compile(r"^[0-9a-f]{12,64}$")
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,160}:[0-9]{1,20}$")
 _ALLOWED_QUERY = {"all", "filters", "limit", "since", "until", "size", "force", "v",
@@ -651,7 +639,10 @@ def create_shade_docker_gateway_app(
         payload = data["payload"]
         if (
             not isinstance(container_id, str)
-            or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+            or not (
+                re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+                or container_id == f"satori-shade-browser-{x_shade_session_digest[:24]}"
+            )
             or method not in {"GET", "POST", "DELETE"}
             or not isinstance(path, str)
             or not (
@@ -677,6 +668,9 @@ def create_shade_docker_gateway_app(
                 )
             )
             or (payload is not None and not isinstance(payload, dict))
+            or (
+                method in {"GET", "DELETE"} and payload is not None
+            )
         ):
             raise HTTPException(400, "Browser relay operation is not allowed")
         body = b"" if payload is None else json.dumps(
