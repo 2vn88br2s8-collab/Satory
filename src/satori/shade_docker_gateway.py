@@ -298,10 +298,10 @@ def _valid_container_create_payload(
         not isinstance(labels, dict)
         or set(labels) != {
             "io.satori.shade.managed", "io.satori.shade.session",
-            "io.satori.shade.expires_at", "io.satori.shade.kind",
+            "io.satori.shade.expires-at", "io.satori.shade.kind",
         }
         or not _owned_session_labels(labels, session_digest)
-        or not re.fullmatch(r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires_at", "")))
+        or not re.fullmatch(r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires-at", "")))
         or labels.get("io.satori.shade.kind") != ("browser" if is_browser else "gateway")
     ):
         return False
