@@ -124,24 +124,27 @@ def shade_docker_fencing_context(
         _FENCING_CONTEXT.reset(token)
 
 
-_SESSION_FENCING_CONTEXT: contextvars.ContextVar[tuple[str, str] | None] = (
+_SESSION_FENCING_CONTEXT: contextvars.ContextVar[tuple[str, str, str] | None] = (
     contextvars.ContextVar("shade_docker_session_fencing_context", default=None)
 )
 
 
 @contextmanager
-def shade_docker_session_context(session_lease: object, session_digest: str):
-    """Bind a per-session lease for browser relay calls that do not mutate runtime topology."""
+def shade_docker_session_context(
+    controller_lease: object, session_lease: object, session_digest: str
+):
+    """Bind both process-controller and per-session leases for browser relay calls."""
     missing = object()
-    value = getattr(session_lease, "lease_value", missing)
-    if value is missing:
+    controller_value = getattr(controller_lease, "lease_value", missing)
+    session_value = getattr(session_lease, "lease_value", missing)
+    if controller_value is missing and session_value is missing:
         yield
         return
-    if not isinstance(value, str):
-        raise RuntimeError("Shade session fencing lease is not active")
+    if not isinstance(controller_value, str) or not isinstance(session_value, str):
+        raise RuntimeError("Shade fencing lease is not active")
     if not _DIGEST.fullmatch(session_digest):
         raise RuntimeError("Shade session digest is invalid")
-    token = _SESSION_FENCING_CONTEXT.set((value, session_digest))
+    token = _SESSION_FENCING_CONTEXT.set((controller_value, session_value, session_digest))
     try:
         yield
     finally:
@@ -211,7 +214,7 @@ class ShadeDockerGatewayClient:
         fencing = _SESSION_FENCING_CONTEXT.get()
         if fencing is None:
             raise RuntimeError("Browser relay has no active session fencing context")
-        session_lease, digest = fencing
+        controller_lease, session_lease, digest = fencing
         response = await self._client.post(
             "/v1/browser/relay",
             json={
@@ -222,7 +225,7 @@ class ShadeDockerGatewayClient:
             },
             headers={
                 "X-Shade-Gateway-Token": self._secret,
-                "X-Shade-Session-Lease": session_lease,
+                "X-Shade-Controller-Lease": controller_lease,\n                "X-Shade-Session-Lease": session_lease,
                 "X-Shade-Session-Digest": digest,
             },
             timeout=httpx.Timeout(30.0, connect=2.0),
@@ -605,12 +608,15 @@ def create_shade_docker_gateway_app(
     @app.post("/v1/browser/relay")
     async def browser_relay(
         request: Request,
+        x_shade_controller_lease: str = Header(..., alias="X-Shade-Controller-Lease"),
         x_shade_session_lease: str = Header(..., alias="X-Shade-Session-Lease"),
         x_shade_session_digest: str = Header(..., alias="X-Shade-Session-Digest"),
         x_shade_gateway_token: str = Header(..., alias="X-Shade-Gateway-Token"),
     ):
         if not hmac.compare_digest(x_shade_gateway_token, shared_secret):
             raise HTTPException(401, "Gateway authentication failed")
+        if not _TOKEN.fullmatch(x_shade_controller_lease):
+            raise HTTPException(403, "Invalid controller fencing lease")
         if not _TOKEN.fullmatch(x_shade_session_lease):
             raise HTTPException(403, "Invalid session fencing lease")
         if not _DIGEST.fullmatch(x_shade_session_digest):
@@ -682,9 +688,10 @@ def create_shade_docker_gateway_app(
         active_ms = (max_operation_seconds + 5) * 1000
         try:
             admitted = await redis.eval(
-                _BROWSER_OPERATION_BEGIN, 2, session_key,
-                session_key + ":docker-active",
-                x_shade_session_lease, operation_id, active_ms,
+                _OPERATION_BEGIN, 4, controller_key, session_key,
+                controller_key + ":docker-active", session_key + ":docker-active",
+                x_shade_controller_lease, x_shade_session_lease,
+                operation_id, active_ms,
             )
         except Exception as exc:
             raise HTTPException(503, "Fencing authority unavailable") from exc
@@ -837,8 +844,8 @@ def create_shade_docker_gateway_app(
                     pass
             try:
                 await redis.eval(
-                    _BROWSER_OPERATION_END, 1, session_key + ":docker-active",
-                    operation_id,
+                    _OPERATION_END, 2, controller_key + ":docker-active",
+                    session_key + ":docker-active", operation_id,
                 )
             except Exception:
                 # The bounded Redis score is the crash-recovery fallback.
