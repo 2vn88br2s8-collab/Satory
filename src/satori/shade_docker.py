@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
-from satori.shade_docker_gateway import ShadeDockerGatewayClient\nfrom satori.shade_docker_gateway import ShadeDockerGatewayClient
+from satori.shade_docker_gateway import ShadeDockerGatewayClient
 from satori.shade_runtime import (
     ManagedNetwork,
     ManagedRuntime,
