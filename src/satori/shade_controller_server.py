@@ -35,6 +35,14 @@ def create_shade_controller_app(
     if not config.shade_runtime_browser_image or not config.shade_runtime_gateway_image:
         raise ValueError("private Shade controller requires fixed browser and gateway images")
 
+    if getattr(config, "environment", "development").lower() == "production":
+        images = (
+            config.shade_runtime_browser_image,
+            config.shade_runtime_gateway_image,
+        )
+        if any("@sha256:" not in image for image in images):
+            raise ValueError("production Shade images must use immutable sha256 digests")
+
     session_broker = broker or RedisShadowSessionBroker(config.redis_url)
     docker_engine = engine or ShadeDockerEngine(config.shade_docker_socket_path)
     orchestrator = ShadeSessionOrchestrator(
