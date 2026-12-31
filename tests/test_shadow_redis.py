@@ -162,6 +162,46 @@ async def test_controller_lease_acquires_renews_checks_and_releases():
 
 
 @pytest.mark.asyncio
+async def test_session_lease_waits_for_active_operation_to_drain():
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    class BusyThenFreeRedis(FakeLeaseRedis):
+        def __init__(self):
+            super().__init__(acquired=False)
+            self.attempts = 0
+
+        def eval(self, script, count, *args):
+            if "redis.call('EXISTS'" in script:
+                self.attempts += 1
+                if self.attempts >= 2:
+                    self.acquired = True
+            return super().eval(script, count, *args)
+
+    client = BusyThenFreeRedis()
+    lease = RedisShadeControllerLease(
+        client, "shade:session", ttl_ms=30_000, acquire_timeout_ms=500
+    )
+    async with lease:
+        assert lease.fencing_token == 1
+    assert client.attempts >= 2
+
+
+@pytest.mark.asyncio
+async def test_session_lease_has_bounded_drain_wait():
+    from satori.shadow_redis import (
+        RedisShadeControllerLease,
+        ShadeControllerLeaseError,
+    )
+
+    lease = RedisShadeControllerLease(
+        FakeLeaseRedis(acquired=False), "shade:session",
+        ttl_ms=30_000, acquire_timeout_ms=50,
+    )
+    with pytest.raises(ShadeControllerLeaseError, match="holds the lease"):
+        await lease.__aenter__()
+
+
+@pytest.mark.asyncio
 async def test_controller_lease_rejects_second_controller():
     from satory.shadow_redis import (
         RedisShadeControllerLease,
