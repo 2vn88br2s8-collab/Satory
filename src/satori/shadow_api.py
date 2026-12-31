@@ -228,8 +228,9 @@ def create_shade_router(
                     detail="Shade session service unavailable",
                     headers={"Cache-Control": "no-store"},
                 ) from exc
-        clear_capability_cookie(response)
-        return response
+        cleared = Response(status_code=status.HTTP_204_NO_CONTENT)
+        clear_capability_cookie(cleared)
+        return cleared
 
     async def browser_capability(request: Request) -> str:
         token, _legacy = read_capability(request)
@@ -250,7 +251,13 @@ def create_shade_router(
         require_same_origin(request)
         token = await browser_capability(request)
         try:
-            return await operation(token)
+            result = await operation(token)
+            if isinstance(result, dict):
+                return JSONResponse(
+                    content=result,
+                    headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+                )
+            return result
         except ShadeControlClientError as exc:
             if exc.status_code == 410:
                 raise HTTPException(status_code=410, detail="Shade session is missing or expired",
