@@ -1,14 +1,12 @@
-"""Anonymous Shade session HTTP endpoints with strict browser cookie controls.
-
-This module handles session capabilities only. It does not proxy pages, accept
-destinations, or retain user/browsing metadata.
-"""
+"""Anonymous Shade session endpoints backed by the private runtime controller."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Protocol
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
@@ -21,6 +19,17 @@ from satori.shadow_redis import (
 COOKIE_NAME = "satory_shade"
 COOKIE_PATH = "/api/v1/shade"
 SESSION_TTL_SECONDS = 900
+
+
+class _ControlledSession(Protocol):
+    capability: str
+    expires_at: float
+
+
+class _ShadeControllerClient(Protocol):
+    async def create(self) -> _ControlledSession: ...
+    async def replace_identity(self, capability: str) -> _ControlledSession: ...
+    async def revoke(self, capability: str) -> None: ...
 
 
 def _origin_allowed(request: Request, allowed_origins: set[str]) -> bool:
@@ -47,11 +56,12 @@ def _origin_allowed(request: Request, allowed_origins: set[str]) -> bool:
 
 def create_shade_router(
     broker: RedisShadowSessionBroker,
+    controller: _ShadeControllerClient,
     *,
     allowed_origins: set[str] | None = None,
     secure_cookie: bool = True,
 ) -> APIRouter:
-    """Create cookie-only anonymous session routes; never return the token."""
+    """Create cookie-only routes; all lifecycle mutations use private control plane."""
     router = APIRouter(prefix="/api/v1/shade", tags=["shade"])
     origins = allowed_origins or set()
 
@@ -60,26 +70,13 @@ def create_shade_router(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Shade session request origin is not allowed",
+                headers={"Cache-Control": "no-store"},
             )
 
-    @router.post("/session", status_code=status.HTTP_201_CREATED)
-    def create_session(request: Request, response: Response) -> dict[str, object]:
-        require_same_origin(request)
-        try:
-            token, session = broker.create()
-        except ShadowSessionCapacityError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shade is temporarily at capacity",
-            ) from exc
-        except RedisError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shade session service unavailable",
-            ) from exc
+    def set_capability_cookie(response: Response, capability: str) -> None:
         response.set_cookie(
             key=COOKIE_NAME,
-            value=token,
+            value=capability,
             max_age=SESSION_TTL_SECONDS,
             path=COOKIE_PATH,
             secure=secure_cookie,
@@ -88,55 +85,8 @@ def create_shade_router(
         )
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
-        return {"status": "created", "expires_at": session.expires_at}
 
-    @router.get("/session")
-    def inspect_session(request: Request, response: Response) -> dict[str, object]:
-        token = request.cookies.get(COOKIE_NAME)
-        if not token:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Shade session is missing or expired",
-            )
-        try:
-            session = broker.validate(token)
-        except ShadowSessionError as exc:
-            invalid = JSONResponse(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                content={"detail": "Shade session is missing or expired"},
-                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
-            )
-            invalid.delete_cookie(
-                COOKIE_NAME,
-                path=COOKIE_PATH,
-                secure=secure_cookie,
-                httponly=True,
-                samesite="strict",
-            )
-            return invalid
-        except RedisError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Shade session service unavailable",
-            ) from exc
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Pragma"] = "no-cache"
-        return {"status": "active", "expires_at": session.expires_at}
-
-    @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
-    def revoke_session(request: Request, response: Response) -> Response:
-        require_same_origin(request)
-        token = request.cookies.get(COOKIE_NAME)
-        if token:
-            try:
-                broker.revoke(token)
-            except ShadowSessionError:
-                pass
-            except RedisError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Shade session service unavailable",
-                ) from exc
+    def clear_capability_cookie(response: Response) -> None:
         response.delete_cookie(
             COOKIE_NAME,
             path=COOKIE_PATH,
@@ -145,6 +95,100 @@ def create_shade_router(
             samesite="strict",
         )
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+
+    @router.post("/session", status_code=status.HTTP_201_CREATED)
+    async def create_session(request: Request, response: Response) -> dict[str, object]:
+        require_same_origin(request)
+        try:
+            session = await controller.create()
+        except (ShadowSessionCapacityError, RedisError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Shade session service unavailable",
+            ) from exc
+        except Exception as exc:
+            from satori.shade_control_client import ShadeControlClientError
+
+            if isinstance(exc, ShadeControlClientError):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Shade session service unavailable",
+                ) from exc
+            raise
+        set_capability_cookie(response, session.capability)
+        return {"status": "created", "expires_at": session.expires_at}
+
+    @router.post("/session/identity")
+    async def replace_identity(request: Request, response: Response) -> dict[str, object]:
+        require_same_origin(request)
+        token = request.cookies.get(COOKIE_NAME)
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Shade session is missing or expired",
+                headers={"Cache-Control": "no-store"},
+            )
+        try:
+            session = await controller.replace_identity(token)
+        except Exception as exc:
+            from satori.shade_control_client import ShadeControlClientError
+
+            if isinstance(exc, ShadeControlClientError):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Shade identity service unavailable",
+                ) from exc
+            raise
+        set_capability_cookie(response, session.capability)
+        return {"status": "identity_replaced", "expires_at": session.expires_at}
+
+    @router.get("/session")
+    async def inspect_session(request: Request, response: Response) -> dict[str, object]:
+        token = request.cookies.get(COOKIE_NAME)
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Shade session is missing or expired",
+                headers={"Cache-Control": "no-store"},
+            )
+        try:
+            session = await run_in_threadpool(broker.validate, token)
+        except ShadowSessionError as exc:
+            invalid = JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Shade session is missing or expired"},
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            )
+            clear_capability_cookie(invalid)
+            return invalid
+        except RedisError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Shade session service unavailable",
+                headers={"Cache-Control": "no-store"},
+            ) from exc
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        return {"status": "active", "expires_at": session.expires_at}
+
+    @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
+    async def revoke_session(request: Request, response: Response) -> Response:
+        require_same_origin(request)
+        token = request.cookies.get(COOKIE_NAME)
+        if token:
+            try:
+                await controller.revoke(token)
+            except Exception as exc:
+                from satori.shade_control_client import ShadeControlClientError
+
+                if isinstance(exc, ShadeControlClientError):
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Shade session service unavailable",
+                    ) from exc
+                raise
+        clear_capability_cookie(response)
         return response
 
     return router
