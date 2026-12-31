@@ -704,3 +704,56 @@ def test_gateway_operation_budget_rejects_expired_deadline():
 
     with pytest.raises(TimeoutError, match="deadline exceeded"):
         _remaining_operation_time(10.0, now=10.0)
+
+
+@pytest.mark.parametrize(
+    "cidr",
+    [
+        "999.999.999.999/28",
+        "172.31.0.0/28",
+        "172.30.0.1/28",
+        "10.0.0.0/28",
+        "172.30.0.0/24",
+    ],
+)
+def test_gateway_rejects_invalid_or_out_of_pool_tor_session_cidr(cidr):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _valid_container_create_payload
+
+    digest = "c" * 64
+    name, payload = _valid_shade_create_payload("gateway", digest)
+    payload = deepcopy(payload)
+    payload["Env"][0] = f"SHADE_SESSION_CIDR={cidr}"
+    assert not _valid_container_create_payload(
+        payload, session_digest=digest, name=name,
+        browser_image="satori-shade-browser@sha256:" + "a" * 64,
+        gateway_image="satori-shade-tor@sha256:" + "b" * 64,
+    )
+
+
+def test_production_gateway_requires_digest_pinned_shade_images(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import satori.shade_docker_gateway as gateway
+
+    monkeypatch.setenv("SATORI_SHADE_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_SECRET", "g" * 48)
+    monkeypatch.setenv("SATORI_ENVIRONMENT", "production")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_TLS_CERT", "/tls/server.crt")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_TLS_KEY", "/tls/server.key")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_CLIENT_CA", "/tls/client-ca.crt")
+    monkeypatch.setenv("SATORI_SHADE_RUNTIME_BROWSER_IMAGE", "satori-shade-browser:latest")
+    monkeypatch.setenv("SATORI_SHADE_RUNTIME_GATEWAY_IMAGE", "satori-shade-tor:latest")
+    monkeypatch.setattr(
+        gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app"
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "uvicorn",
+        SimpleNamespace(run=lambda *a, **k: pytest.fail("uvicorn must not start")),
+    )
+
+    with pytest.raises(gateway.GatewayConfigError, match="pinned by sha256 digest"):
+        gateway.main()
