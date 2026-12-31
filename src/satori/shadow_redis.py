@@ -165,9 +165,10 @@ class ShadeControllerLeaseError(ShadowSessionError):
 class RedisShadeControllerLease:
     """Renewable exclusive controller lease with a monotonic fencing generation.
 
-    The generation is exposed for audit/diagnostics. Docker does not yet enforce
-    fencing at each Engine operation, so deployments must still run one controller
-    replica until the Docker adapter gains per-operation fence validation.
+    The generation is exposed for audit/diagnostics. The isolated Docker gateway
+    validates the exact lease value and pins active operations in Redis before
+    forwarding; keep one controller and gateway replica until failover chaos tests
+    prove the distributed boundary under Redis and daemon faults.
     """
 
     def __init__(
@@ -300,10 +301,9 @@ class RedisShadeControllerLease:
     ) -> bool:
         """Atomically admit one bounded Docker request under this exact lease.
 
-        The gateway must keep this operation registered until the entire Docker
-        response/exec stream has drained, then call end_docker_operation. The
-        successor lease acquisition script refuses to proceed while registrations
-        remain. This is the Redis admission primitive, not a complete gateway.
+        The gateway's equivalent Lua admission path registers both controller and
+        session domains and releases only after the response/exec stream drains.
+        This helper remains available for in-process adapters and tests.
         """
         if (
             not isinstance(operation_id, str)
