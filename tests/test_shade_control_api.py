@@ -92,7 +92,8 @@ def test_private_control_api_rotates_identity():
 
 
 def test_private_control_api_revokes_session():
-    response = make_client().delete(
+    response = make_client().request(
+        "DELETE",
         "/internal/v1/shade/sessions",
         json={"capability": "old-capability-" + "a" * 32},
         headers={"Authorization": "Bearer " + "x" * 48},
