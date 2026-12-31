@@ -219,3 +219,32 @@ def test_shade_gateway_client_certificate_and_key_must_be_paired():
             shade_docker_gateway_secret=SecretStr("g" * 48),
             shade_docker_gateway_client_cert_file="/tmp/controller.crt",
         )
+
+
+def test_production_shade_api_requires_controller_mtls_material():
+    from pydantic import SecretStr
+
+    common = {
+        "environment": "production",
+        "redis_url": "redis://localhost:6379/0",
+        "shade_control_url": "https://caddy:8443",
+        "shade_control_secret": SecretStr("s" * 48),
+    }
+    with pytest.raises(ValidationError, match="trusted CA and mTLS client identity"):
+        Settings(_env_file=None, **common)
+
+    with pytest.raises(ValidationError, match="trusted CA and mTLS client identity"):
+        Settings(
+            _env_file=None,
+            **common,
+            shade_control_ca_file="/run/shade/api-server-ca.crt",
+        )
+
+    configured = Settings(
+        _env_file=None,
+        **common,
+        shade_control_ca_file="/run/shade/api-server-ca.crt",
+        shade_control_client_cert_file="/run/shade/api-client.crt",
+        shade_control_client_key_file="/run/shade/api-client.key",
+    )
+    assert configured.shade_control_url == "https://caddy:8443"
