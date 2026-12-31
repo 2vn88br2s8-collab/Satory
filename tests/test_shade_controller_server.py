@@ -173,3 +173,35 @@ def test_private_controller_readiness_fails_closed_when_docker_is_unavailable():
     )
     with TestClient(app) as client:
         assert client.get("/health/ready").status_code == 503
+
+
+def test_production_controller_rejects_non_https_gateway_and_malformed_digest():
+    import pytest
+
+    valid_images = {
+        "shade_runtime_browser_image": "registry.example/shade-browser@sha256:" + "a" * 64,
+        "shade_runtime_gateway_image": "registry.example/shade-tor@sha256:" + "b" * 64,
+    }
+    with pytest.raises(ValueError, match="immutable sha256"):
+        create_shade_controller_app(
+            settings(
+                environment="production",
+                **{
+                    **valid_images,
+                    "shade_runtime_browser_image":
+                        "registry.example/shade-browser@sha256:" + "A" * 64,
+                },
+            ),
+            broker=FakeBroker(), engine=FakeEngine(),
+        )
+
+    with pytest.raises(ValueError, match="HTTPS Docker gateway"):
+        create_shade_controller_app(
+            settings(
+                environment="production",
+                **valid_images,
+                shade_docker_gateway_url="http://shade-gateway.internal",
+                shade_docker_gateway_secret=SecretStr("g" * 48),
+            ),
+            broker=FakeBroker(), engine=FakeEngine(),
+        )

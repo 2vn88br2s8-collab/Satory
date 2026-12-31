@@ -6,6 +6,7 @@ Docker-socket owner; this process reaches it through authenticated mTLS.
 from __future__ import annotations
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -42,16 +43,25 @@ def create_shade_controller_app(
             config.shade_runtime_browser_image,
             config.shade_runtime_gateway_image,
         )
-        if any("@sha256:" not in image for image in images):
+        if any(
+            not isinstance(image, str)
+            or not re.fullmatch(r"[^\\s@]+@sha256:[0-9a-f]{64}", image)
+            for image in images
+        ):
             raise ValueError("production Shade images must use immutable sha256 digests")
-        if not config.shade_docker_gateway_url or not config.shade_docker_gateway_secret:
+        gateway_url = config.shade_docker_gateway_url
+        if not isinstance(gateway_url, str) or not gateway_url.startswith("https://"):
+            raise ValueError("production Shade controller requires an HTTPS Docker gateway")
+        if not config.shade_docker_gateway_secret:
             raise ValueError("production Shade controller requires the Docker fencing gateway")
         if not all((
             config.shade_docker_gateway_ca_file,
             config.shade_docker_gateway_client_cert_file,
             config.shade_docker_gateway_client_key_file,
         )):
-            raise ValueError(\n                "production Shade controller requires gateway mTLS client identity and CA"\n            )
+            raise ValueError(
+                "production Shade controller requires gateway mTLS client identity and CA"
+            )
 
     session_broker = broker or RedisShadowSessionBroker(
         config.redis_url, namespace=config.shade_namespace
