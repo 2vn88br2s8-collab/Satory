@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
