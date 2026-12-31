@@ -77,6 +77,8 @@ if shadow_session_broker is not None and shade_control_client is not None:
             allowed_origins=set(settings.cors_allowed_origins),
         )
     )
+if shade_control_client is not None:
+    app.add_event_handler("shutdown", shade_control_client.aclose)
 if settings.cors_allowed_origins:
     app.add_middleware(
         CORSMiddleware,
@@ -132,6 +134,16 @@ def ready() -> dict[str, str]:
             raise HTTPException(
                 status_code=503,
                 detail="shared Shade session service unavailable",
+            ) from exc
+    if shade_control_client is not None:
+        from satori.shade_control_client import ShadeControlClientError
+
+        try:
+            shade_control_client.ping()
+        except ShadeControlClientError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="private Shade controller unavailable",
             ) from exc
     return {"status": "ready", "database": "ok"}
 
