@@ -73,7 +73,19 @@ class ShadeSessionController:
             try:
                 async with self._broker.controller_lease() as lease:
                     await lease.assert_owned()
-                    token, session = await asyncio.to_thread(self._broker.create)
+                    create_task = asyncio.create_task(asyncio.to_thread(self._broker.create))
+                    try:
+                        token, session = await asyncio.shield(create_task)
+                    except asyncio.CancelledError:
+                        # The worker thread is not cancellable. Wait for its result so
+                        # an unreturned capability can be revoked before releasing lease.
+                        try:
+                            token, _ = await create_task
+                            await lease.assert_owned()
+                            await asyncio.to_thread(self._broker.revoke, token)
+                        except Exception:
+                            pass
+                        raise
                     try:
                         async with self._broker.session_lease(token) as session_lease:
                             async def assert_owned() -> None:
@@ -85,7 +97,7 @@ class ShadeSessionController:
                                 token, session.expires_at, assert_owned=assert_owned
                             )
                             await assert_owned()
-                    except Exception as exc:
+                    except BaseException as exc:
                         # The token is never returned unless provisioning succeeds.
                         # Revoke only while this controller still owns the global lease.
                         try:
@@ -93,6 +105,8 @@ class ShadeSessionController:
                             await asyncio.to_thread(self._broker.revoke, token)
                         except Exception:
                             pass
+                        if isinstance(exc, asyncio.CancelledError):
+                            raise
                         raise ShadeControllerError(
                             "Shade runtime could not be provisioned"
                         ) from exc
@@ -113,10 +127,21 @@ class ShadeSessionController:
                     async with self._broker.session_lease(old_token) as old_session_lease:
                         await lease.assert_owned()
                         await old_session_lease.assert_owned()
+                        rotate_task = asyncio.create_task(
+                            asyncio.to_thread(self._broker.rotate, old_token)
+                        )
                         try:
-                            new_token, session = await asyncio.to_thread(
-                                self._broker.rotate, old_token
-                            )
+                            new_token, session = await asyncio.shield(rotate_task)
+                        except asyncio.CancelledError:
+                            # Rotation may finish in its worker thread after this
+                            # coroutine is cancelled. Revoke its new, unreturned token.
+                            try:
+                                new_token, _ = await rotate_task
+                                await lease.assert_owned()
+                                await asyncio.to_thread(self._broker.revoke, new_token)
+                            except Exception:
+                                pass
+                            raise
                         except ShadowSessionError as exc:
                             raise ShadeControllerSessionError(
                                 "Shade session is invalid or expired"
@@ -134,12 +159,14 @@ class ShadeSessionController:
                                     assert_owned=assert_owned,
                                 )
                                 await assert_owned()
-                        except Exception as exc:
+                        except BaseException as exc:
                             try:
                                 await lease.assert_owned()
                                 await asyncio.to_thread(self._broker.revoke, new_token)
                             except Exception:
                                 pass
+                            if isinstance(exc, asyncio.CancelledError):
+                                raise
                             raise ShadeControllerError(
                                 "Shade identity replacement failed closed"
                             ) from exc
