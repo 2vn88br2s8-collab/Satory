@@ -2,6 +2,13 @@ import "./shade-home.css";
 
 type ShadeTab = { id: string; title: string; url: string };
 
+class ShadeApiError extends Error {
+  constructor(message: string, readonly statusCode: number) {
+    super(message);
+    this.name = "ShadeApiError";
+  }
+}
+
 const API = "/api/v1/shade";
 const ONION_HOST = /^[a-z2-7]{56}\.onion$/;
 
@@ -38,10 +45,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // Keep the status-only message when the response is not JSON.
     }
-    if (response.status === 401 || response.status === 410) {
-      throw new Error("Сессия Shade истекла. Создайте новую сессию.");
-    }
-    throw new Error(detail || "Shade API: HTTP " + response.status);
+    const message = response.status === 401 || response.status === 410
+      ? "Сессия Shade истекла. Создайте новую сессию."
+      : detail || "Shade API: HTTP " + response.status;
+    throw new ShadeApiError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -192,6 +199,8 @@ export function mountShadeLanding(root: HTMLElement): void {
         if (response.status === 401 || response.status === 410) throw new Error("Сессия Shade истекла. Создайте новую сессию.");
         throw new Error("Не удалось обновить экран браузера (HTTP " + response.status + ").");
       }
+      const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (contentType !== "image/jpeg") throw new Error("Shade вернул некорректный формат снимка.");
       const blob = await response.blob();
       if (blob.size > 4 * 1024 * 1024) throw new Error("Снимок страницы слишком большой.");
       if (generation !== screenshotGeneration || targetId !== activeTarget) return;
@@ -221,8 +230,17 @@ export function mountShadeLanding(root: HTMLElement): void {
     loading.hidden = false;
     startButton.disabled = true;
     setStatus("STARTING ISOLATED TOR SESSION…");
+    let createdSession = false;
     try {
-      await request("/session", { method: "POST" });
+      try {
+        await request("/session");
+      } catch (error) {
+        if (!(error instanceof ShadeApiError) || ![401, 410].includes(error.statusCode)) {
+          throw error;
+        }
+        await request("/session", { method: "POST" });
+        createdSession = true;
+      }
       setControls(true);
       await loadTabs();
       await refreshScreenshot();
@@ -230,8 +248,20 @@ export function mountShadeLanding(root: HTMLElement): void {
       pollHandle = window.setInterval(() => void refreshScreenshot(), 1800);
       setStatus("TOR BROWSER · CONNECTED");
     } catch (error) {
+      let cleanupFailed = false;
+      if (createdSession) {
+        try {
+          await request("/session", { method: "DELETE" });
+        } catch {
+          cleanupFailed = true;
+        }
+      }
       setControls(false);
-      setStatus(error instanceof Error ? error.message : "Shade session unavailable", true);
+      const message = error instanceof Error ? error.message : "Shade session unavailable";
+      setStatus(
+        message + (cleanupFailed ? " Не удалось завершить сессию автоматически." : ""),
+        true,
+      );
     } finally {
       loading.hidden = true;
       startButton.disabled = false;
