@@ -654,7 +654,7 @@ def test_gateway_rejects_network_driver_and_ipam_escape_payloads(mutate):
             True,
         ),
         (
-            NETWORK_NAME,
+            f"satori-shade-net-{'d' * 24}",
             {"Container": f"satori-shade-browser-{'d' * 24}",
              "EndpointConfig": {"Aliases": ["shade-tor"]}},
             False,
