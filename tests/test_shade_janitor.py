@@ -25,6 +25,10 @@ class FakeOrchestrator:
         self.fail = fail
         self.calls = []
 
+    async def cleanup_incomplete(self):
+        self.calls.append("incomplete")
+        return 1
+
     async def cleanup_expired(self):
         self.calls.append("expired")
         if self.fail:
@@ -53,10 +57,11 @@ async def test_janitor_reconciles_expired_inactive_and_orphan_resources_under_le
 
     result = await janitor.run_once()
 
+    assert result.incomplete_runtimes_removed == 1
     assert result.expired_runtimes_removed == 2
     assert result.inactive_runtimes_removed == 1
     assert result.orphan_networks_removed == 3
-    assert orchestrator.calls == ["expired", "inactive", "orphans"]
+    assert orchestrator.calls == ["incomplete", "expired", "inactive", "orphans"]
     assert janitor.last_pass_failed is False
 
 
@@ -88,7 +93,7 @@ async def test_janitor_stops_cleanly_when_signalled():
     stop.set()
     await asyncio.wait_for(task, timeout=1)
 
-    assert orchestrator.calls == ["expired", "inactive", "orphans"]
+    assert orchestrator.calls == ["incomplete", "expired", "inactive", "orphans"]
 
 
 @pytest.mark.asyncio
