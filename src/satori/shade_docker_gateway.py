@@ -9,8 +9,11 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import hmac
+import io
 import json
 import re
+import tarfile
+import uuid
 import secrets
 import time
 from collections.abc import AsyncIterator
@@ -72,6 +75,10 @@ try:
 except urllib.error.HTTPError as error:
  print(json.dumps({'error':error.code}))
  sys.exit(20)
+"""
+
+_BROWSER_OPERATION_END = """
+return redis.call('ZREM', KEYS[1], ARGV[1])
 """
 
 _OPERATION_END = """
@@ -615,9 +622,14 @@ def create_shade_docker_gateway_app(
                     raise HTTPException(413, "Browser relay request too large")
             except ValueError as exc:
                 raise HTTPException(400, "Invalid content length") from exc
-        raw = await request.body()
-        if len(raw) > 16_384:
-            raise HTTPException(413, "Browser relay request too large")
+        raw_parts: list[bytes] = []
+        raw_size = 0
+        async for part in request.stream():
+            raw_size += len(part)
+            if raw_size > 16_384:
+                raise HTTPException(413, "Browser relay request too large")
+            raw_parts.append(part)
+        raw = b"".join(raw_parts)
         try:
             data = json.loads(raw)
         except (ValueError, UnicodeDecodeError) as exc:
@@ -635,9 +647,27 @@ def create_shade_docker_gateway_app(
             or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
             or method not in {"GET", "POST", "DELETE"}
             or not isinstance(path, str)
-            or not re.fullmatch(
-                r"/internal/v1/browser/(?:tabs|tabs/[0-9A-Fa-f-]{8,64}"
-                r"(?:/navigate|/screenshot|/input)?)", path
+            or not (
+                (path == "/internal/v1/browser/tabs" and method in {"GET", "POST"})
+                or (
+                    re.fullmatch(r"/internal/v1/browser/tabs/[0-9A-Fa-f-]{8,64}", path)
+                    and method == "DELETE"
+                )
+                or (
+                    re.fullmatch(
+                        r"/internal/v1/browser/tabs/[0-9A-Fa-f-]{8,64}/navigate", path
+                    ) and method == "POST"
+                )
+                or (
+                    re.fullmatch(
+                        r"/internal/v1/browser/tabs/[0-9A-Fa-f-]{8,64}/screenshot", path
+                    ) and method == "GET"
+                )
+                or (
+                    re.fullmatch(
+                        r"/internal/v1/browser/tabs/[0-9A-Fa-f-]{8,64}/input", path
+                    ) and method == "POST"
+                )
             )
             or (payload is not None and not isinstance(payload, dict))
         ):
@@ -749,7 +779,8 @@ def create_shade_docker_gateway_app(
                 inspected.status_code != 200 or not isinstance(labels, dict)
                 or labels.get("io.satori.shade.managed") != "true"
                 or labels.get("io.satori.shade.session") != x_shade_session_digest
-                or not container.get("Name", "").lstrip("/").startswith("satori-shade-browser-")
+                or container.get("Name", "").lstrip("/")
+                != f"satori-shade-browser-{x_shade_session_digest[:24]}"
             ):
                 raise RuntimeError("Browser container does not belong to this session")
             if payload is not None:
@@ -806,8 +837,8 @@ def create_shade_docker_gateway_app(
                     pass
             try:
                 await redis.eval(
-                    _OPERATION_END, 2, session_key + ":docker-active",
-                    controller_key + ":docker-active", operation_id,
+                    _BROWSER_OPERATION_END, 1, session_key + ":docker-active",
+                    operation_id,
                 )
             except Exception:
                 # The bounded Redis score is the crash-recovery fallback.
