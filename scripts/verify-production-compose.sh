@@ -30,5 +30,16 @@ for name in ("db", "redis", "api"):
 assert services["caddy"]["ports"]
 assert all(port.get("published") in ("80", "443") for port in services["caddy"]["ports"])
 assert services["api"]["environment"]["SATORI_ENVIRONMENT"] == "production"
+redis = services["redis"]
+redis_command = redis["command"]
+assert redis_command[redis_command.index("--appendonly") + 1] == "yes"
+assert redis_command[redis_command.index("--appendfsync") + 1] == "always"
+assert redis_command[redis_command.index("--maxmemory-policy") + 1] == "noeviction"
+assert redis_command[redis_command.index("--requirepass") + 1] == "ci-redis-password-not-for-deployment"
+assert redis["environment"]["REDIS_PASSWORD"] == "ci-redis-password-not-for-deployment"
+redis_healthcheck = redis["healthcheck"]["test"][1]
+assert 'REDISCLI_AUTH="$REDIS_PASSWORD"' in redis_healthcheck
+assert "redis-cli ping" in redis_healthcheck
+assert "-a " not in redis_healthcheck
 print("production Compose model validated")
 '
