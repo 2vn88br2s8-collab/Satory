@@ -32,6 +32,7 @@ for name in ("db", "redis", "api"):
 assert services["caddy"]["ports"]
 assert all(port.get("published") in ("80", "443") for port in services["caddy"]["ports"])
 assert services["api"]["environment"]["SATORI_ENVIRONMENT"] == "production"
+assert services["api"]["environment"]["SATORI_REDIS_URL"].startswith("redis://:ci-redis-password-not-for-deployment@")
 redis = services["redis"]
 redis_command = redis["command"]
 assert redis_command[redis_command.index("--appendonly") + 1] == "yes"
