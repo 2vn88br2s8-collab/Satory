@@ -757,3 +757,36 @@ def test_production_gateway_requires_digest_pinned_shade_images(monkeypatch):
 
     with pytest.raises(gateway.GatewayConfigError, match="pinned by sha256 digest"):
         gateway.main()
+
+
+def test_production_gateway_rejects_whitespace_in_digest_pinned_image(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import satori.shade_docker_gateway as gateway
+
+    monkeypatch.setenv("SATORI_SHADE_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_SECRET", "g" * 48)
+    monkeypatch.setenv("SATORI_ENVIRONMENT", "production")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_TLS_CERT", "/tls/server.crt")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_TLS_KEY", "/tls/server.key")
+    monkeypatch.setenv("SATORI_SHADE_GATEWAY_CLIENT_CA", "/tls/client-ca.crt")
+    monkeypatch.setenv(
+        "SATORI_SHADE_RUNTIME_BROWSER_IMAGE",
+        "satori shade-browser@sha256:" + "a" * 64,
+    )
+    monkeypatch.setenv(
+        "SATORI_SHADE_RUNTIME_GATEWAY_IMAGE",
+        "satori-shade-tor@sha256:" + "b" * 64,
+    )
+    monkeypatch.setattr(
+        gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app"
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "uvicorn",
+        SimpleNamespace(run=lambda *a, **k: pytest.fail("uvicorn must not start")),
+    )
+
+    with pytest.raises(gateway.GatewayConfigError, match="pinned by sha256 digest"):
+        gateway.main()
