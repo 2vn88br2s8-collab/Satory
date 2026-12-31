@@ -9,6 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from types import MappingProxyType
 from typing import Any, Mapping
 
 _GENESIS = "0" * 64
@@ -98,7 +99,7 @@ class ProvenanceChain:
             source_uri=source_uri,
             observed_at=timestamp,
             payload_sha256=payload_sha256,
-            metadata=safe_metadata,
+            metadata=MappingProxyType(safe_metadata),
             previous_hash=previous_hash,
             event_hash=_event_hash(body),
         )
