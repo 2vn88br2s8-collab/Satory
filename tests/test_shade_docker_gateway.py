@@ -1015,3 +1015,11 @@ def test_gateway_system_inventory_filter_rejects_unhashable_resource_kind_label(
         },
     }
     assert _filter_managed_listing([item], resource_kind="container") == []
+
+
+def test_gateway_operation_active_key_ttl_covers_latest_registered_operation():
+    from satori.shade_docker_gateway import _OPERATION_BEGIN
+
+    assert _OPERATION_BEGIN.count("ZREVRANGE") == 1
+    assert "tonumber(latest[2]) - now_ms + 30000" in _OPERATION_BEGIN
+    assert "tonumber(ARGV[4]) + 30000" not in _OPERATION_BEGIN
