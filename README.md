@@ -312,3 +312,27 @@ FAOSTAT domain CSV responses are normalized into the shared statistical observat
 ### Python namespace migration
 
 The canonical Python distribution, source package and command namespace is `satori` (`src/satori/`). The historical `satory` import namespace is retained as a small compatibility shim; new code must use `satori.*`. Configuration prefers the `SATORI_*` environment prefix and continues to accept legacy `SATORY_*` names. Persistent database names, PostgreSQL roles, Docker volumes and storage paths retain their historical identifiers pending separate migrations.
+
+
+## Satori Shade deployment boundary
+
+Shade session routes are intentionally disabled unless the public API has shared
+Redis plus SATORI_SHADE_CONTROL_URL and SATORI_SHADE_CONTROL_SECRET. When enabled,
+session creation, New Identity and revocation are forwarded to a separate private
+controller over HTTPS. The public API does not receive Docker access. Leave these
+settings blank until a private controller is deployed behind TLS/mTLS and its
+network is restricted to the API.
+
+The controller is started with satori-shade-controller and requires Redis, a
+fixed browser image reference, a fixed Tor gateway image reference, and access to
+the Docker Engine socket. Only the isolated controller may receive that socket;
+it is effectively host-administrative. Do not publish its port 8081 to the public
+internet. Configure SATORI_SHADE_CONTROL_URL to the private HTTPS endpoint and
+generate a unique 256-bit bearer secret for SATORI_SHADE_CONTROL_SECRET, delivered
+through a secret manager. Do not put secrets in image layers or source control.
+
+The controller's browser image and authenticated remote rendering/control transport
+are not yet implemented. The current service is an orchestration/control-plane
+foundation, not a usable public onion browser. Do not enable it for users until
+the browser runtime, private TLS deployment, Docker isolation, Tor-only egress,
+bridge-secret delivery and real-daemon security tests are complete.
