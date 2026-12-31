@@ -37,8 +37,9 @@ assert gateway_networks == {"shade_gateway"}, (
     f"gateway must be isolated from API/default networks: {gateway_networks}"
 )
 assert "shade_gateway" not in api_networks, "public API must not reach the Docker gateway"
-assert {"shade_gateway", "shade_control"} <= controller_networks
+assert controller_networks == {"shade_gateway", "shade_control"}
 assert "shade_gateway" in redis_networks, "gateway must reach Redis on its private network"
+assert "shade_control" in redis_networks, "controller must reach Redis on its private network"
 assert services["shade-controller"]["environment"]["SATORI_SHADE_DOCKER_GATEWAY_URL"] == "http://shade-docker-gateway:8765"
 assert services["api"]["environment"]["SATORI_SHADE_CONTROL_URL"] == "http://shade-controller:8081"
 print("Shade Compose socket ownership and network isolation validated")
@@ -107,6 +108,7 @@ assert api["environment"]["SATORI_SHADE_CONTROL_CA_FILE"] == "/run/shade-control
 assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_CERT_FILE"] == "/run/shade-control-tls/api-client.crt"
 assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_KEY_FILE"] == "/run/shade-control-tls/api-client.key"
 assert "shade_control" not in set(api.get("networks", {}))
+assert set(controller.get("networks", {})) == {"shade_control", "shade_gateway"}
 assert "shade_control" in set(services["caddy"].get("networks", {}))
 assert services["caddy"]["environment"]["SATORI_SHADE_CONTROL_CLIENT_CA"] == "/run/shade-control-tls/api-client-ca.crt"
 assert any(mount.get("target") == "/run/shade-control-tls" for mount in api.get("volumes", []))
