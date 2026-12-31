@@ -125,6 +125,8 @@ assert set(controller.get("networks", {})) == {"shade_control", "shade_gateway"}
 assert "shade_control" in set(services["caddy"].get("networks", {}))
 assert services["caddy"]["depends_on"]["api"]["condition"] == "service_started"
 assert services["caddy"]["environment"]["SATORI_SHADE_CONTROL_CLIENT_CA"] == "/run/shade-control-tls/api-client-ca.crt"
+caddyfile_mounts = [mount for mount in services["caddy"]["volumes"] if mount.get("target") == "/etc/caddy/Caddyfile"]
+assert len(caddyfile_mounts) == 1 and caddyfile_mounts[0]["source"].endswith("/infra/caddy/Caddyfile.shade")
 assert any(mount.get("target") == "/run/shade-control-tls" for mount in api.get("volumes", []))
 assert any(mount.get("target") == "/run/shade-control-tls" for mount in services["caddy"].get("volumes", []))
 assert "shade_gateway" not in set(api.get("networks", {}))
