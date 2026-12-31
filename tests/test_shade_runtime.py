@@ -191,7 +191,7 @@ async def test_replace_identity_switches_gateway_context_from_old_to_new_session
     from contextlib import contextmanager
 
     engine = FakeEngine()
-    orchestrator = runtime(engine)
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
     await orchestrator.start("old-capability", 1900.0)
     seen = []
 
