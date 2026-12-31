@@ -341,8 +341,10 @@ class ShadeSessionOrchestrator:
                     await assert_owned()
                 try:
                     await self._engine.remove_container(
-                        runtime.browser_id if name == runtime.browser_name and runtime.browser_id
-                        else runtime.gateway_id if name == runtime.gateway_name and runtime.gateway_id
+                        runtime.browser_id
+                        if name == runtime.browser_name and runtime.browser_id
+                        else runtime.gateway_id
+                        if name == runtime.gateway_name and runtime.gateway_id
                         else name
                     )
                 except Exception:
