@@ -135,11 +135,6 @@ class ShadeDockerBrowserTransport:
             info.gid = 10001
             with tarfile.open(fileobj=archive, mode="w") as bundle:
                 bundle.addfile(info, io.BytesIO(body))
-            uploaded = await self._request(
-                "PUT",
-                f"containers/{quote(container_id, safe='')}/archive?path=%2Frun%2Fshade",
-                expected={200},
-            ) if False else None
             try:
                 response = await self._client.request(
                     "PUT",
