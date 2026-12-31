@@ -579,9 +579,9 @@ async def test_docker_container_inventory_rejects_ambiguous_multiple_names(engin
         [{
             "Names": [
                 "/satori-shade-browser-" + digest[:24],
-            "Id": "0000000000000000000000000000000000000000000000000000000000000015",
                 "/unexpected-alias",
             ],
+            "Id": "0000000000000000000000000000000000000000000000000000000000000015",
             "Labels": {
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
