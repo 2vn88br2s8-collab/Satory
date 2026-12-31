@@ -110,8 +110,8 @@ def main() -> None:
 
     uvicorn.run(
         create_shade_controller_app(),
-        host="0.0.0.0",
-        port=8081,
+        host=get_settings().shade_controller_bind_host,
+        port=get_settings().shade_controller_port,
         proxy_headers=False,
         server_header=False,
         date_header=False,
