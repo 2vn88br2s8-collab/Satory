@@ -47,7 +47,9 @@ def create_shade_controller_app(
         if any("@sha256:" not in image for image in images):
             raise ValueError("production Shade images must use immutable sha256 digests")
 
-    session_broker = broker or RedisShadowSessionBroker(config.redis_url)
+    session_broker = broker or RedisShadowSessionBroker(
+        config.redis_url, namespace=config.shade_namespace
+    )
     docker_engine = engine or ShadeDockerEngine(
         config.shade_docker_socket_path,
         gateway_url=config.shade_docker_gateway_url,
