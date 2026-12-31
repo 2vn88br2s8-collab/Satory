@@ -29,12 +29,22 @@ from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satori.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satori.shadow_api import create_shade_router
 from satori.shadow_redis import RedisShadowSessionBroker
+from satori.shade_control_client import ShadeControlClient
 
 settings = get_settings()
 search_service = PostgresSearchService()
 map_service = PostgresMapService()
 shadow_session_broker = (
     RedisShadowSessionBroker(settings.redis_url) if settings.redis_url else None
+)
+shade_control_client = (
+    ShadeControlClient(
+        settings.shade_control_url,
+        settings.shade_control_secret.get_secret_value(),
+        timeout_seconds=settings.shade_control_timeout_seconds,
+    )
+    if settings.shade_control_url and settings.shade_control_secret
+    else None
 )
 overpass_service = OverpassService(
     cache=(RedisOverpassResponseCache(settings.redis_url) if settings.redis_url else None)
@@ -59,10 +69,11 @@ app = FastAPI(
 app.include_router(community_router)
 app.include_router(news_router)
 app.include_router(factcheck_router)
-if shadow_session_broker is not None:
+if shadow_session_broker is not None and shade_control_client is not None:
     app.include_router(
         create_shade_router(
             shadow_session_broker,
+            shade_control_client,
             allowed_origins=set(settings.cors_allowed_origins),
         )
     )
