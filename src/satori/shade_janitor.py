@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from satori.shade_docker_gateway import shade_docker_fencing_context
 from satori.shade_runtime import ShadeSessionOrchestrator
 
 
