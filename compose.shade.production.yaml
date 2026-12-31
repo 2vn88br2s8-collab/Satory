@@ -25,8 +25,7 @@ services:
       - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-tls:ro
 
   api:
-    networks:
-      - default
+    networks: !reset [default]
     environment:
       SATORI_SHADE_CONTROL_URL: https://caddy:8443
       SATORI_SHADE_CONTROL_CA_FILE: /run/shade-control-tls/api-server-ca.crt
