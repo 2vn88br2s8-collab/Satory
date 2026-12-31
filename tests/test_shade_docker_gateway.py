@@ -938,6 +938,53 @@ def test_gateway_rejects_malformed_or_ambiguous_upstream_content_length(value):
         _content_length_exceeds_limit(value, 1024)
 
 
+
+@pytest.mark.asyncio
+async def test_gateway_stream_release_runs_when_upstream_close_fails():
+    from satori.shade_docker_gateway import _close_upstream_and_release
+
+    class Upstream:
+        async def aclose(self):
+            raise RuntimeError("upstream close failed")
+
+    class RedisStub:
+        def __init__(self):
+            self.calls = []
+
+        async def eval(self, *args):
+            self.calls.append(args)
+            return 1
+
+    redis = RedisStub()
+    with pytest.raises(RuntimeError, match="upstream close failed"):
+        await _close_upstream_and_release(
+            Upstream(), redis, "controller-active", "session-active", "operation-1"
+        )
+
+    assert len(redis.calls) == 1
+    assert redis.calls[0][1:] == (
+        2, "controller-active", "session-active", "operation-1"
+    )
+
+
+@pytest.mark.asyncio
+async def test_gateway_stream_release_failure_is_not_silently_swallowed():
+    from satori.shade_docker_gateway import _close_upstream_and_release
+
+    class Upstream:
+        async def aclose(self):
+            return None
+
+    class RedisStub:
+        async def eval(self, *args):
+            raise ConnectionError("redis unavailable")
+
+    with pytest.raises(ConnectionError, match="redis unavailable"):
+        await _close_upstream_and_release(
+            Upstream(), RedisStub(), "controller-active", "session-active", "operation-2"
+        )
+
+
 def test_gateway_operation_admission_prunes_expired_entries_and_rejects_reused_ids():
     from satori.shade_docker_gateway import _OPERATION_BEGIN
 
