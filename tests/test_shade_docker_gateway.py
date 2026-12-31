@@ -1164,3 +1164,41 @@ def test_gateway_operation_active_key_ttl_covers_latest_registered_operation():
     assert _OPERATION_BEGIN.count("ZREVRANGE") == 1
     assert "tonumber(latest[2]) - now_ms + 30000" in _OPERATION_BEGIN
     assert "tonumber(ARGV[4]) + 30000" not in _OPERATION_BEGIN
+
+
+@pytest.mark.asyncio
+async def test_gateway_request_body_reader_enforces_size_limit():
+    from satori.shade_docker_gateway import _read_bounded_request_body
+
+    class Request:
+        async def stream(self):
+            yield b"abc"
+            yield b"de"
+
+    assert await _read_bounded_request_body(
+        Request(), maximum=5, timeout_seconds=1
+    ) == b"abcde"
+
+    with pytest.raises(HTTPException) as error:
+        await _read_bounded_request_body(
+            Request(), maximum=4, timeout_seconds=1
+        )
+    assert error.value.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_gateway_request_body_reader_enforces_wall_clock_deadline():
+    import asyncio
+
+    from satori.shade_docker_gateway import _read_bounded_request_body
+
+    class SlowRequest:
+        async def stream(self):
+            await asyncio.sleep(0.02)
+            yield b"late"
+
+    with pytest.raises(HTTPException) as error:
+        await _read_bounded_request_body(
+            SlowRequest(), maximum=1024, timeout_seconds=0.001
+        )
+    assert error.value.status_code == 408
