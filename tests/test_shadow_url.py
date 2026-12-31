@@ -1,6 +1,6 @@
 import pytest
 
-from satory.shadow_url import ShadowDestinationError, validate_onion_url
+from satori.shadow_url import ShadowDestinationError, validate_onion_url
 
 
 VALID_HOST = "a" * 56 + ".onion"
