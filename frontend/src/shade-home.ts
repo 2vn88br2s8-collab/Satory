@@ -282,6 +282,8 @@ export function mountShadeLanding(root: HTMLElement): void {
   });
   identityButton.addEventListener("click", async () => {
     identityButton.disabled = true;
+    screenshotGeneration += 1;
+    releaseScreenshot();
     try {
       await request("/session/identity", { method: "POST" });
       tabs = [];
@@ -297,6 +299,8 @@ export function mountShadeLanding(root: HTMLElement): void {
   });
   closeButton.addEventListener("click", async () => {
     closeButton.disabled = true;
+    screenshotGeneration += 1;
+    releaseScreenshot();
     try {
       await request("/session", { method: "DELETE" });
       if (pollHandle) window.clearInterval(pollHandle);
