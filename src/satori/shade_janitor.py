@@ -59,6 +59,7 @@ class ShadeRuntimeJanitor:
                 )
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired(
+                    self._is_digest_active,
                     assert_owned=lease.assert_owned,
                     session_lease_provider=self._session_lease_provider,
                 )
