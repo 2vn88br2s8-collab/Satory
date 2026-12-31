@@ -151,8 +151,6 @@ class FakeLeaseRedis:
 
 @pytest.mark.asyncio
 async def test_controller_lease_acquires_renews_checks_and_releases():
-    import asyncio
-
     from satory.shadow_redis import RedisShadeControllerLease
 
     client = FakeLeaseRedis()
