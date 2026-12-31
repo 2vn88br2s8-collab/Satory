@@ -25,7 +25,6 @@ COPY --chown=shade:shade src/satori/shade_browser_agent.py /opt/shade/browser_ag
 USER 10001:10001
 WORKDIR /home/shade
 
-EXPOSE 8765
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=12 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2).read()" || exit 1
 
