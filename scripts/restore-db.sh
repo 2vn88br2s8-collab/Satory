@@ -23,7 +23,25 @@ db_user="${SATORI_POSTGRES_ADMIN_USER:-${POSTGRES_USER:-satory_admin}}"
 db_name="${SATORI_POSTGRES_DB:-${POSTGRES_DB:-satory}}"
 docker compose exec -T db pg_restore --list - < "$backup_file" >/dev/null
 
+services_stopped=0
+restart_application() {
+  result=$?
+  trap - EXIT HUP INT TERM
+  if [ "$services_stopped" -eq 1 ]; then
+    echo "Ensuring API and worker are started after restore attempt..."
+    if ! docker compose start api worker; then
+      echo "Could not restart API and worker automatically." >&2
+      [ "$result" -ne 0 ] || result=1
+    fi
+  fi
+  exit "$result"
+}
+trap restart_application EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 echo "Stopping API and worker before restore..."
+services_stopped=1
 docker compose stop api worker
 docker compose exec -T db pg_restore \
   --username "$db_user" --dbname "$db_name" --clean --if-exists \
@@ -31,6 +49,7 @@ docker compose exec -T db pg_restore \
 
 echo "Starting API and worker..."
 docker compose start api worker
+services_stopped=0
 attempt=0
 while [ "$attempt" -lt 30 ]; do
   if docker compose exec -T api python -c \
