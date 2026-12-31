@@ -37,6 +37,7 @@ assert gateway_networks == {"shade_gateway"}, (
     f"gateway must be isolated from API/default networks: {gateway_networks}"
 )
 assert "shade_gateway" not in api_networks, "public API must not reach the Docker gateway"
+assert "shade_control" in api_networks, "development API must reach the development controller"
 assert controller_networks == {"shade_gateway", "shade_control"}
 assert "shade_gateway" in redis_networks, "gateway must reach Redis on its private network"
 assert "shade_control" in redis_networks, "controller must reach Redis on its private network"
