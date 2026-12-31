@@ -25,6 +25,10 @@ class ShadeRuntimeCapacityError(ShadeRuntimeError):
     """No isolated session subnet or runtime slot is available."""
 
 
+class ShadeSubnetConflictError(ShadeRuntimeError):
+    """Docker rejected a session subnet because it overlaps an existing pool."""
+
+
 @dataclass(frozen=True, slots=True)
 class ShadeRuntime:
     session_digest: str
@@ -168,9 +172,18 @@ class ShadeSessionOrchestrator:
                     names["network"], subnet,
                     {**labels, "io.satori.shade.kind": "session"}, internal=True,
                 )
-            except Exception as exc:
+            except ShadeSubnetConflictError as exc:
                 last_error = exc
                 continue
+            except Exception as exc:
+                # A Docker timeout may happen after the daemon created the network.
+                # Best-effort removal prevents a retry loop from hiding the real fault;
+                # the janitor can recover an orphan if Docker is still unavailable.
+                try:
+                    await self._engine.remove_network(names["network"])
+                except Exception:
+                    pass
+                raise ShadeRuntimeError("Shade session network provisioning failed") from exc
 
             # From this point the session network is ours. Cleanup is idempotent and
             # unconditional because a Docker response can be lost after resource creation.
