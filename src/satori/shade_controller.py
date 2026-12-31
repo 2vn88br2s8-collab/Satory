@@ -206,13 +206,20 @@ class ShadeSessionController:
         # Session-scoped leases serialize browser I/O with revoke and identity
         # rotation, while allowing unrelated sessions to browse concurrently.
         try:
-            async with self._broker.session_lease(token) as lease:
-                await lease.assert_owned()
-                container, transport = await self._browser(token)
-                await lease.assert_owned()
-                result = await operation(container, transport)
-                await lease.assert_owned()
-                return result
+            async with self._broker.controller_lease() as controller_lease:
+                async with self._broker.session_lease(token) as lease:
+                    await controller_lease.assert_owned()
+                    await lease.assert_owned()
+                    container, transport = await self._browser(token)
+                    await lease.assert_owned()
+                    with shade_docker_fencing_context(
+                        controller_lease, lease,
+                        hashlib.sha256(token.encode("ascii")).hexdigest(),
+                    ):
+                        result = await operation(container, transport)
+                    await controller_lease.assert_owned()
+                    await lease.assert_owned()
+                    return result
         except ShadeControllerError:
             raise
         except ShadeBrowserTransportError as exc:
