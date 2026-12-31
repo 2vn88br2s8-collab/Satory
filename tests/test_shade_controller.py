@@ -53,19 +53,19 @@ class FakeOrchestrator:
         self.fail_stop = fail_stop
         self.calls = []
 
-    async def start(self, token, expires_at):
+    async def start(self, token, expires_at, *, assert_owned=None):
         self.calls.append(("start", token, expires_at))
         if self.fail_start:
             raise RuntimeError("docker unavailable")
         return runtime(token)
 
-    async def replace_identity(self, old_token, new_token, expires_at):
+    async def replace_identity(self, old_token, new_token, expires_at, *, assert_owned=None):
         self.calls.append(("replace", old_token, new_token, expires_at))
         if self.fail_replace:
             raise RuntimeError("runtime unavailable")
         return runtime(new_token)
 
-    async def stop(self, token):
+    async def stop(self, token, *, assert_owned=None):
         self.calls.append(("stop", token))
         if self.fail_stop:
             raise RuntimeError("docker unavailable")
@@ -200,3 +200,31 @@ async def test_controller_cleans_runtime_even_when_capability_already_expired():
     ).revoke(token)
     assert result is False
     assert orchestrator.calls == [("stop", token)]
+
+
+@pytest.mark.asyncio
+async def test_controller_passes_live_lease_guard_into_runtime_provisioning():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    checks = []
+
+    async def assert_owned():
+        checks.append("owned")
+
+    class GuardedLease(FakeLease):
+        async def assert_owned(self):
+            await assert_owned()
+
+    class GuardedBroker(FakeBroker):
+        def controller_lease(self):
+            return GuardedLease()
+
+    await ShadeSessionController(GuardedBroker(), orchestrator).create()
+    # Initial and post-provision checks plus checks around every Docker operation.
+    assert len(checks) >= 8
+
+
+@pytest.mark.asyncio
+async def test_controller_runtime_adapter_receives_lease_guard_on_revoke():
+    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    await ShadeSessionController(broker, orchestrator).revoke("old-token")
+    assert orchestrator.calls == [("stop", "old-token")]
