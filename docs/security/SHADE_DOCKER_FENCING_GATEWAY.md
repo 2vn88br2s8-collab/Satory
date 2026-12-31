@@ -63,3 +63,14 @@ Controller:
 - `SATORI_SHADE_RUNTIME_GATEWAY_IMAGE`
 
 Never expose the gateway port publicly or mount the Docker socket into the API, controller, or browser containers.
+
+
+## Browser relay migration and mTLS — 31 December 2026
+
+- Added a dedicated POST /v1/browser/relay endpoint. It accepts only the fixed browser-agent method/path combinations and bounded JSON payloads; it never accepts an arbitrary Docker command.
+- The gateway verifies the exact browser container ID/name, the managed label and the session digest before running the fixed Python relay. Docker exec output is streamed and bounded, multiplex frames are validated, exit state is checked, and staged request files are removed best-effort.
+- Browser relay admission validates and registers both the pinned process-controller lease and the per-session lease. The active-operation records remain until the relay and cleanup path complete; session successor acquisition and controller successor acquisition both wait for admitted operations.
+- The private controller now pins one controller lease for its process lifetime. Browser calls share that epoch while session leases preserve per-session serialization; controller process lease loss invalidates gateway admission.
+- Production controller startup requires gateway configuration. Both the lifecycle engine and browser transport use the gateway when configured; the browser transport does not construct a direct Docker socket client in that mode.
+- Gateway listener mTLS is mandatory: TLS server certificate/key plus a trusted client CA. Controller gateway clients validate the gateway CA and present a client certificate/key. The 256-bit shared secret remains an additional check.
+- compose.shade.yaml socket-owner deployment is still not completed; do not deploy until the gateway service, private controller network, certificate mounts and health checks are validated together.
