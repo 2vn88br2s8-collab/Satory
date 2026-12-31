@@ -27,6 +27,9 @@ class FakeBroker:
     def controller_lease(self):
         return FakeLease()
 
+    def is_digest_active(self, _digest):
+        return True
+
 
 class FakeEngine:
     def __init__(self, *, available=True):
