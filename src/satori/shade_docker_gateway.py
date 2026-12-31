@@ -293,7 +293,7 @@ def _system_inventory_route_allowed(method: str, path: str, session_digest: str)
 
 
 def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict]:
-    """Return only strictly named, labelled Shade resources for janitor inventory."""
+    """Return strictly valid Shade resources; malformed managed rows fail closed."""
     if not isinstance(payload, list) or resource_kind not in {"container", "network"}:
         raise ValueError("Docker managed inventory is invalid")
     visible: list[dict] = []
@@ -302,17 +302,24 @@ def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict
     }
     for item in payload:
         if not isinstance(item, dict):
-            continue
+            raise ValueError("Docker managed inventory contains an invalid row")
         labels = item.get("Labels")
-        if not isinstance(labels, dict) or labels.get("io.satori.shade.managed") != "true":
+        if not isinstance(labels, dict):
+            raise ValueError("Docker managed inventory contains invalid labels")
+        if labels.get("io.satori.shade.managed") != "true":
             continue
         digest = labels.get("io.satori.shade.session")
         kind = labels.get("io.satori.shade.kind")
         if (
-            not isinstance(digest, str) or not _DIGEST.fullmatch(digest)
+            set(labels) != {
+                "io.satori.shade.managed", "io.satori.shade.session",
+                "io.satori.shade.kind", "io.satori.shade.expires-at",
+            }
+            or not isinstance(digest, str) or not _DIGEST.fullmatch(digest)
             or not isinstance(kind, str) or kind not in expected_kinds
+            or not re.fullmatch(r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires-at", "")))
         ):
-            continue
+            raise ValueError("Docker managed inventory contains malformed Shade labels")
         suffix = digest[:24]
         if resource_kind == "container":
             names = item.get("Names")
@@ -320,18 +327,17 @@ def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict
                 f"/satori-shade-browser-{suffix}"
                 if kind == "browser" else f"/satori-shade-tor-{suffix}"
             )
-            if not isinstance(names, list) or expected not in names:
-                continue
+            if not isinstance(names, list) or names != [expected]:
+                raise ValueError("Docker managed container name violates Shade policy")
         else:
             expected = (
                 f"satori-shade-net-{suffix}"
                 if kind == "session" else f"satori-shade-egress-{suffix}"
             )
             if item.get("Name") != expected:
-                continue
+                raise ValueError("Docker managed network name violates Shade policy")
         visible.append(item)
     return visible
-
 
 
 def _browser_relay_method_allowed(method: object) -> bool:
