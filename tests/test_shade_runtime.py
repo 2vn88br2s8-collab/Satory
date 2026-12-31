@@ -610,7 +610,7 @@ async def test_orphan_network_cleanup_stops_after_controller_lease_loss():
     async def assert_owned():
         nonlocal checks
         checks += 1
-        if checks == 5:
+        if checks == 6:
             raise RuntimeError("controller lease lost")
 
     with pytest.raises(RuntimeError, match="controller lease lost"):
