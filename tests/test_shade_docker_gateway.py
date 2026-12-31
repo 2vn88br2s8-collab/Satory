@@ -250,3 +250,65 @@ def test_gateway_resource_labels_are_bound_to_exact_session(labels, digest, expe
     from satori.shade_docker_gateway import _owned_session_labels
 
     assert _owned_session_labels(labels, digest) is expected
+
+
+@pytest.mark.asyncio
+async def test_browser_gateway_client_forwards_controller_and_session_epochs():
+    import httpx
+
+    from satori.shade_docker_gateway import (
+        ShadeDockerGatewayClient,
+        shade_docker_session_context,
+    )
+
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = await request.aread()
+        return httpx.Response(200, json={"targetId": "tab-1"})
+
+    client = ShadeDockerGatewayClient(
+        "https://shade-gateway.internal", "g" * 48
+    )
+    await client._client.aclose()
+    client._client = httpx.AsyncClient(
+        base_url="https://shade-gateway.internal/",
+        transport=httpx.MockTransport(handler),
+    )
+
+    class Lease:
+        def __init__(self, value):
+            self.lease_value = value
+
+    with shade_docker_session_context(
+        Lease("controller-process-epoch:12"),
+        Lease("session-capability-epoch:8"),
+        "e" * 64,
+    ):
+        result = await client.browser_relay(
+            "a" * 64, "GET", "/internal/v1/browser/tabs"
+        )
+
+    assert result == {"targetId": "tab-1"}
+    assert seen["url"] == "https://shade-gateway.internal/v1/browser/relay"
+    assert seen["headers"]["x-shade-controller-lease"] == "controller-process-epoch:12"
+    assert seen["headers"]["x-shade-session-lease"] == "session-capability-epoch:8"
+    assert seen["headers"]["x-shade-session-digest"] == "e" * 64
+    assert seen["headers"]["x-shade-gateway-token"] == "g" * 48
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_browser_gateway_client_fails_closed_without_dual_lease_context():
+    from satori.shade_docker_gateway import ShadeDockerGatewayClient
+
+    client = ShadeDockerGatewayClient(
+        "https://shade-gateway.internal", "g" * 48
+    )
+    with pytest.raises(RuntimeError, match="active session fencing context"):
+        await client.browser_relay(
+            "a" * 64, "GET", "/internal/v1/browser/tabs"
+        )
+    await client.aclose()
