@@ -6,12 +6,26 @@ from pydantic import SecretStr
 from satori.shade_controller_server import create_shade_controller_app
 
 
+class FakeLease:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+    async def assert_owned(self):
+        return None
+
+
 class FakeBroker:
     def __init__(self, *, available=True):
         self.available = available
 
     def ping(self):
         return self.available
+
+    def controller_lease(self):
+        return FakeLease()
 
 
 class FakeEngine:
