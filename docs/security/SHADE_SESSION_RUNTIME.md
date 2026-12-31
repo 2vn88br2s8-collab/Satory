@@ -285,3 +285,11 @@ operations still do not enforce fencing tokens individually.
 - Added regression coverage for malformed row shapes, malformed labels, non-canonical name paths and non-canonical running status.
 - Commits: b56ffbd8fd39f64f11b02698092d6a0fa943d2c4, d7e2c4b9d6cbeb6812e55035455abec1e1de98fc, fb5a2c3b23dc9fbb5b2a44f8f0e7b2fa5e6e0ead, efc1f862e0b5ec07fb77f8c2471df82507607540.
 - CI for the newest head has not yet returned a workflow run; no test pass is claimed.
+
+## Janitor lease-loss boundary — 31 December 2026
+
+- Janitor cleanup now passes its distributed lease ownership check into each runtime cleanup operation, rather than checking only between broad cleanup phases.
+- Before and after each Docker container/network deletion, the orchestrator revalidates lease ownership. A lost lease aborts subsequent destructive operations; already-completed deletions remain retryable through the next reconciliation pass.
+- Orphan-network cleanup also checks ownership around inventory reads and each network deletion. Lease failures are not swallowed as ordinary Docker cleanup failures.
+- This narrows stale-controller cleanup after lease loss. It does not provide Docker-enforced fencing for an in-flight Engine request; production remains single-controller-replica until per-operation fencing is enforced at the Docker boundary.
+- Regression coverage verifies that losing the lease after browser removal prevents the gateway and network deletion sequence from starting.
