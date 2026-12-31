@@ -52,6 +52,10 @@ class ShadeRuntimeCleanupError(ShadeRuntimeError):
     """Docker cleanup failed while the caller still owned its fencing leases."""
 
 
+class ShadeRuntimeLeaseError(ShadeRuntimeError):
+    """The Docker gateway rejected a mutation because its fencing lease is invalid."""
+
+
 class ShadeSubnetConflictError(ShadeRuntimeError):
     """Docker rejected a session subnet because it overlaps an existing pool."""
 
@@ -357,6 +361,10 @@ class ShadeSessionOrchestrator:
                         if name == runtime.gateway_name and runtime.gateway_id
                         else name
                     )
+                except ShadeRuntimeLeaseError:
+                    raise
+                except ShadeRuntimeLeaseError:
+                    raise
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
