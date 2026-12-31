@@ -49,6 +49,29 @@ tmpfs paths. Browser requests cannot supply Docker settings.
 - Bridge lines currently pass through Docker environment metadata. Private bridge
   secret delivery is not approved until an ephemeral injection path is implemented.
 
+## Isolated controller and capability lifecycle
+
+- `src/satori/shade_controller.py` coordinates the Redis capability broker with the
+  disposable runtime orchestrator. It provisions before returning a capability,
+  atomically rotates the Redis capability before destructive identity replacement,
+  and revokes capabilities before teardown. Failed provisioning revokes the newly
+  created capability; failed identity replacement revokes the replacement capability.
+- `src/satori/shade_control_api.py` exposes a separate private control-plane router.
+  It requires a 256-bit-or-stronger bearer secret, returns capabilities only over
+  no-store responses, and accepts capabilities in request bodies rather than URLs
+  to avoid routine URL/access-log leakage.
+- These modules are not included in the public API app. Deploy them only in a
+  separate controller process on a private network with TLS and narrowly scoped
+  Docker access. Never mount the Docker socket into the public API.
+- The current controller lock is process-local. Until a distributed lease/fencing
+  mechanism is implemented and tested, run exactly one active controller instance.
+  Redis capability rotation is atomic; Docker lifecycle operations are not a
+  cross-system transaction. On partial failure, the new capability is revoked and
+  orphan cleanup remains the expiry janitor's responsibility.
+- The internal bearer secret is a shared control-plane credential and must be
+  delivered through a secret manager, rotated, and excluded from logs. The private
+  API is not yet wired to the public Shade cookie endpoints.
+
 ## Explicitly incomplete
 
 - No browser image or remote rendering/control transport is implemented yet.
