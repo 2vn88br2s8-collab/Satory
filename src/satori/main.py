@@ -27,9 +27,9 @@ from satori.overpass import OverpassService, RedisOverpassResponseCache
 from satori.rate_limit import SlidingWindowRateLimiter
 from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satori.search import BGE_M3_MODEL_KEY, PostgresSearchService
+from satori.shade_control_client import ShadeControlClient
 from satori.shadow_api import create_shade_router
 from satori.shadow_redis import RedisShadowSessionBroker
-from satori.shade_control_client import ShadeControlClient
 
 settings = get_settings()
 search_service = PostgresSearchService()
