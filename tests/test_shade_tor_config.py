@@ -128,7 +128,7 @@ def test_tor_entrypoint_reads_root_owned_bridge_file_without_following_links(tmp
 
     module = _load_tor_entrypoint(monkeypatch)
     module._BRIDGE_FILE = tmp_path / "bridges"
-    bridge = "Bridge snowflake 198.51.100.11:443\\n"
+    bridge = "Bridge snowflake 198.51.100.11:443\n"
     module._BRIDGE_FILE.write_text(bridge, encoding="ascii")
     module._BRIDGE_FILE.chmod(0o444)
     monkeypatch.setattr(
