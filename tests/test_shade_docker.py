@@ -817,3 +817,24 @@ async def test_tmpfs_secret_archive_is_deterministic_and_ustar_only(engine):
         assert member.name == "control.token"
         assert member.linkname == ""
         assert member.pax_headers == {}
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "secret",
+    [
+        b"",
+        b"x" * 16_385,
+        bytearray(b"secret"),
+        "secret",
+        None,
+    ],
+)
+async def test_tmpfs_secret_upload_rejects_invalid_secret_bytes(engine, secret):
+    with pytest.raises(DockerEngineError, match="payload is invalid"):
+        await engine._upload_secret_file(
+            "a" * 64, "control.token", secret,
+            mode=0o400, uid=10001, gid=10001,
+        )
+    assert engine._client.uploads == []
