@@ -85,6 +85,23 @@ redis.call('ZREM', KEYS[2], ARGV[1])
 return 1
 """
 
+
+async def _close_upstream_and_release(
+    upstream: object,
+    redis: Redis,
+    controller_active_key: str,
+    session_active_key: str,
+    operation_id: str,
+) -> None:
+    """Close the Docker stream and always attempt to release both admissions."""
+    try:
+        await upstream.aclose()
+    finally:
+        # Redis expiry remains the crash-recovery backstop if release is unavailable.
+        await redis.eval(
+            _OPERATION_END, 2, controller_active_key, session_active_key, operation_id
+        )
+
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,160}:[0-9]{1,20}$")
 _ALLOWED_QUERY = {"all", "filters", "limit", "since", "until", "size", "force", "v",
@@ -1121,15 +1138,10 @@ def create_shade_docker_gateway_app(
                                 raise RuntimeError("Docker response exceeded configured limit")
                             yield chunk
             finally:
-                try:
-                    await upstream.aclose()
-                finally:
-                    # A failed upstream close must never skip admission release.
-                    # Redis expiry remains the crash-recovery backstop if release fails.
-                    await redis.eval(
-                        _OPERATION_END, 2, controller_key + ":docker-active",
-                        session_key + ":docker-active", operation_id,
-                    )
+                await _close_upstream_and_release(
+                    upstream, redis, controller_key + ":docker-active",
+                    session_key + ":docker-active", operation_id,
+                )
 
         response_headers = {}
         for name in ("content-type", "docker-experimental", "api-version"):
