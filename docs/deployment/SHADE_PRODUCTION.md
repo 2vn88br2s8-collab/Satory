@@ -53,3 +53,17 @@ The gateway refuses to start in production without mTLS and SHA-256 digest-pinne
 ## Verification limits
 
 A successful Compose config check proves only configuration rendering. It does not prove certificate validity, image provenance, Docker daemon isolation, Tor egress behavior, lease failover safety, or production readiness. Run the Shade integration/security suite against a disposable Docker daemon and perform a controlled deployment rehearsal before enabling users.
+
+
+## Private controller ingress (31 December 2026)
+
+The public API reaches the private Shade controller only through the internal Caddy mTLS listener on `https://caddy:8443`. The API is not attached to the controller-only `shade_control` network. Caddy is attached to that network and proxies to the controller's unexposed port 8081. The listener requires and verifies an API client certificate; the API validates the ingress server certificate against the configured CA and presents its client certificate. The existing controller-to-Docker-Gateway mTLS channel remains separate.
+
+Provision the following files in `SATORI_SHADE_TLS_DIR` using an internal PKI. Do not commit private keys:
+
+- `controller-ingress-server.crt` and `controller-ingress-server.key`: Caddy server identity for the internal ingress.
+- `api-client-ca.crt`: CA allowed to authenticate API clients at Caddy.
+- `api-client.crt` and `api-client.key`: API client identity.
+- `api-server-ca.crt`: CA used by the API to verify Caddy's ingress server certificate.
+
+Use distinct server and client trust purposes, rotate certificates before expiry, and keep the directory read-only in containers. Compose rendering verifies wiring only; it does not validate certificate issuance, chain correctness, revocation, or live TLS negotiation.
