@@ -15,6 +15,8 @@ import uuid
 from typing import Any
 from urllib.parse import quote
 
+from satori.shade_docker_gateway import ShadeDockerGatewayClient
+
 import httpx
 
 from satori.shade_docker_gateway import ShadeDockerGatewayClient
@@ -101,6 +103,8 @@ class ShadeDockerBrowserTransport:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+        if self._gateway is not None:
+            await self._gateway.aclose()
 
     async def _request(self, method: str, path: str, *, expected: set[int],
                        json_body: dict[str, Any] | None = None) -> httpx.Response:
@@ -177,6 +181,15 @@ class ShadeDockerBrowserTransport:
 
     async def _call(self, container_id: str, method: str, path: str,
                     payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._gateway is not None:
+            try:
+                return await self._gateway.browser_relay(
+                    container_id, method, path, payload
+                )
+            except Exception as exc:
+                raise ShadeBrowserTransportError(
+                    "browser control gateway operation failed"
+                ) from exc
         if not re.fullmatch(r"(?:[0-9a-f]{12,64}|satori-shade-browser-[0-9a-f]{24})", container_id):
             raise ValueError("invalid browser container identity")
         if method not in {"GET", "POST", "DELETE"}:
