@@ -730,3 +730,13 @@ async def test_browser_readiness_fails_closed_on_exited_or_unhealthy_agent(engin
 async def test_browser_readiness_timeout_is_bounded(engine):
     with pytest.raises(DockerEngineError, match="readiness timed out"):
         await engine.wait_browser_ready("shade-browser", timeout_seconds=0)
+
+
+
+@pytest.mark.asyncio
+async def test_browser_readiness_does_not_accept_healthy_status_for_stopped_container(engine):
+    engine._client.response = FakeResponse(
+        200, {"State": {"Status": "exited", "Health": {"Status": "healthy"}}}
+    )
+    with pytest.raises(DockerEngineError, match="failed its health check"):
+        await engine.wait_browser_ready("shade-browser")
