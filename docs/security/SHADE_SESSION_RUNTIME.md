@@ -163,3 +163,17 @@ against a real Docker environment.
   before setting the public API's `SATORI_SHADE_CONTROL_URL` and
   `SATORI_SHADE_CONTROL_SECRET`. Keep the endpoint private; do not publish port
   8081. Real Docker and browser tests remain mandatory.
+
+
+### Follow-up hardening
+
+- The controller validates capability request bodies as bounded base64url-like
+  strings (32–256 characters) and returns HTTP 410 for an expired/unknown identity
+  capability, distinct from HTTP 401 control-plane authentication failure.
+- The public API clears the stale cookie on HTTP 410; revocation remains idempotent
+  for an invalid capability. Controller errors do not cause the browser to receive
+  a replacement cookie.
+- Controller readiness now checks both Redis and the Docker daemon. The janitor
+  starts with the private controller process and performs leased recovery passes.
+- Production controller startup rejects mutable image tags; both browser and
+  gateway image references must include immutable `@sha256:` digests.
