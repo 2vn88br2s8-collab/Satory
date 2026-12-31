@@ -438,22 +438,42 @@ def test_production_gateway_process_refuses_to_start_without_mtls(monkeypatch):
     [
         (
             "/satori-shade-browser-" + "a" * 24,
-            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": "a" * 64,
+                "io.satori.shade.kind": "browser",
+                "io.satori.shade.expires-at": "1798761600",
+            },
             True,
         ),
         (
-            "/satori-shade-browser-" + "b" * 24,
-            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            "/unrelated-container",
+            {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": "a" * 64,
+                "io.satori.shade.kind": "browser",
+                "io.satori.shade.expires-at": "1798761600",
+            },
             False,
         ),
         (
             "/satori-shade-browser-" + "a" * 24,
-            {"io.satori.shade.managed": "true", "io.satori.shade.session": "b" * 64},
+            {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": "b" * 64,
+                "io.satori.shade.kind": "browser",
+                "io.satori.shade.expires-at": "1798761600",
+            },
             False,
         ),
         (
             "/satori-shade-tor-" + "a" * 24,
-            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": "a" * 64,
+                "io.satori.shade.kind": "gateway",
+                "io.satori.shade.expires-at": "1798761600",
+            },
             False,
         ),
     ],
@@ -467,6 +487,40 @@ def test_browser_container_ownership_requires_exact_name_and_session_labels(
         {"Name": name, "Config": {"Labels": labels}}, "a" * 64
     ) is expected
 
+
+@pytest.mark.parametrize(
+    ("kind", "name", "image", "expected"),
+    [
+        ("browser", "/satori-shade-browser-" + "a" * 24, "browser@sha256:" + "b" * 64, True),
+        ("gateway", "/satori-shade-tor-" + "a" * 24, "tor@sha256:" + "c" * 64, True),
+        ("browser", "/satori-shade-browser-" + "a" * 24, "browser:mutable", False),
+        ("gateway", "/satori-shade-browser-" + "a" * 24, "tor@sha256:" + "c" * 64, False),
+    ],
+)
+def test_gateway_inspected_container_must_match_role_name_and_image(
+    kind, name, image, expected
+):
+    from satori.shade_docker_gateway import _container_matches_session_policy
+
+    digest = "a" * 64
+    inspected = {
+        "Name": name,
+        "Config": {
+            "Image": image,
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.kind": kind,
+                "io.satori.shade.expires-at": "1798761600",
+            },
+        },
+    }
+    assert _container_matches_session_policy(
+        inspected,
+        digest,
+        browser_image="browser@sha256:" + "b" * 64,
+        gateway_image="tor@sha256:" + "c" * 64,
+    ) is expected
 
 def _valid_shade_create_payload(role: str, digest: str) -> tuple[str, dict]:
     suffix = digest[:24]
