@@ -151,14 +151,18 @@ class RedisShadeControllerLease:
         interval = self._ttl_ms / 3000
         while True:
             await asyncio.sleep(interval)
-            renewed = await asyncio.to_thread(
-                self._client.eval,
-                _LEASE_RENEW_SCRIPT,
-                1,
-                self._key,
-                self._token,
-                self._ttl_ms,
-            )
+            try:
+                renewed = await asyncio.to_thread(
+                    self._client.eval,
+                    _LEASE_RENEW_SCRIPT,
+                    1,
+                    self._key,
+                    self._token,
+                    self._ttl_ms,
+                )
+            except Exception:
+                self._lost.set()
+                return
             if not renewed:
                 self._lost.set()
                 return
