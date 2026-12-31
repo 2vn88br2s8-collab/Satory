@@ -15,8 +15,6 @@ import uuid
 from typing import Any
 from urllib.parse import quote
 
-from satori.shade_docker_gateway import ShadeDockerGatewayClient
-
 import httpx
 
 from satori.shade_docker_gateway import ShadeDockerGatewayClient
@@ -88,18 +86,21 @@ class ShadeDockerBrowserTransport:
             raise ValueError("browser transport limits are invalid")
         self._api_version = api_version
         self._max_output = max_output_bytes
-        if gateway_url and gateway_secret:
-            self._client = ShadeDockerGatewayClient(
+        self._gateway = (
+            ShadeDockerGatewayClient(
                 gateway_url, gateway_secret, api_version=api_version,
                 timeout_seconds=timeout_seconds,
             )
-        else:
-            self._client = httpx.AsyncClient(
+            if gateway_url and gateway_secret else None
+        )
+        self._client = (
+            None if self._gateway is not None else httpx.AsyncClient(
                 base_url="http://docker/",
                 transport=httpx.AsyncHTTPTransport(uds=socket_path),
                 timeout=httpx.Timeout(timeout_seconds, connect=2.0),
                 trust_env=False,
             )
+        )
 
     async def aclose(self) -> None:
         if self._client is not None:
