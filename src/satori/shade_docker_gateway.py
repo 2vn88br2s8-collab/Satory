@@ -465,14 +465,25 @@ def _gateway_network_matches_session_policy(
     ):
         return False
     ipam = network_data.get("IPAM")
-    if not isinstance(ipam, dict) or ipam.get("Driver") != "default":
+    if (
+        not isinstance(ipam, dict)
+        or not {"Driver", "Config"}.issubset(ipam)
+        or not set(ipam).issubset({"Driver", "Options", "Config"})
+        or ipam.get("Driver") != "default"
+        or ipam.get("Options") not in (None, {})
+    ):
         return False
     configs = ipam.get("Config")
     if not isinstance(configs, list):
         return False
     if kind == "egress":
         return not configs
-    if len(configs) != 1 or not isinstance(configs[0], dict):
+    if (
+        len(configs) != 1
+        or not isinstance(configs[0], dict)
+        or not {"Subnet"}.issubset(configs[0])
+        or not set(configs[0]).issubset({"Subnet", "Gateway"})
+    ):
         return False
     try:
         subnet = ipaddress.ip_network(configs[0]["Subnet"], strict=True)
@@ -945,6 +956,17 @@ def create_shade_docker_gateway_app(
                     raise HTTPException(503, "Docker resource ownership check failed") from exc
                 if not owned_labels(labels):
                     raise HTTPException(403, "Network is outside this Shade session")
+                network_name = data.get("Name") if isinstance(data, dict) else None
+                if network_name == f"satori-shade-net-{x_shade_session_digest[:24]}":
+                    network_kind = "session"
+                elif network_name == f"satori-shade-egress-{x_shade_session_digest[:24]}":
+                    network_kind = "egress"
+                else:
+                    raise HTTPException(403, "Network is outside this Shade topology")
+                if not _gateway_network_matches_session_policy(
+                    data, session_digest=x_shade_session_digest, kind=network_kind
+                ):
+                    raise HTTPException(403, "Network inspection violates Shade policy")
                 return data
     
             target_parts = urlsplit(target)
