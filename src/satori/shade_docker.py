@@ -19,6 +19,7 @@ from satori.shade_runtime import (
     ManagedNetwork,
     ManagedRuntime,
     ShadeRuntimeError,
+    ShadeRuntimeLeaseError,
     ShadeSubnetConflictError,
 )
 
@@ -139,6 +140,10 @@ class ShadeDockerEngine:
                 raise
             except httpx.HTTPError as exc:
                 raise DockerEngineError("Docker Engine is unavailable") from exc
+            if response.status_code == 403:
+                raise ShadeRuntimeLeaseError(
+                    "Shade Docker gateway rejected the fencing lease"
+                )
             if response.status_code not in expected:
                 raise DockerEngineError(
                     f"Docker Engine operation failed with HTTP {response.status_code}"
