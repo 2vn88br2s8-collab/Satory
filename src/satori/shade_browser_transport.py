@@ -102,12 +102,15 @@ class ShadeDockerBrowserTransport:
             )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        if self._client is not None:
+            await self._client.aclose()
         if self._gateway is not None:
             await self._gateway.aclose()
 
     async def _request(self, method: str, path: str, *, expected: set[int],
                        json_body: dict[str, Any] | None = None) -> httpx.Response:
+        if self._client is None:
+            raise ShadeBrowserTransportError("Docker socket transport is disabled")
         try:
             async with self._client.stream(
                 method, f"/{self._api_version}/{path.lstrip('/')}", json=json_body
@@ -167,6 +170,8 @@ class ShadeDockerBrowserTransport:
 
     async def _cleanup_staged_request(self, container_id: str, request_name: str) -> None:
         """Best-effort removal when the in-container relay never reaches its unlink."""
+        if self._client is None:
+            return
         try:
             await self._client.request(
                 "DELETE",
