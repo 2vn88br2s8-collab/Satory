@@ -169,3 +169,19 @@ async def test_controller_distinguishes_invalid_or_expired_capability():
     controller = ShadeSessionController(InvalidBroker(), FakeOrchestrator())
     with pytest.raises(ShadeControllerSessionError):
         await controller.replace_identity("expired-token")
+
+
+@pytest.mark.asyncio
+async def test_controller_revoke_is_idempotent_for_invalid_capability():
+    from satori.shadow_redis import ShadowSessionError
+
+    class InvalidBroker(FakeBroker):
+        def revoke(self, token):
+            raise ShadowSessionError("invalid")
+
+    orchestrator = FakeOrchestrator()
+    result = await ShadeSessionController(
+        InvalidBroker(), orchestrator
+    ).revoke("malformed")
+    assert result is False
+    assert orchestrator.calls == []
