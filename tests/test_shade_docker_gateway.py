@@ -648,7 +648,7 @@ def test_gateway_rejects_network_driver_and_ipam_escape_payloads(mutate):
     ("network_ref", "payload", "expected"),
     [
         (
-            NETWORK_NAME,
+            f"satori-shade-net-{'d' * 24}",
             {"Container": f"satori-shade-tor-{'d' * 24}",
              "EndpointConfig": {"Aliases": ["shade-tor"]}},
             True,
@@ -660,7 +660,7 @@ def test_gateway_rejects_network_driver_and_ipam_escape_payloads(mutate):
             False,
         ),
         (
-            NETWORK_NAME,
+            f"satori-shade-net-{'d' * 24}",
             {"Container": f"satori-shade-tor-{'d' * 24}",
              "EndpointConfig": {"Aliases": ["other"]}},
             False,
@@ -672,7 +672,7 @@ def test_gateway_rejects_network_driver_and_ipam_escape_payloads(mutate):
             False,
         ),
         (
-            NETWORK_NAME,
+            f"satori-shade-net-{'d' * 24}",
             {"Container": f"satori-shade-tor-{'d' * 24}",
              "EndpointConfig": {"Aliases": ["shade-tor"]}, "Links": ["host"]},
             False,
