@@ -28,4 +28,4 @@ WORKDIR /home/shade
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=12 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2).read()" || exit 1
 
-ENTRYPOINT ["python", "/opt/shade/browser_agent.py"]
+ENTRYPOINT ["uvicorn", "browser_agent:app", "--app-dir", "/opt/shade", "--host", "127.0.0.1", "--port", "8765", "--no-access-log", "--no-server-header"]
