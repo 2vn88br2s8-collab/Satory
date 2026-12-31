@@ -10,7 +10,7 @@ from satori.shadow_redis import (
     ShadowSession,
     ShadowSessionError,
 )
-from satori.shade_runtime import ShadeRuntime, ShadeSessionOrchestrator
+from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
 from satori.shade_browser_transport import ShadeDockerBrowserTransport
 
 
@@ -124,11 +124,14 @@ class ShadeSessionController:
             raise ShadeControllerError("Shade browser transport is unavailable")
         try:
             await asyncio.to_thread(self._broker.validate, token)
-            container = await self._orchestrator.browser_container(token)
-        except Exception as exc:
-            if isinstance(exc, ShadeControllerError):
-                raise
+        except ShadowSessionError as exc:
             raise ShadeControllerSessionError("Shade session is invalid or expired") from exc
+        except Exception as exc:
+            raise ShadeControllerError("Shade session validation is unavailable") from exc
+        try:
+            container = await self._orchestrator.browser_container(token)
+        except ShadeRuntimeError as exc:
+            raise ShadeControllerError("Shade browser runtime is unavailable") from exc
         return container, self._browser_transport
 
     async def browser_tabs(self, token: str) -> dict:
