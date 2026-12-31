@@ -197,7 +197,7 @@ async def test_docker_inventory_discovers_only_well_formed_managed_networks(engi
             {
                 "Name": "unrelated-network",
                 "Labels": {
-                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.managed": "false",
                     "io.satori.shade.session": "invalid",
                     "io.satori.shade.kind": "session",
                 },
@@ -478,3 +478,86 @@ async def test_docker_container_inventory_marks_missing_status_unhealthy(engine)
     managed = await engine.list_managed()
     assert len(managed) == 1
     assert managed[0].browser_running is False
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_overlong_expiry(engine):
+    digest = "1" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["/satori-shade-browser-" + digest[:24]],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "9" * 5000,
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid expiry"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_rejects_overlong_expiry(engine):
+    digest = "2" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Name": "satori-shade-net-" + digest[:24],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "9" * 5000,
+                "io.satori.shade.kind": "session",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid expiry"):
+        await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_unexpected_managed_name(engine):
+    digest = "3" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": ["/attacker-controlled-name"],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="unexpected name"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_ambiguous_multiple_names(engine):
+    digest = "4" * 64
+    engine._client.response = FakeResponse(
+        200,
+        [{
+            "Names": [
+                "/satori-shade-browser-" + digest[:24],
+                "/unexpected-alias",
+            ],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "browser",
+            },
+        }],
+    )
+
+    with pytest.raises(DockerEngineError, match="invalid name"):
+        await engine.list_managed()
