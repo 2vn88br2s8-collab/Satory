@@ -262,8 +262,10 @@ async def lifespan(_app: FastAPI):
                 raise RuntimeError(f"Chromium readiness timed out{suffix}")
             version = await _json("/json/version")
             browser_ws = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
-            if not isinstance(browser_ws, str):
-                raise RuntimeError("Chromium control endpoint is unavailable")
+            if not _valid_debug_websocket(
+                browser_ws, path_prefix="/devtools/browser/"
+            ):
+                raise RuntimeError("Chromium control endpoint is invalid")
             await _cdp(browser_ws, "Browser.setDownloadBehavior", {"behavior": "deny"})
             yield
         finally:
@@ -406,8 +408,8 @@ async def close_tab(target_id: str):
     target = await _target(target_id)
     version = await _json("/json/version")
     ws_url = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
-    if not isinstance(ws_url, str):
-        raise HTTPException(503, "browser control endpoint is unavailable")
+    if not _valid_debug_websocket(ws_url, path_prefix="/devtools/browser/"):
+        raise HTTPException(503, "browser control endpoint is invalid")
     result = await _cdp(ws_url, "Target.closeTarget", {"targetId": target["id"]})
     return {"closed": bool(result.get("success"))}
 
