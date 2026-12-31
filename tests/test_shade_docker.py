@@ -217,3 +217,52 @@ async def test_docker_readiness_requires_engine_ok_response(engine):
     engine._client.response = FakeResponse(503, "unavailable")
     with pytest.raises(DockerEngineError):
         await engine.ping()
+
+
+
+@pytest.mark.asyncio
+async def test_docker_inventory_rejects_duplicate_gateway_containers_for_one_capability(engine):
+    digest = "c" * 64
+    row = {
+        "Names": ["/satori-shade-tor-" + digest[:24]],
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": digest,
+            "io.satori.shade.expires-at": "1900",
+            "io.satori.shade.kind": "gateway",
+        },
+    }
+    engine._client.response = FakeResponse(200, [row, dict(row)])
+
+    with pytest.raises(DockerEngineError, match="duplicate containers"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
+    digest = "d" * 64
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+    }
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Names": ["/satori-shade-tor-" + digest[:24]],
+                "Labels": {**labels, "io.satori.shade.kind": "gateway"},
+            },
+            {
+                "Names": ["/satori-shade-browser-" + digest[:24]],
+                "Labels": {
+                    **labels,
+                    "io.satori.shade.expires-at": "2000",
+                    "io.satori.shade.kind": "browser",
+                },
+            },
+        ],
+    )
+
+    with pytest.raises(DockerEngineError, match="inconsistent expiry"):
+        await engine.list_managed()
