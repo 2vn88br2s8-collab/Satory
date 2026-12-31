@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import hmac
+import ipaddress
 import io
 import json
 import re
@@ -272,6 +273,65 @@ def _browser_container_owned_by_session(
         _owned_session_labels(labels, session_digest)
         and name == f"/satori-shade-browser-{session_digest[:24]}"
     )
+
+
+def _valid_network_create_payload(payload: object, *, session_digest: str) -> bool:
+    """Permit only isolated Shade bridge networks with the expected IPAM policy."""
+    if not isinstance(payload, dict):
+        return False
+    suffix = session_digest[:24]
+    name = payload.get("Name")
+    is_session = name == f"satori-shade-net-{suffix}"
+    is_egress = name == f"satori-shade-egress-{suffix}"
+    if not (is_session or is_egress):
+        return False
+    labels = payload.get("Labels")
+    if (
+        not isinstance(labels, dict)
+        or set(labels) != {
+            "io.satori.shade.managed", "io.satori.shade.session",
+            "io.satori.shade.expires-at", "io.satori.shade.kind",
+        }
+        or not _owned_session_labels(labels, session_digest)
+        or not re.fullmatch(r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires-at", "")))
+        or labels.get("io.satori.shade.kind") != ("session" if is_session else "egress")
+    ):
+        return False
+    expected_keys = {"Name", "CheckDuplicate", "Driver", "Internal",
+                     "Attachable", "EnableIPv6", "Labels"}
+    if is_session:
+        expected_keys.add("IPAM")
+    if (
+        set(payload) != expected_keys
+        or payload.get("CheckDuplicate") is not True
+        or payload.get("Driver") != "bridge"
+        or payload.get("Internal") is not is_session
+        or payload.get("Attachable") is not False
+        or payload.get("EnableIPv6") is not False
+    ):
+        return False
+    if is_session:
+        ipam = payload.get("IPAM")
+        if (
+            not isinstance(ipam, dict)
+            or set(ipam) != {"Driver", "Config"}
+            or ipam.get("Driver") != "default"
+            or not isinstance(ipam.get("Config"), list)
+            or len(ipam["Config"]) != 1
+            or not isinstance(ipam["Config"][0], dict)
+            or set(ipam["Config"][0]) != {"Subnet"}
+        ):
+            return False
+        try:
+            subnet = ipaddress.ip_network(ipam["Config"][0]["Subnet"], strict=True)
+        except (TypeError, ValueError):
+            return False
+        if (
+            subnet.version != 4 or subnet.prefixlen != 28
+            or not subnet.subnet_of(ipaddress.ip_network("172.30.0.0/16"))
+        ):
+            return False
+    return True
 
 
 def _valid_container_create_payload(
@@ -668,9 +728,11 @@ def create_shade_docker_gateway_app(
                 if (
                     not isinstance(payload, dict)
                     or payload.get("Name") not in allowed_names
-                    or not owned_labels(payload.get("Labels"))
+                    or not _valid_network_create_payload(
+                        payload, session_digest=x_shade_session_digest
+                    )
                 ):
-                    raise HTTPException(403, "Network creation is outside this Shade session")
+                    raise HTTPException(403, "Network creation violates the Shade network policy")
             elif route_path == "/containers/json":
                 pass
             elif route_path == "/networks":
@@ -689,8 +751,15 @@ def create_shade_docker_gateway_app(
                         connect_payload.get("Container")
                         if isinstance(connect_payload, dict) else None
                     )
-                    if not isinstance(container_ref, str):
-                        raise HTTPException(400, "Network connect container is invalid")
+                    expected_gateway = f"satori-shade-tor-{x_shade_session_digest[:24]}"
+                    expected_network = f"satori-shade-net-{x_shade_session_digest[:24]}"
+                    endpoint = connect_payload.get("EndpointConfig") if isinstance(connect_payload, dict) else None
+                    if (
+                        container_ref != expected_gateway
+                        or network_ref != expected_network
+                        or endpoint != {"Aliases": ["shade-tor"]}
+                    ):
+                        raise HTTPException(403, "Network attachment is outside the Shade topology")
                     await require_container(container_ref)
             elif route_path.startswith("/exec/"):
                 exec_id = route_path.split("/")[2]
