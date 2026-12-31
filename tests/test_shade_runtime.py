@@ -407,3 +407,17 @@ async def test_runtime_cleanup_removes_dead_gateway_even_with_active_browser():
     assert engine.browsers == {}
     assert engine.gateways == {}
     assert engine.networks == {}
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_dead_browser_even_with_active_gateway():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("dead-browser", 1900.0)
+    engine.browsers[runtime.browser_name]["running"] = False
+
+    assert await orchestrator.cleanup_incomplete() == 1
+    assert engine.browsers == {}
+    assert engine.gateways == {}
+    assert engine.networks == {}
