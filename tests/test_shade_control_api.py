@@ -18,7 +18,7 @@ class FakeController:
         return "opaque-control-capability", controlled()
 
     async def replace_identity(self, capability):
-        assert capability == "old-capability"
+        assert capability == "old-capability-" + "a" * 32
         return "rotated-control-capability", controlled()
 
     async def revoke(self, capability):
@@ -64,7 +64,7 @@ def test_private_control_api_returns_capability_only_over_no_store_channel():
 def test_private_control_api_rotates_identity():
     response = make_client().post(
         "/internal/v1/shade/sessions/identity",
-        json={"capability": "old-capability"},
+        json={"capability": "old-capability-" + "a" * 32},
         headers={"Authorization": "Bearer " + "x" * 48},
     )
     assert response.status_code == 200
@@ -86,3 +86,30 @@ def test_private_control_api_rejects_short_shared_secret():
 
     with pytest.raises(ValueError):
         create_shade_control_router(FakeController(), shared_secret="short")
+
+
+def test_private_control_api_rejects_malformed_capability_body():
+    response = make_client().post(
+        "/internal/v1/shade/sessions/identity",
+        json={"capability": "short"},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 422
+
+
+def test_private_control_api_marks_expired_capability_gone():
+    import pytest
+
+    from satori.shade_controller import ShadeControllerSessionError
+
+    class ExpiredController(FakeController):
+        async def replace_identity(self, capability):
+            raise ShadeControllerSessionError("expired")
+
+    response = make_client(ExpiredController()).post(
+        "/internal/v1/shade/sessions/identity",
+        json={"capability": "old-capability-" + "a" * 32},
+        headers={"Authorization": "Bearer " + "x" * 48},
+    )
+    assert response.status_code == 410
+    assert response.headers["cache-control"] == "no-store"
