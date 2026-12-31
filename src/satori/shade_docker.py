@@ -254,7 +254,7 @@ class ShadeDockerEngine:
                 health = state.get("Health", {}).get("Status")
             except (AttributeError, ValueError) as exc:
                 raise DockerEngineError("Docker Engine returned invalid health state") from exc
-            if health == "healthy":
+            if state.get("Status") == "running" and health == "healthy":
                 return
             if state.get("Status") in {"exited", "dead"} or health == "unhealthy":
                 raise DockerEngineError("Shade Tor gateway failed its health check")
