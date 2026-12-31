@@ -185,3 +185,17 @@ async def test_controller_revoke_is_idempotent_for_invalid_capability():
     ).revoke("malformed")
     assert result is False
     assert orchestrator.calls == []
+
+
+@pytest.mark.asyncio
+async def test_controller_cleans_runtime_even_when_capability_already_expired():
+    class ExpiredBroker(FakeBroker):
+        def revoke(self, token):
+            return False
+
+    orchestrator = FakeOrchestrator()
+    result = await ShadeSessionController(
+        ExpiredBroker(), orchestrator
+    ).revoke("expired-valid-format-token")
+    assert result is False
+    assert orchestrator.calls == [("stop", "expired-valid-format-token")]
