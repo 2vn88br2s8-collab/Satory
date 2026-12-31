@@ -61,8 +61,8 @@ def test_transport_accepts_only_bounded_jpeg_screenshots() -> None:
 @pytest.mark.parametrize(
     "jpeg",
     [
-        b"not-jpeg" + b"\\xff\\xd9",
-        b"\\xff\\xd8\\xff" + b"truncated",
+        b"not-jpeg" + b"\xff\xd9",
+        b"\xff\xd8\xff" + b"truncated",
     ],
 )
 def test_transport_rejects_jpeg_with_missing_start_or_end_marker(jpeg: bytes) -> None:
