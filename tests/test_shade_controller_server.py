@@ -82,7 +82,10 @@ def test_private_controller_app_exposes_only_health_and_internal_control_routes(
     assert app.docs_url is None
     with TestClient(app) as client:
         assert client.post("/internal/v1/shade/sessions").status_code == 401
-        assert client.post("/internal/v1/shade/sessions/identity").status_code == 401
+        assert client.post(
+            "/internal/v1/shade/sessions/identity",
+            json={"capability": "c" * 48},
+        ).status_code == 401
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 200
         assert client.get("/docs").status_code == 404
