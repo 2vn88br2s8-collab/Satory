@@ -57,12 +57,13 @@ database, Redis and API remain on the private Compose network.
 - Run an ingestion smoke test using a reviewed, enabled source.
 - Confirm that logs contain no bearer tokens, API keys, database URLs or raw secrets.
 
-## Backups and recovery
+## Backups, monitoring and recovery
 
-Use the existing `make backup` flow and configure an off-host encrypted backup destination.
-Back up PostgreSQL and the raw-object store consistently. Redis is operational state and is not
-the canonical source of truth. Periodically restore into an isolated host and verify schema,
-row counts, object hashes and application readiness before declaring the recovery plan tested.
+See [Monitoring and Recovery](MONITORING_AND_RECOVERY.md). `make backup` writes a custom-format
+PostgreSQL dump plus SHA-256 manifest and can upload both to S3-compatible storage. Configure
+off-host retention and rehearse restores on a disposable server. PostgreSQL backups do not
+include raw objects; configure S3-compatible raw storage or separately back up the raw volume.
+Redis is operational state and is not the canonical source of truth.
 
 ## Current limitations / release gates
 
@@ -74,5 +75,5 @@ row counts, object hashes and application readiness before declaring the recover
   lifecycle/retention policies for durable off-host raw-object protection.
 - Shade Docker-boundary fencing gateway, isolated controller deployment, and full stream-lifetime
   fencing are not implemented. Do not expose Shade controller publicly or run multiple controllers.
-- Monitoring/alerting and off-host backup/restore verification remain operational tasks before
-  production sign-off.
+- Monitoring here is basic host health checking; metrics, central logs and alert routing still need
+  an operational stack and external configuration.
