@@ -52,6 +52,24 @@ class FakeController:
             raise ShadeControlClientError("private controller unavailable")
         self.revoked.append(capability)
 
+    async def browser_tabs(self, capability):
+        return {"tabs": [{"id": "tab-12345678", "title": "blank", "url": "about:blank"}]}
+
+    async def browser_create_tab(self, capability):
+        return {"id": "tab-12345678"}
+
+    async def browser_navigate(self, capability, target_id, url):
+        return {"accepted": True}
+
+    async def browser_screenshot(self, capability, target_id):
+        return b"jpeg-data"
+
+    async def browser_input(self, capability, target_id, action):
+        return {"accepted": True}
+
+    async def browser_close_tab(self, capability, target_id):
+        return {"closed": True}
+
 
 def make_client(broker=None, controller=None, *, allowed_origins=None):
     app = FastAPI()
@@ -181,6 +199,43 @@ def test_mutating_session_routes_reject_missing_or_untrusted_origin(headers):
     response = make_client().post("/api/v1/shade/session", headers=headers)
     assert response.status_code == 403
 
+
+
+def test_browser_tabs_requires_valid_session_and_returns_no_store():
+    broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
+    client = make_client(broker=broker)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    response = client.get("/api/v1/shade/browser/tabs", headers={"Origin": "https://satori.example"})
+    assert response.status_code == 200
+    assert response.json()["tabs"][0]["id"] == "tab-12345678"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_browser_screenshot_is_binary_and_not_cached():
+    broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
+    client = make_client(broker=broker)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    response = client.post(
+        "/api/v1/shade/browser/screenshot",
+        json={"target_id": "tab-12345678"},
+        headers={"Origin": "https://satori.example"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"jpeg-data"
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_browser_input_rejects_untrusted_origin():
+    broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
+    client = make_client(broker=broker)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    response = client.post(
+        "/api/v1/shade/browser/input",
+        json={"target_id": "tab-12345678", "action": {"kind": "scroll"}},
+        headers={"Origin": "https://attacker.example"},
+    )
+    assert response.status_code == 403
 
 def test_configured_origins_are_exact_not_suffix_matched():
     client = make_client(allowed_origins={"https://satori.example"})
