@@ -17,6 +17,8 @@ from urllib.parse import quote
 
 import httpx
 
+from satori.shade_docker_gateway import ShadeDockerGatewayClient
+
 
 class ShadeBrowserTransportError(RuntimeError):
     """The isolated browser agent could not complete a bounded operation."""
@@ -73,19 +75,29 @@ class ShadeDockerBrowserTransport:
         api_version: str = "v1.45",
         timeout_seconds: float = 18.0,
         max_output_bytes: int = 6_000_000,
+        gateway_url: str | None = None,
+        gateway_secret: str | None = None,
     ) -> None:
         if not socket_path.startswith("/") or not api_version.startswith("v1."):
             raise ValueError("invalid Docker transport configuration")
+        if bool(gateway_url) != bool(gateway_secret):
+            raise ValueError("Shade Docker gateway URL and secret must be configured together")
         if not 5 <= timeout_seconds <= 30 or not 1024 <= max_output_bytes <= 8_000_000:
             raise ValueError("browser transport limits are invalid")
         self._api_version = api_version
         self._max_output = max_output_bytes
-        self._client = httpx.AsyncClient(
-            base_url="http://docker/",
-            transport=httpx.AsyncHTTPTransport(uds=socket_path),
-            timeout=httpx.Timeout(timeout_seconds, connect=2.0),
-            trust_env=False,
-        )
+        if gateway_url and gateway_secret:
+            self._client = ShadeDockerGatewayClient(
+                gateway_url, gateway_secret, api_version=api_version,
+                timeout_seconds=timeout_seconds,
+            )
+        else:
+            self._client = httpx.AsyncClient(
+                base_url="http://docker/",
+                transport=httpx.AsyncHTTPTransport(uds=socket_path),
+                timeout=httpx.Timeout(timeout_seconds, connect=2.0),
+                trust_env=False,
+            )
 
     async def aclose(self) -> None:
         await self._client.aclose()
