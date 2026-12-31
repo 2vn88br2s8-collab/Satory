@@ -1,0 +1,343 @@
+"""Authenticated, disposable Chromium control agent for one Shade session."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import json
+import os
+import re
+import signal
+import subprocess
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+import httpx
+import websockets
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+_DEBUG = "http://127.0.0.1:9222"
+_TOKEN_FILE = Path(os.getenv("SHADE_BROWSER_CONTROL_TOKEN_FILE", "/run/shade/control.token"))
+_TOKEN = ""
+_BROWSER: asyncio.subprocess.Process | None = None
+_TARGET_LOCK = asyncio.Lock()
+_ONION = re.compile(r"^[a-z2-7]{56}\.onion$", re.ASCII)
+
+
+def _read_token() -> str:
+    try:
+        token = _TOKEN_FILE.read_text(encoding="ascii").strip()
+    except OSError as exc:
+        raise RuntimeError("Shade browser control token is unavailable") from exc
+    if not re.fullmatch(r"[0-9a-f]{64}", token):
+        raise RuntimeError("Shade browser control token is invalid")
+    return token
+
+
+def _validate_onion_url(value: str) -> str:
+    if not isinstance(value, str) or len(value) > 4096:
+        raise ValueError("navigation URL is invalid")
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("only HTTP(S) v3 onion URLs are allowed")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URL credentials are not allowed")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("navigation port is invalid") from exc
+    if port not in {None, 80, 443}:
+        raise ValueError("only onion ports 80 and 443 are allowed")
+    host = parsed.hostname.lower().rstrip(".")
+    if not _ONION.fullmatch(host):
+        raise ValueError("only v3 onion destinations are allowed")
+    return value
+
+
+async def _json(path: str) -> object:
+    async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
+        response = await client.get(_DEBUG + path)
+        response.raise_for_status()
+        return response.json()
+
+
+async def _target(target_id: str) -> dict:
+    if not re.fullmatch(r"[0-9A-Fa-f-]{8,64}", target_id):
+        raise HTTPException(404, "browser tab not found")
+    rows = await _json("/json/list")
+    if not isinstance(rows, list):
+        raise HTTPException(503, "browser target inventory is unavailable")
+    for row in rows:
+        if (
+            isinstance(row, dict)
+            and row.get("id") == target_id
+            and row.get("type") == "page"
+        ):
+            ws_url = row.get("webSocketDebuggerUrl")
+            parsed = urlsplit(ws_url) if isinstance(ws_url, str) else None
+            if (
+                parsed is None
+                or parsed.scheme != "ws"
+                or parsed.hostname != "127.0.0.1"
+                or parsed.port != 9222
+                or not parsed.path.startswith("/devtools/page/")
+            ):
+                raise HTTPException(503, "browser debugging endpoint is invalid")
+            return row
+    raise HTTPException(404, "browser tab not found")
+
+
+async def _cdp(ws_url: str, method: str, params: dict | None = None) -> dict:
+    try:
+        async with websockets.connect(
+            ws_url, open_timeout=4, close_timeout=1, max_size=4 * 1024 * 1024,
+            ping_interval=20, ping_timeout=10,
+        ) as socket:
+            await socket.send(json.dumps({"id": 1, "method": method, "params": params or {}}))
+            while True:
+                message = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
+                if message.get("id") != 1:
+                    continue
+                if "error" in message:
+                    raise HTTPException(502, "Chromium rejected the browser operation")
+                result = message.get("result", {})
+                return result if isinstance(result, dict) else {}
+    except HTTPException:
+        raise
+    except (OSError, TimeoutError, ValueError, websockets.WebSocketException) as exc:
+        raise HTTPException(503, "Chromium control channel is unavailable") from exc
+
+
+def _authorize(authorization: str | None = Header(default=None)) -> None:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "browser control authentication required")
+    supplied = authorization[7:]
+    import hmac
+
+    if not hmac.compare_digest(supplied, _TOKEN):
+        raise HTTPException(401, "browser control authentication failed")
+
+
+class NavigateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    url: str = Field(min_length=1, max_length=4096)
+
+    @model_validator(mode="after")
+    def validate_url(self):
+        _validate_onion_url(self.url)
+        return self
+
+
+class InputRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["click", "text", "key", "scroll"]
+    x: float | None = Field(default=None, ge=0, le=10000)
+    y: float | None = Field(default=None, ge=0, le=10000)
+    text: str | None = Field(default=None, max_length=4096)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
+    delta_x: float = Field(default=0, ge=-5000, le=5000)
+    delta_y: float = Field(default=0, ge=-5000, le=5000)
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        if self.kind == "click" and (self.x is None or self.y is None):
+            raise ValueError("click requires x and y")
+        if self.kind == "text" and self.text is None:
+            raise ValueError("text input requires text")
+        if self.kind == "key" and self.key is None:
+            raise ValueError("key input requires key")
+        if self.kind == "scroll" and (self.x is None or self.y is None):
+            raise ValueError("scroll requires x and y")
+        return self
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _TOKEN, _BROWSER
+    _TOKEN = _read_token()
+    profile = "/home/shade/profile"
+    Path(profile).mkdir(mode=0o700, parents=True, exist_ok=True)
+    chromium = os.getenv("SHADE_CHROMIUM_PATH", "/usr/bin/chromium")
+    args = [
+        chromium,
+        "--headless=new",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=9222",
+        f"--user-data-dir={profile}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--disable-default-apps",
+        "--disable-extensions",
+        "--disable-translate",
+        "--disable-features=WebRtcHideLocalIpsWithMdns,WebRTC",
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--proxy-server=socks5://shade-tor:9050",
+        "--proxy-bypass-list=<-loopback>",
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor",
+        "--disable-setuid-sandbox",
+        "--no-zygote",
+        "--disable-dev-shm-usage",
+        "--window-size=1280,800",
+        "about:blank",
+    ]
+    _BROWSER = await asyncio.create_subprocess_exec(
+        *args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(60):
+            if _BROWSER.returncode is not None:
+                raise RuntimeError("Chromium exited during startup")
+            try:
+                await _json("/json/version")
+                break
+            except (httpx.HTTPError, ValueError):
+                await asyncio.sleep(0.5)
+        else:
+            raise RuntimeError("Chromium readiness timed out")
+        yield
+    finally:
+        if _BROWSER and _BROWSER.returncode is None:
+            _BROWSER.terminate()
+            try:
+                await asyncio.wait_for(_BROWSER.wait(), timeout=5)
+            except TimeoutError:
+                _BROWSER.kill()
+                await _BROWSER.wait()
+        _TOKEN = ""
+
+
+app = FastAPI(title="Satori Shade Browser Agent", docs_url=None, redoc_url=None, lifespan=lifespan)
+
+
+@app.get("/health")
+async def health():
+    if _BROWSER is None or _BROWSER.returncode is not None:
+        raise HTTPException(503, "browser process is unavailable")
+    try:
+        version = await _json("/json/version")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "browser process is unavailable") from None
+    return {"status": "ready", "browser": isinstance(version, dict)}
+
+
+@app.get("/internal/v1/browser/tabs", dependencies=[Depends(_authorize)])
+async def list_tabs():
+    rows = await _json("/json/list")
+    if not isinstance(rows, list):
+        raise HTTPException(503, "browser tab inventory is unavailable")
+    return {
+        "tabs": [
+            {"id": row["id"], "title": str(row.get("title", ""))[:512],
+             "url": str(row.get("url", ""))[:4096]}
+            for row in rows
+            if isinstance(row, dict) and row.get("type") == "page"
+            and isinstance(row.get("id"), str)
+        ]
+    }
+
+
+@app.post("/internal/v1/browser/tabs", dependencies=[Depends(_authorize)])
+async def create_tab():
+    version = await _json("/json/version")
+    ws_url = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
+    parsed = urlsplit(ws_url) if isinstance(ws_url, str) else None
+    if (
+        parsed is None or parsed.scheme != "ws" or parsed.hostname != "127.0.0.1"
+        or parsed.port != 9222 or not parsed.path.startswith("/devtools/browser/")
+    ):
+        raise HTTPException(503, "browser control endpoint is invalid")
+    async with _TARGET_LOCK:
+        result = await _cdp(ws_url, "Target.createTarget", {"url": "about:blank"})
+    return {"id": result.get("targetId")}
+
+
+@app.post("/internal/v1/browser/tabs/{target_id}/navigate",
+          dependencies=[Depends(_authorize)])
+async def navigate(target_id: str, body: NavigateRequest):
+    target = await _target(target_id)
+    await _cdp(target["webSocketDebuggerUrl"], "Page.enable")
+    result = await _cdp(
+        target["webSocketDebuggerUrl"], "Page.navigate", {"url": body.url}
+    )
+    return {"accepted": True, "error_text": result.get("errorText")}
+
+
+@app.get("/internal/v1/browser/tabs/{target_id}/screenshot",
+         dependencies=[Depends(_authorize)])
+async def screenshot(target_id: str):
+    target = await _target(target_id)
+    await _cdp(target["webSocketDebuggerUrl"], "Page.enable")
+    result = await _cdp(
+        target["webSocketDebuggerUrl"], "Page.captureScreenshot",
+        {"format": "jpeg", "quality": 70, "captureBeyondViewport": False},
+    )
+    encoded = result.get("data")
+    if not isinstance(encoded, str) or len(encoded) > 5_500_000:
+        raise HTTPException(502, "browser screenshot is unavailable")
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except ValueError as exc:
+        raise HTTPException(502, "browser screenshot is invalid") from exc
+    if len(image) > 4 * 1024 * 1024:
+        raise HTTPException(413, "browser screenshot exceeds the size limit")
+    return Response(content=image, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.post("/internal/v1/browser/tabs/{target_id}/input",
+          dependencies=[Depends(_authorize)])
+async def send_input(target_id: str, body: InputRequest):
+    target = await _target(target_id)
+    ws = target["webSocketDebuggerUrl"]
+    if body.kind == "click":
+        await _cdp(ws, "Input.dispatchMouseEvent", {
+            "type": "mousePressed", "x": body.x, "y": body.y, "button": "left",
+            "clickCount": 1,
+        })
+        await _cdp(ws, "Input.dispatchMouseEvent", {
+            "type": "mouseReleased", "x": body.x, "y": body.y, "button": "left",
+            "clickCount": 1,
+        })
+    elif body.kind == "text":
+        await _cdp(ws, "Input.insertText", {"text": body.text})
+    elif body.kind == "key":
+        await _cdp(ws, "Input.dispatchKeyEvent", {
+            "type": "keyDown", "key": body.key,
+        })
+        await _cdp(ws, "Input.dispatchKeyEvent", {
+            "type": "keyUp", "key": body.key,
+        })
+    else:
+        await _cdp(ws, "Input.dispatchMouseEvent", {
+            "type": "mouseWheel", "x": body.x, "y": body.y,
+            "deltaX": body.delta_x, "deltaY": body.delta_y,
+        })
+    return {"accepted": True}
+
+
+@app.delete("/internal/v1/browser/tabs/{target_id}", dependencies=[Depends(_authorize)])
+async def close_tab(target_id: str):
+    target = await _target(target_id)
+    version = await _json("/json/version")
+    ws_url = version.get("webSocketDebuggerUrl") if isinstance(version, dict) else None
+    if not isinstance(ws_url, str):
+        raise HTTPException(503, "browser control endpoint is unavailable")
+    result = await _cdp(ws_url, "Target.closeTarget", {"targetId": target["id"]})
+    return {"closed": bool(result.get("success"))}
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8765, access_log=False, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
