@@ -100,6 +100,10 @@ class EntityRecord:
     def __post_init__(self) -> None:
         if not self.entity_id:
             raise OntologyError("Entity ID is required")
+        if self.valid_from and self.valid_from.tzinfo is None:
+            raise OntologyError("Entity valid-from timestamp must include a timezone")
+        if self.valid_to and self.valid_to.tzinfo is None:
+            raise OntologyError("Entity valid-to timestamp must include a timezone")
         if self.valid_from and self.valid_to and self.valid_from >= self.valid_to:
             raise OntologyError("Entity validity interval must be increasing")
         object.__setattr__(self, "attributes", MappingProxyType(dict(self.attributes)))
