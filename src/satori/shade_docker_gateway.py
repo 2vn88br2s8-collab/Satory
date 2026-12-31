@@ -590,7 +590,7 @@ def _valid_container_create_payload(
     return True
 
 
-def _response_content_length_exceeds_limit(value: object, maximum: int) -> bool:
+def _content_length_exceeds_limit(value: object, maximum: int) -> bool:
     """Parse an upstream length strictly before accepting a streamed response."""
     if value is None:
         return False
@@ -767,12 +767,14 @@ def create_shade_docker_gateway_app(
             raise HTTPException(400, "Docker target is too long")
         target = _safe_engine_target(request.method, target_header)
         declared_length = request.headers.get("content-length")
-        if declared_length:
-            try:
-                if int(declared_length) > max_request_bytes:
-                    raise HTTPException(413, "Docker request body too large")
-            except ValueError as exc:
-                raise HTTPException(400, "Invalid content length") from exc
+        try:
+            request_too_large = _content_length_exceeds_limit(
+                declared_length, max_request_bytes
+            )
+        except ValueError as exc:
+            raise HTTPException(400, "Invalid content length") from exc
+        if request_too_large:
+            raise HTTPException(413, "Docker request body too large")
         body_parts: list[bytes] = []
         body_size = 0
         async for part in request.stream():
@@ -987,7 +989,7 @@ def create_shade_docker_gateway_app(
                 raise HTTPException(502, "Docker redirect rejected")
             content_length = upstream.headers.get("content-length")
             try:
-                too_large = _response_content_length_exceeds_limit(
+                too_large = _content_length_exceeds_limit(
                     content_length, max_response_bytes
                 )
             except ValueError as exc:
@@ -1062,12 +1064,12 @@ def create_shade_docker_gateway_app(
         if not _DIGEST.fullmatch(x_shade_session_digest):
             raise HTTPException(403, "Invalid session identity")
         declared = request.headers.get("content-length")
-        if declared:
-            try:
-                if int(declared) > 16_384:
-                    raise HTTPException(413, "Browser relay request too large")
-            except ValueError as exc:
-                raise HTTPException(400, "Invalid content length") from exc
+        try:
+            request_too_large = _content_length_exceeds_limit(declared, 16_384)
+        except ValueError as exc:
+            raise HTTPException(400, "Invalid content length") from exc
+        if request_too_large:
+            raise HTTPException(413, "Browser relay request too large")
         raw_parts: list[bytes] = []
         raw_size = 0
         async for part in request.stream():
