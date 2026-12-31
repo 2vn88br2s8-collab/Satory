@@ -1,6 +1,6 @@
-from hashlib import sha256
 import asyncio
 import threading
+from hashlib import sha256
 
 import pytest
 
