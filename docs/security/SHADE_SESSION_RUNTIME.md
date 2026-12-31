@@ -220,3 +220,12 @@ fails, the next leased janitor pass retries. The janitor records incomplete
 runtime removals separately from expired sessions, revoked sessions, and orphan
 networks. This does not replace the single-controller release constraint: Docker
 operations still do not enforce fencing tokens individually.
+
+
+## Browser transport and runtime inventory hardening
+
+- Browser control-token loading uses an O_NOFOLLOW file descriptor and validates the opened descriptor with fstat; this closes the check-then-open symlink race. The file must still be a regular file owned by the browser-agent UID with no group/world permissions and a 256-bit lowercase-hex token.
+- Screenshot decoding validates bounded base64, the JPEG SOI marker and EOI marker at both the browser agent and controller transport boundaries. Invalid, truncated, oversized or non-JPEG responses fail closed.
+- Docker runtime discovery rejects duplicate browser/gateway containers for one capability and mismatched expiry metadata instead of silently overwriting inventory entries. Malformed label types are ignored safely; only exact managed names and labels enter reconciliation.
+- Regression coverage includes both gateway-only and browser-only partial sessions, lease loss before janitor mutation, duplicate container identities, inconsistent expiry metadata, malformed Docker labels, and malformed screenshot framing.
+- CI #1159 on the intermediate head collected and ran 624 tests: 622 passed and two screenshot tests failed because of the JPEG marker escaping defect. The binary marker fix and additional hardening were committed after that run; the latest exact-head CI must complete before declaring this package green.
