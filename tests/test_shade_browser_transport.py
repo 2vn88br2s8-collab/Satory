@@ -55,3 +55,18 @@ def test_transport_accepts_only_bounded_jpeg_screenshots() -> None:
     for invalid in ("bm90LWEtanBlZw==", "%%%invalid%%%", None, 42):
         with pytest.raises(ShadeBrowserTransportError):
             _decode_jpeg_screenshot(invalid)
+
+
+
+@pytest.mark.parametrize(
+    "jpeg",
+    [
+        b"not-jpeg" + b"\\xff\\xd9",
+        b"\\xff\\xd8\\xff" + b"truncated",
+    ],
+)
+def test_transport_rejects_jpeg_with_missing_start_or_end_marker(jpeg: bytes) -> None:
+    import base64
+
+    with pytest.raises(ShadeBrowserTransportError, match="valid JPEG"):
+        _decode_jpeg_screenshot(base64.b64encode(jpeg).decode("ascii"))
