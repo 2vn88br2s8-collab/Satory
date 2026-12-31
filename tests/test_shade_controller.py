@@ -155,3 +155,17 @@ async def test_controller_fails_closed_when_lease_is_lost_before_mutation():
     with pytest.raises(ShadeControllerError, match="lease unavailable"):
         await ShadeSessionController(broker, orchestrator).create()
     assert orchestrator.calls == []
+
+
+@pytest.mark.asyncio
+async def test_controller_distinguishes_invalid_or_expired_capability():
+    from satori.shade_controller import ShadeControllerSessionError
+    from satori.shadow_redis import ShadowSessionError
+
+    class InvalidBroker(FakeBroker):
+        def rotate(self, old_token):
+            raise ShadowSessionError("invalid")
+
+    controller = ShadeSessionController(InvalidBroker(), FakeOrchestrator())
+    with pytest.raises(ShadeControllerSessionError):
+        await controller.replace_identity("expired-token")
