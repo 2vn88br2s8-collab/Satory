@@ -31,7 +31,7 @@ def _decode_jpeg_screenshot(encoded: object) -> bytes:
         raise ShadeBrowserTransportError("browser screenshot is invalid") from exc
     if len(image) > 4 * 1024 * 1024:
         raise ShadeBrowserTransportError("browser screenshot exceeds size limit")
-    if not image.startswith(b"\\xff\\xd8\\xff") or not image.endswith(b"\\xff\\xd9"):
+    if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
         raise ShadeBrowserTransportError("browser screenshot is not a valid JPEG")
     return image
 
