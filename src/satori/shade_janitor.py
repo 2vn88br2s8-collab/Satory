@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_docker_gateway import shade_docker_fencing_context
 from satori.shade_runtime import ShadeSessionOrchestrator
 
 
@@ -56,22 +57,27 @@ class ShadeRuntimeJanitor:
                 incomplete = await self._orchestrator.cleanup_incomplete(
                     assert_owned=lease.assert_owned,
                     session_lease_provider=self._session_lease_provider,
+                    controller_lease=lease,
                 )
                 await lease.assert_owned()
                 expired = await self._orchestrator.cleanup_expired(
                     self._is_digest_active,
                     assert_owned=lease.assert_owned,
                     session_lease_provider=self._session_lease_provider,
+                    controller_lease=lease,
                 )
                 await lease.assert_owned()
                 inactive = await self._orchestrator.cleanup_inactive(
                     self._is_digest_active,
                     assert_owned=lease.assert_owned,
                     session_lease_provider=self._session_lease_provider,
+                    controller_lease=lease,
                 )
                 await lease.assert_owned()
                 orphans = await self._orchestrator.cleanup_orphan_networks(
-                    assert_owned=lease.assert_owned
+                    assert_owned=lease.assert_owned,
+                    session_lease_provider=self._session_lease_provider,
+                    controller_lease=lease,
                 )
                 await lease.assert_owned()
         except Exception:
