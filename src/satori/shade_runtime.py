@@ -48,6 +48,10 @@ class ShadeRuntimeCapacityError(ShadeRuntimeError):
     """No isolated session subnet or runtime slot is available."""
 
 
+class ShadeRuntimeCleanupError(ShadeRuntimeError):
+    """Docker cleanup failed while the caller still owned its fencing leases."""
+
+
 class ShadeSubnetConflictError(ShadeRuntimeError):
     """Docker rejected a session subnet because it overlaps an existing pool."""
 
@@ -371,7 +375,7 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
         if failures:
-            raise ShadeRuntimeError("Shade runtime cleanup is incomplete")
+            raise ShadeRuntimeCleanupError("Shade runtime cleanup is incomplete")
 
     async def replace_identity(
         self,
@@ -496,7 +500,7 @@ class ShadeSessionOrchestrator:
                         if assert_owned is not None:
                             await assert_owned()
                         await self._remove(runtime, assert_owned=assert_owned)
-                except ShadeRuntimeError:
+                except ShadeRuntimeCleanupError:
                     failures += 1
                     continue
                 removed += 1
