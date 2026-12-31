@@ -114,3 +114,79 @@ def test_redis_shadow_rotate_retries_digest_collision(monkeypatch):
     assert new_token
     assert session.expires_at == 1_800_000_900.0
 
+
+
+class FakeLeaseRedis:
+    def __init__(self, *, acquired=True):
+        self.values = {}
+        self.calls = []
+        self.counter = 0
+        self.acquired = acquired
+
+    def set(self, key, value, *, nx, px):
+        self.calls.append(("set", key, nx, px))
+        if not self.acquired or key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    def incr(self, key):
+        self.counter += 1
+        self.values[key] = self.counter
+        return self.counter
+
+    def eval(self, script, count, key, token, *args):
+        self.calls.append(("eval", key, token))
+        if "PEXPIRE" in script:
+            return int(self.values.get(key) == token)
+        if "return 1" in script:
+            return int(self.values.get(key) == token)
+        if "redis.call('DEL'" in script:
+            if self.values.get(key) != token:
+                return 0
+            del self.values[key]
+            return 1
+        return 0
+
+
+@pytest.mark.asyncio
+async def test_controller_lease_acquires_renews_checks_and_releases():
+    import asyncio
+
+    from satory.shadow_redis import RedisShadeControllerLease
+
+    client = FakeLeaseRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    async with lease:
+        assert lease.fencing_token == 1
+        await lease.assert_owned()
+        assert client.values["shade:controller"] == lease._token
+    assert "shade:controller" not in client.values
+
+
+@pytest.mark.asyncio
+async def test_controller_lease_rejects_second_controller():
+    from satory.shadow_redis import (
+        RedisShadeControllerLease,
+        ShadeControllerLeaseError,
+    )
+
+    client = FakeLeaseRedis(acquired=False)
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    with pytest.raises(ShadeControllerLeaseError):
+        await lease.__aenter__()
+
+
+@pytest.mark.asyncio
+async def test_controller_lease_detects_lost_ownership():
+    from satory.shadow_redis import (
+        RedisShadeControllerLease,
+        ShadeControllerLeaseError,
+    )
+
+    client = FakeLeaseRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    async with lease:
+        client.values["shade:controller"] = "another-owner"
+        with pytest.raises(ShadeControllerLeaseError):
+            await lease.assert_owned()
