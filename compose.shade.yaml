@@ -3,6 +3,7 @@ services:
     networks:
       - default
       - shade_gateway
+      - shade_control
 
   api:
     profiles: ["shade"]
@@ -74,7 +75,6 @@ services:
     expose:
       - "8081"
     networks:
-      - default
       - shade_control
       - shade_gateway
     healthcheck:
