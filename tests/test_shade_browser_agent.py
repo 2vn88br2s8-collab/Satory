@@ -9,7 +9,7 @@ from satori.shade_browser_agent import InputRequest, NavigateRequest, _validate_
 def test_browser_navigation_accepts_only_v3_onion_http_urls():
     url = "http://" + "a" * 56 + ".onion/path?q=1"
     assert _validate_onion_url(url) == url
-    assert _validate_onion_url("https://" + "b" * 56 + ".onion:443/") .startswith("https://")
+    assert _validate_onion_url("https://" + "b" * 56 + ".onion:443/").startswith("https://")
 
 
 @pytest.mark.parametrize(
