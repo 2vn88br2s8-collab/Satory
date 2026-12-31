@@ -17,8 +17,9 @@ a real Docker-boundary fencing gateway is implemented.
 ## Configure secrets
 
 Copy `.env.example` to `.env`, then replace development placeholders. Keep `.env` out of
-Git and restrict it to the deployment operator (mode 0600). Generate independent passwords
-and encryption keys; do not reuse OIDC, database, or application credentials.
+Git and restrict it to the deployment operator (mode 0600). Generate independent database and Redis passwords with `openssl rand -hex 32`; this produces
+URL-safe credentials for the connection URLs below. Generate encryption keys using the
+specific command documented beside each key. Do not reuse OIDC, database, or application credentials.
 
 Required production variables:
 
