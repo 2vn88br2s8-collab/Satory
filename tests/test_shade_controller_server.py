@@ -128,14 +128,41 @@ def test_production_controller_requires_immutable_image_digests():
             engine=FakeEngine(),
         )
 
+    immutable_images = settings(
+        environment="production",
+        shade_runtime_browser_image="registry.example/shade-browser@sha256:" + "a" * 64,
+        shade_runtime_gateway_image="registry.example/shade-tor@sha256:" + "b" * 64,
+    )
+    with pytest.raises(ValueError, match="requires the Docker fencing gateway"):
+        create_shade_controller_app(
+            immutable_images, broker=FakeBroker(), engine=FakeEngine(),
+        )
+
+    with pytest.raises(ValueError, match="mTLS"):
+        create_shade_controller_app(
+            settings(
+                **{
+                    **immutable_images.__dict__,
+                    "shade_docker_gateway_url": "https://shade-gateway.internal",
+                    "shade_docker_gateway_secret": SecretStr("g" * 48),
+                }
+            ),
+            broker=FakeBroker(), engine=FakeEngine(),
+        )
+
+    secure_settings = settings(
+        **{
+            **immutable_images.__dict__,
+            "shade_docker_gateway_url": "https://shade-gateway.internal",
+            "shade_docker_gateway_secret": SecretStr("g" * 48),
+            "shade_docker_gateway_ca_file": "/run/secrets/gateway-ca.pem",
+            "shade_docker_gateway_client_cert_file": "/run/secrets/controller.crt",
+            "shade_docker_gateway_client_key_file": "/run/secrets/controller.key",
+        }
+    )
     app = create_shade_controller_app(
-        settings(
-            environment="production",
-            shade_runtime_browser_image="registry.example/shade-browser@sha256:" + "a" * 64,
-            shade_runtime_gateway_image="registry.example/shade-tor@sha256:" + "b" * 64,
-        ),
-        broker=FakeBroker(),
-        engine=FakeEngine(),
+        secure_settings, broker=FakeBroker(), engine=FakeEngine(),
+        browser_transport=object(),
     )
     assert app.title == "Satori Shade Private Controller"
 
