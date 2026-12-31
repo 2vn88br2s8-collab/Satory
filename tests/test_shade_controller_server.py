@@ -122,3 +122,11 @@ def test_production_controller_requires_immutable_image_digests():
         engine=FakeEngine(),
     )
     assert app.title == "Satori Shade Private Controller"
+
+
+def test_private_controller_readiness_fails_closed_when_docker_is_unavailable():
+    app = create_shade_controller_app(
+        settings(), broker=FakeBroker(), engine=FakeEngine(available=False)
+    )
+    with TestClient(app) as client:
+        assert client.get("/health/ready").status_code == 503
