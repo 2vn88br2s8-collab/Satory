@@ -16,6 +16,7 @@ from satori.core.config import Settings, get_settings
 from satori.shade_control_api import create_shade_control_router
 from satori.shade_controller import ShadeSessionController
 from satori.shade_docker import ShadeDockerEngine
+from satori.shade_janitor import ShadeRuntimeJanitor
 from satori.shade_runtime import ShadeSessionOrchestrator
 from satori.shadow_redis import RedisShadowSessionBroker
 
@@ -47,9 +48,16 @@ def create_shade_controller_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        stop_event = asyncio.Event()
+        janitor = ShadeRuntimeJanitor(
+            orchestrator, session_broker.controller_lease, interval_seconds=60
+        )
+        janitor_task = asyncio.create_task(janitor.run(stop_event))
         try:
             yield
         finally:
+            stop_event.set()
+            await janitor_task
             if engine is None:
                 await docker_engine.aclose()
             if broker is None:
@@ -76,9 +84,14 @@ def create_shade_controller_app(
     @app.get("/health/ready", include_in_schema=False)
     async def ready() -> dict[str, str]:
         try:
-            await asyncio.to_thread(session_broker.ping)
-        except RedisError as exc:
-            raise HTTPException(status_code=503, detail="controller dependency unavailable") from exc
+            redis_ready = await asyncio.to_thread(session_broker.ping)
+            docker_ready = await docker_engine.ping()
+            if not redis_ready or not docker_ready:
+                raise RuntimeError("dependency unavailable")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503, detail="controller dependency unavailable"
+            ) from exc
         return {"status": "ready"}
 
     return app
