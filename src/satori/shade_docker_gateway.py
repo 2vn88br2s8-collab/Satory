@@ -90,7 +90,7 @@ class ShadeDockerGatewayClient:
         if (
             parsed.scheme not in {"http", "https"} or not parsed.netloc
             or parsed.username is not None or parsed.password is not None
-            or parsed.query or parsed.fragment or not shared_secret or len(shared_secret) < 32
+            or parsed.path not in {"", "/"} or parsed.query or parsed.fragment\n            or not shared_secret or len(shared_secret) < 32
         ):
             raise ValueError("Shade Docker gateway configuration is invalid")
         self._api_version = api_version
