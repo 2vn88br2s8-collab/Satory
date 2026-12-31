@@ -260,6 +260,20 @@ def _browser_relay_method_allowed(method: object) -> bool:
     return isinstance(method, str) and method in {"GET", "POST", "DELETE"}
 
 
+def _browser_container_owned_by_session(
+    inspected: object, session_digest: str
+) -> bool:
+    if not isinstance(inspected, dict):
+        return False
+    config = inspected.get("Config")
+    labels = config.get("Labels") if isinstance(config, dict) else None
+    name = inspected.get("Name")
+    return (
+        _owned_session_labels(labels, session_digest)
+        and name == f"/satori-shade-browser-{session_digest[:24]}"
+    )
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
@@ -755,6 +769,26 @@ def create_shade_docker_gateway_app(
                 engine_method, versioned, json=json_body, content=content, headers=headers
             )
             return await client.send(built, stream=stream)
+
+        try:
+            inspected_container = await engine_request(
+                "GET", f"containers/{quote(container_id, safe='')}/json"
+            )
+            try:
+                container_data = inspected_container.json()
+            except ValueError as exc:
+                raise HTTPException(403, "Browser container ownership check failed") from exc
+            if (
+                inspected_container.status_code != 200
+                or not _browser_container_owned_by_session(
+                    container_data, x_shade_session_digest
+                )
+            ):
+                raise HTTPException(403, "Browser container is outside this Shade session")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "Browser container ownership check unavailable") from exc
 
         async def run_exec(command: list[str], *, max_output: int) -> bytes:
             created = await engine_request(
