@@ -67,3 +67,40 @@ def test_guard_validates_canonical_private_ipv4_session_subnets():
 
 def test_guard_rejects_ipv6_peer_on_ipv4_session_network():
     assert not peer_allowed("2001:db8::1", "172.30.80.0/28")
+
+
+async def _reply_reader(payload: bytes):
+    import asyncio
+    from satori.shade_socks_guard import _read_socks_reply
+
+    reader = asyncio.StreamReader()
+    reader.feed_data(payload)
+    reader.feed_eof()
+    return await _read_socks_reply(reader)
+
+
+def test_guard_parses_valid_upstream_socks_replies():
+    import asyncio
+
+    ipv4 = b"\\x05\\x00\\x00\\x01\\x7f\\x00\\x00\\x01\\x00\\x50"
+    domain = b"\\x05\\x00\\x00\\x03\\x03abc\\x01\\xbb"
+    ipv6 = b"\\x05\\x00\\x00\\x04" + b"\\x00" * 16 + b"\\x01\\xbb"
+    for payload in (ipv4, domain, ipv6):
+        assert asyncio.run(_reply_reader(payload)) == payload
+
+
+def test_guard_rejects_malformed_upstream_socks_replies():
+    import asyncio
+    import pytest
+
+    malformed = (
+        b"\\x04\\x00\\x00\\x01\\x7f\\x00\\x00\\x01\\x00\\x50",
+        b"\\x05\\x09\\x00\\x01\\x7f\\x00\\x00\\x01\\x00\\x50",
+        b"\\x05\\x00\\x01\\x01\\x7f\\x00\\x00\\x01\\x00\\x50",
+        b"\\x05\\x00\\x00\\x09\\x00\\x50",
+        b"\\x05\\x00\\x00\\x03\\x00\\x00\\x50",
+        b"\\x05\\x00\\x00\\x01\\x7f",
+    )
+    for payload in malformed:
+        with pytest.raises((ValueError, asyncio.IncompleteReadError)):
+            asyncio.run(_reply_reader(payload))
