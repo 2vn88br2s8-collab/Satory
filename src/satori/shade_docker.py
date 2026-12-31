@@ -85,7 +85,17 @@ class ShadeDockerEngine:
                                   secret: bytes, *, mode: int = 0o400,
                                   uid: int = 10001, gid: int = 10001) -> None:
         """Inject a one-shot secret into a container tmpfs, never its Env metadata."""
-        if filename not in {"bridges", "control.token"} or not secret or len(secret) > 16_384:
+        expected_metadata = {
+            "bridges": (0o444, 0, 0),
+            "control.token": (0o400, 10001, 10001),
+        }
+        if (
+            filename not in expected_metadata
+            or not isinstance(secret, bytes)
+            or not secret
+            or len(secret) > 16_384
+            or (mode, uid, gid) != expected_metadata.get(filename)
+        ):
             raise DockerEngineError("Shade ephemeral secret payload is invalid")
         archive = io.BytesIO()
         info = tarfile.TarInfo(filename)
