@@ -138,7 +138,7 @@ async def _target(target_id: str) -> dict:
 async def _cdp(ws_url: str, method: str, params: dict | None = None) -> dict:
     try:
         async with websockets.connect(
-            ws_url, open_timeout=4, close_timeout=1, max_size=4 * 1024 * 1024,
+            ws_url, open_timeout=4, close_timeout=1, max_size=6 * 1024 * 1024,
             ping_interval=20, ping_timeout=10,
         ) as socket:
             await socket.send(json.dumps({"id": 1, "method": method, "params": params or {}}))
@@ -360,7 +360,7 @@ async def screenshot(target_id: str):
         {"format": "jpeg", "quality": 70, "captureBeyondViewport": False},
     )
     encoded = result.get("data")
-    if not isinstance(encoded, str) or len(encoded) > 5_500_000:
+    if not isinstance(encoded, str) or len(encoded) > 5_600_000:
         raise HTTPException(502, "browser screenshot is unavailable")
     try:
         image = base64.b64decode(encoded, validate=True)
@@ -368,6 +368,8 @@ async def screenshot(target_id: str):
         raise HTTPException(502, "browser screenshot is invalid") from exc
     if len(image) > 4 * 1024 * 1024:
         raise HTTPException(413, "browser screenshot exceeds the size limit")
+    if not image.startswith(b"\\xff\\xd8\\xff") or not image.endswith(b"\\xff\\xd9"):
+        raise HTTPException(502, "browser screenshot is not a valid JPEG")
     return Response(content=image, media_type="image/jpeg",
                     headers={"Cache-Control": "no-store"})
 
