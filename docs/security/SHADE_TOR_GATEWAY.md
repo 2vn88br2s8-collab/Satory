@@ -1,8 +1,6 @@
 # Satori Shade — Tor gateway and session network
 
-**Status:** development foundations implemented. The remote browser, controller/API
-wiring, and production network policy are not implemented. No public onion browsing
-is available.
+**Status:** isolated Chromium image and private browser-agent foundation implemented. The controller-to-browser relay, public/mobile rendering transport, and production network policy remain incomplete. No public onion browsing is available.
 
 ## Gateway behavior
 
@@ -71,11 +69,7 @@ and rejects control characters or arbitrary torrc directives. The entrypoint wri
 the resulting configuration to volatile `/tmp` with mode 0600 before execing Tor.
 Direct mode rejects bridge lines; obfs4 and Snowflake require an explicit bridge.
 
-Current limitation: bridge lines are passed to Docker as container environment
-metadata. Treat Docker daemon access as privileged; do not pass private bridge
-addresses or credentials until an ephemeral secret-delivery channel replaces this
-environment transport. This is configuration support, not a guarantee that a
-bridge will connect or evade a particular censorship system.
+Bridge lines are now delivered through the Docker Engine archive API into a volatile `/run/shade` tmpfs file, read by the Tor entrypoint, and unlinked immediately after parsing. They are not included in container environment metadata. Docker daemon access remains privileged and must be restricted. This is configuration support, not a guarantee that a bridge will connect or evade a particular censorship system.
 
 ## Remaining release gates
 
@@ -96,3 +90,13 @@ A Tor gateway being healthy is not evidence that the full Shade browser is
 anonymous or production-safe. The HTTPS ingress still observes connecting
 network metadata, and Satori infrastructure can technically observe destination
 and page content in memory while servicing a session.
+
+
+## Browser image and egress boundary — 31 December 2026
+
+- The dedicated browser image is \`infra/shade/browser/Dockerfile\`; it runs Chromium and the authenticated session-local browser agent as UID 10001.
+- The browser container attaches only to its private internal session network. It has no published ports, host mounts, Docker socket, or attachment to the Tor egress bridge.
+- Chromium is explicitly configured for the session SOCKS guard. Local hostname resolution is blocked except for the \`shade-tor\` service alias; if a client attempts an IP-address SOCKS request, the guard rejects it. UDP/WebRTC is restricted, and the gateway remains the independent network policy enforcement point.
+- The browser agent only accepts v3 onion navigation on HTTP(S) ports 80/443, denies downloads, bounds input and screenshot payloads, and authenticates every control request.
+- These are code-level controls, not yet verified production isolation. Confirm Chromium's sandbox under the target host's user-namespace/AppArmor policy, DNS behavior, IPv4/IPv6 routing and UDP denial with real container tests before launch.
+- The browser agent is not yet reachable by the host controller: no private relay, screenshot stream, or mobile input transport has been implemented. Do not publish the browser agent port or connect the public API to session networks.
