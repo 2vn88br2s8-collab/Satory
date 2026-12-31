@@ -48,7 +48,7 @@ redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]) + 30000)
 return 1
 """
 
-_BROWSER_RELAY = r\'''
+_BROWSER_RELAY = r"""
 import base64,json,os,sys,urllib.error,urllib.request
 method,path,request_name=sys.argv[1],sys.argv[2],sys.argv[3]
 token=open('/run/shade/control.token',encoding='ascii').read().strip()
@@ -72,7 +72,7 @@ try:
 except urllib.error.HTTPError as error:
  print(json.dumps({'error':error.code}))
  sys.exit(20)
-\'''
+"""
 
 _OPERATION_END = """
 redis.call('ZREM', KEYS[1], ARGV[1])
