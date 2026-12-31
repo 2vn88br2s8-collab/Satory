@@ -199,9 +199,12 @@ class ShadeDockerBrowserTransport:
                 },
             )
             try:
-                exec_id = created.json().get("Id")
+                created_body = created.json()
             except (ValueError, AttributeError) as exc:
                 raise ShadeBrowserTransportError("Docker exec identity is invalid") from exc
+            if not isinstance(created_body, dict):
+                raise ShadeBrowserTransportError("Docker exec identity is invalid")
+            exec_id = created_body.get("Id")
             if not isinstance(exec_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", exec_id):
                 raise ShadeBrowserTransportError("Docker exec identity is invalid")
             started = await self._request(
