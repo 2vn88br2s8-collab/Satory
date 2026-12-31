@@ -120,7 +120,10 @@ class ShadeSessionController:
             try:
                 async with self._broker.controller_lease() as lease:
                     await lease.assert_owned()
-                    revoked = await asyncio.to_thread(self._broker.revoke, token)
+                    try:
+                        revoked = await asyncio.to_thread(self._broker.revoke, token)
+                    except ShadowSessionError:
+                        return False
                     if not revoked:
                         return False
                     try:
