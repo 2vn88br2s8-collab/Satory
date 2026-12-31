@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import httpx
 import websockets
 from websockets.exceptions import WebSocketException
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 _DEBUG = "http://127.0.0.1:9222"
@@ -110,8 +110,9 @@ async def _cdp(ws_url: str, method: str, params: dict | None = None) -> dict:
         raise HTTPException(503, "Chromium control channel is unavailable") from exc
 
 
-def _authorize(authorization: str | None = Header(default=None)) -> None:
-    if not authorization or not authorization.startswith("Bearer "):
+def _authorize(request: Request) -> None:
+    authorization = request.headers.get("authorization", "")
+    if not authorization.startswith("Bearer "):
         raise HTTPException(401, "browser control authentication required")
     supplied = authorization[7:]
     import hmac
