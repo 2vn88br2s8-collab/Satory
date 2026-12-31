@@ -29,7 +29,7 @@ async def test_control_client_create_uses_bearer_and_validated_no_store_response
         assert calls[0].method == "POST"
         assert calls[0].url.path == "/sessions"
         assert calls[0].headers["authorization"] == "Bearer " + "s" * 48
-        assert calls[0].url.query == ""
+        assert not calls[0].url.query
     finally:
         await client.aclose()
 
