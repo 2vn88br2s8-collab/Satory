@@ -937,3 +937,49 @@ def test_gateway_operation_admission_prunes_expired_entries_and_rejects_reused_i
     assert _OPERATION_BEGIN.count("'NX'") == 2
     assert "KEYS[3]" in _OPERATION_BEGIN and "KEYS[4]" in _OPERATION_BEGIN
     assert "redis.call('ZREM', KEYS[3], ARGV[3])" in _OPERATION_BEGIN
+
+
+@pytest.mark.parametrize("resource_kind", ["container", "network"])
+def test_gateway_system_inventory_exposes_only_strictly_owned_shade_resources(resource_kind):
+    from satori.shade_docker_gateway import _filter_managed_listing
+
+    digest = "a" * 64
+    if resource_kind == "container":
+        valid = {
+            "Names": [f"/satori-shade-browser-{digest[:24]}"],
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.kind": "browser",
+            },
+        }
+        wrong_name = {"Names": ["/unrelated-container"], "Labels": valid["Labels"]}
+    else:
+        valid = {
+            "Name": f"satori-shade-net-{digest[:24]}",
+            "Labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.kind": "session",
+            },
+        }
+        wrong_name = {"Name": "unrelated-network", "Labels": valid["Labels"]}
+    unmanaged = {
+        **valid,
+        "Labels": {**valid["Labels"], "io.satori.shade.managed": "false"},
+    }
+    malformed = {
+        **valid,
+        "Labels": {**valid["Labels"], "io.satori.shade.session": "not-a-digest"},
+    }
+
+    assert _filter_managed_listing(
+        [valid, wrong_name, unmanaged, malformed, "invalid"], resource_kind=resource_kind
+    ) == [valid]
+
+
+def test_gateway_system_inventory_rejects_unknown_resource_kind():
+    from satori.shade_docker_gateway import _filter_managed_listing
+
+    with pytest.raises(ValueError, match="inventory is invalid"):
+        _filter_managed_listing([], resource_kind="anything")
