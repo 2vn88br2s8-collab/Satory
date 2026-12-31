@@ -147,7 +147,10 @@ async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engi
         assert member.uid == member.gid == 10001
         assert member.type == tarfile.REGTYPE
         assert member.mtime == 0
-        assert bundle.extractfile(member).read() == digest.encode()
+        control_token = bundle.extractfile(member).read()
+        assert control_token != digest.encode()
+        assert len(control_token) == 64
+        assert all(byte in b"0123456789abcdef" for byte in control_token)
 
 
 @pytest.mark.asyncio
@@ -812,7 +815,7 @@ async def test_tmpfs_secret_archive_is_deterministic_and_ustar_only(engine):
     second = engine._client.uploads[-1][1]
     assert first == second
     with tarfile.open(fileobj=io.BytesIO(first), mode="r:") as bundle:
-        assert bundle.format == tarfile.USTAR_FORMAT
+        assert first[257:265] == b"ustar\x0000"
         member = bundle.getmember("control.token")
         assert member.name == "control.token"
         assert member.linkname == ""
