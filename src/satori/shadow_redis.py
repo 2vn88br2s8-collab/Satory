@@ -1,14 +1,15 @@
-"""Shared, volatile Redis-backed capabilities for anonymous Shadow sessions.
+"""Shared, volatile Redis-backed capabilities for anonymous Shade sessions.
 
 Only SHA-256 digests and expiry timestamps are stored. No identity, network,
 device, destination, or browsing metadata is accepted by this interface.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
-
 from dataclasses import dataclass
+from typing import Any
 
 _CREATE_SCRIPT = """
 local key = KEYS[1]
@@ -67,6 +68,26 @@ redis.call('ZREM', key, old_digest)
 return expiry
 """
 
+_LEASE_RENEW_SCRIPT = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+"""
+
+_LEASE_RELEASE_SCRIPT = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+return redis.call('DEL', KEYS[1])
+"""
+
+_LEASE_OWNED_SCRIPT = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return 1
+end
+return 0
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +103,86 @@ class ShadowSessionError(Exception):
 
 class ShadowSessionCapacityError(ShadowSessionError):
     """Raised when the shared volatile session store is full."""
+
+
+class ShadeControllerLeaseError(ShadowSessionError):
+    """The exclusive distributed Shade controller lease is unavailable or lost."""
+
+
+class RedisShadeControllerLease:
+    """Renewable exclusive controller lease with a monotonic fencing generation.
+
+    The generation is exposed for audit/diagnostics. Docker does not yet enforce
+    fencing at each Engine operation, so deployments must still run one controller
+    replica until the Docker adapter gains per-operation fence validation.
+    """
+
+    def __init__(self, client: Any, key: str, *, ttl_ms: int = 300_000) -> None:
+        if not 30_000 <= ttl_ms <= 900_000:
+            raise ValueError("Shade controller lease TTL is outside the allowed range")
+        self._client = client
+        self._key = key
+        self._fence_key = key + ":fence"
+        self._ttl_ms = ttl_ms
+        self._token = secrets.token_urlsafe(32)
+        self.fencing_token: int | None = None
+        self._heartbeat: asyncio.Task[None] | None = None
+        self._lost = asyncio.Event()
+
+    async def __aenter__(self) -> "RedisShadeControllerLease":
+        acquired = await asyncio.to_thread(
+            self._client.set, self._key, self._token, nx=True, px=self._ttl_ms
+        )
+        if not acquired:
+            raise ShadeControllerLeaseError("another Shade controller holds the lease")
+        try:
+            self.fencing_token = int(
+                await asyncio.to_thread(self._client.incr, self._fence_key)
+            )
+        except Exception:
+            await asyncio.to_thread(
+                self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
+            )
+            raise
+        self._heartbeat = asyncio.create_task(self._renew_loop())
+        return self
+
+    async def _renew_loop(self) -> None:
+        interval = self._ttl_ms / 3000
+        while True:
+            await asyncio.sleep(interval)
+            renewed = await asyncio.to_thread(
+                self._client.eval,
+                _LEASE_RENEW_SCRIPT,
+                1,
+                self._key,
+                self._token,
+                self._ttl_ms,
+            )
+            if not renewed:
+                self._lost.set()
+                return
+
+    async def assert_owned(self) -> None:
+        if self._lost.is_set():
+            raise ShadeControllerLeaseError("Shade controller lease was lost")
+        owned = await asyncio.to_thread(
+            self._client.eval, _LEASE_OWNED_SCRIPT, 1, self._key, self._token
+        )
+        if not owned:
+            self._lost.set()
+            raise ShadeControllerLeaseError("Shade controller lease was lost")
+
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+        if self._heartbeat is not None:
+            self._heartbeat.cancel()
+            try:
+                await self._heartbeat
+            except asyncio.CancelledError:
+                pass
+        await asyncio.to_thread(
+            self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
+        )
 
 
 class RedisShadowSessionBroker:
@@ -131,18 +232,18 @@ class RedisShadowSessionBroker:
             raise ShadowSessionError("Invalid Shadow session capability") from exc
         return hashlib.sha256(encoded).hexdigest()
 
+    def controller_lease(self) -> RedisShadeControllerLease:
+        """Return a lease object for one distributed controller operation."""
+        return RedisShadeControllerLease(self._client, self._key + ":controller-lease")
+
     def create(self) -> tuple[str, ShadowSession]:
         """Return a random capability once; retain only its digest in Redis."""
         for _ in range(3):
             token = secrets.token_urlsafe(self._token_bytes)
             expiry = int(
                 self._client.eval(
-                    _CREATE_SCRIPT,
-                    1,
-                    self._key,
-                    self._ttl_ms,
-                    self._max_sessions,
-                    self._digest(token),
+                    _CREATE_SCRIPT, 1, self._key, self._ttl_ms,
+                    self._max_sessions, self._digest(token),
                 )
             )
             if expiry == -1:
@@ -153,20 +254,14 @@ class RedisShadowSessionBroker:
 
     def validate(self, token: str) -> ShadowSession:
         expiry = int(
-            self._client.eval(
-                _VALIDATE_SCRIPT, 1, self._key, self._digest(token)
-            )
+            self._client.eval(_VALIDATE_SCRIPT, 1, self._key, self._digest(token))
         )
         if expiry <= 0:
             raise ShadowSessionError("Shadow session is invalid or expired")
         return ShadowSession(expires_at=expiry / 1000)
 
     def revoke(self, token: str) -> bool:
-        return bool(
-            self._client.eval(
-                _REVOKE_SCRIPT, 1, self._key, self._digest(token)
-            )
-        )
+        return bool(self._client.eval(_REVOKE_SCRIPT, 1, self._key, self._digest(token)))
 
     def rotate(self, token: str) -> tuple[str, ShadowSession]:
         """Atomically replace one capability while preserving its original expiry."""
@@ -175,11 +270,7 @@ class RedisShadowSessionBroker:
             new_token = secrets.token_urlsafe(self._token_bytes)
             expiry = int(
                 self._client.eval(
-                    _ROTATE_SCRIPT,
-                    1,
-                    self._key,
-                    old_digest,
-                    self._digest(new_token),
+                    _ROTATE_SCRIPT, 1, self._key, old_digest, self._digest(new_token)
                 )
             )
             if expiry == 0:
