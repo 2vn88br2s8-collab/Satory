@@ -881,7 +881,9 @@ def create_shade_docker_gateway_app(
                         session_digest=x_shade_session_digest,
                         kind="egress",
                     ):
-                        raise HTTPException(403, "Tor egress network inspection violates Shade policy")
+                        raise HTTPException(
+                            403, "Tor egress network inspection violates Shade policy"
+                        )
                     if not _gateway_cidr_matches_session_network(
                         payload, session_network_data,
                         session_digest=x_shade_session_digest,
