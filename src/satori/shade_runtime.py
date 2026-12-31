@@ -318,6 +318,12 @@ class ShadeSessionOrchestrator:
         assert_owned: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         failures = 0
+        network_ids: dict[str, str] = {}
+        list_networks = getattr(self._engine, "list_managed_networks", None)
+        if callable(list_networks):
+            for network in await list_networks():
+                if network.session_digest == runtime.session_digest:
+                    network_ids[network.kind] = network.network_id
         # Continue after individual failures: a failed browser stop must not prevent
         # attempting gateway teardown and network cleanup. A later janitor pass retries.
         for name in (runtime.browser_name, runtime.gateway_name):
@@ -334,18 +340,15 @@ class ShadeSessionOrchestrator:
                     failures += 1
                 if assert_owned is not None:
                     await assert_owned()
-        for name in (runtime.network_name, runtime.egress_network_name):
+        for kind, name in (
+            ("session", runtime.network_name),
+            ("egress", runtime.egress_network_name),
+        ):
             if name:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._engine.remove_network(
-                        name if name not in {runtime.network_name, runtime.egress_network_name}
-                        else (
-                            runtime.network_id if name == runtime.network_name and runtime.network_id
-                            else name
-                        )
-                    )
+                    await self._engine.remove_network(network_ids.get(kind) or name)
                 except Exception:
                     failures += 1
                 if assert_owned is not None:
