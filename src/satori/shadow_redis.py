@@ -133,8 +133,11 @@ end
 local parts = redis.call('TIME')
 local now = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
 redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-redis.call('ZADD', KEYS[2], 'NX', now + tonumber(ARGV[3]), ARGV[2])
-redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]) + 30000)
+local inserted = redis.call('ZADD', KEYS[2], 'NX', now + tonumber(ARGV[3]), ARGV[2])
+if inserted ~= 1 then return 0 end
+local latest = redis.call('ZREVRANGE', KEYS[2], 0, 0, 'WITHSCORES')
+local ttl = tonumber(latest[2]) - now + 30000
+if ttl > 0 then redis.call('PEXPIRE', KEYS[2], ttl) end
 return 1
 """
 
