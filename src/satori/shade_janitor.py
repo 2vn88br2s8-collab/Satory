@@ -98,6 +98,12 @@ class ShadeRuntimeJanitor:
                             controller_lease=lease,
                         )
                         await lease.assert_owned()
+        except asyncio.CancelledError:
+            # Cancellation can interrupt a Docker cleanup after some resources
+            # have already been removed. Preserve the failed-pass signal while
+            # allowing the caller/process shutdown to propagate cancellation.
+            self.last_pass_failed = True
+            raise
         except Exception:
             self.last_pass_failed = True
             raise
