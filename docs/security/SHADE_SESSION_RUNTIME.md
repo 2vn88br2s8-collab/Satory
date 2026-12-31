@@ -358,3 +358,14 @@ operations still do not enforce fencing tokens individually.
 - Regression coverage now checks that neither secret is uploaded before container start, that upload follows start, that failed upload/start drops pending secret state, and that Tor/browser entrypoints wait for complete file delivery.
 - Commits: 1943db4e88a0097404723d4a55072ec15d967f82, 7a22084d067ce7c60c2d394371d91fb70221bdf0, 35d27a5dfdb84dc983d319f0de712c326becbc29, 65e39c9bd749ee1a34b86b789d80de81b3fff99f, e57060be9837a60075221004051e84e738547268, 6195cf4f96aeab5ade25ef4496900bc275522951, 6326414271f2054789dc357a689cb7abdb4eddb4, 066e026ac1505309d7c27b39ff1110b12a0cdd50, d78f9c26f8fe6f15a6844fd4034eb25b736a5fc5, 69227157c2b28394d7c3b1fef958a4f30a6acd6e, 3f0074e0db7c22b789dc754911c897f245d281b8, 37a2d42dd1b382713771a029ccd2f9129ac4355b, c4c59ce00786e640b91f95ce69b3d35737c31e5a, e2a0c6a7edfa07636f4a97f772341814d6cb4209.
 - Validation: regression tests committed; no local execution or passing CI result is claimed.
+
+## Browser agent readiness gate — 31 December 2026
+
+- Starting the browser container is not treated as proof that the session is usable. The browser agent first waits for its post-start control token, validates its file metadata and token format, then starts Chromium and exposes a health endpoint.
+- Runtime provisioning now waits for Docker's browser-container health state to become `healthy` before returning the session capability. Exited or unhealthy agents fail closed; the wait is bounded to 120 seconds.
+- This prevents the public session-create flow from returning a capability while the browser control agent is still booting or has rejected its ephemeral token.
+- Added Docker adapter tests for healthy, exited, unhealthy and timed-out readiness, plus orchestration coverage confirming the health gate follows token injection and container start.
+- Implementation commits: `c4ee66abe5fe35b476b6abaca0d7b19351a91984`, `3f594d991c906619bd1f4f258bd913364c95767b`.
+- Regression-test commits: `47510f8cf83de06d6e68654ff39aa991b8497f14`, `c1f811ccf950f35fa6fb4249d1c06224b0bdd365`.
+- Ruff cleanup commits: `6a96f6de337912e5deeed8ed95b33d77e83d55eb`, `2d36fb2a227819afd6db4dfb05be066517bfa3b7`.
+- CI #1275 is pending on exact head `c1f811ccf950f35fa6fb4249d1c06224b0bdd365`; no test pass is claimed.
