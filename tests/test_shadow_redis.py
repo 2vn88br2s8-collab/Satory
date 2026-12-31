@@ -432,3 +432,11 @@ async def test_successor_lease_waits_until_docker_operation_drains():
     assert await first.end_docker_operation(operation_id)
     # The old lease release is token-checked and cannot release the successor.
     await first.__aexit__(None, None, None)
+
+
+def test_controller_lease_waits_for_bounded_prior_operation_drain(monkeypatch):
+    broker, _fake = make_broker(monkeypatch, [])
+    lease = broker.controller_lease()
+
+    assert lease._acquire_timeout_ms == 130_000
+    assert lease._key == "satory:shadow:default:sessions:v1:controller-lease"
