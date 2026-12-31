@@ -333,3 +333,5 @@ operations still do not enforce fencing tokens individually.
 - Added regressions for reserved-header corruption, excessive frame count, oversized complete responses and non-object exec-create JSON. Corrected the header comparison to use actual NUL bytes.
 - Commits: <code>8ebd45cce861478448e89fa7629ad7135907017f</code>, <code>1ddc0195c2eaaf09fca156ae5d1061f20eba3ed2</code>, <code>2fad5e5d0a191b5d7c54c6a56d8ea250b3d1c13d</code>, <code>9708ec9d1d560b843d71713b750020c8ffbd58bb</code>, <code>ce0aa9293117733f8d697a4ee792c9d6c18f6b07</code>.
 - The size check currently rejects an oversized fully-read HTTP response; a future streaming reader should enforce the byte cap before full buffering. Exact-head CI remains unverified.
+
+- Follow-up implementation: `07547d25dea34458b93342c41ba772519f993abb`; streaming-client test adaptation: `da3d855bd42e61f2ed0ee2f6d3d5ef45756443a1`.
