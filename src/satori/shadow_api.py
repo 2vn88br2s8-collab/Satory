@@ -120,6 +120,14 @@ def create_shade_router(
         try:
             session = await controller.replace_identity(token)
         except ShadeControlClientError as exc:
+            if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+                invalid = JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content={"detail": "Shade session is missing or expired"},
+                    headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+                )
+                clear_capability_cookie(invalid)
+                return invalid
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Shade identity service unavailable",
