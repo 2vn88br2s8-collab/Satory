@@ -61,6 +61,10 @@ def test_shade_gateway_allows_required_engine_routes(method, path, expected):
         ("POST", "/exec/" + "b" * 64 + "/resize"),
         ("GET", "/containers/json?unexpected=1"),
         ("GET", "/containers/json?" + "&".join(["all=1"] * 17)),
+        ("GET", "/containers/json?all=1&all=0"),
+        ("GET", "/containers/json?all"),
+        ("GET", "/containers/json?all=%ZZ"),
+        ("GET", "/containers/json?all=%FF"),
     ],
 )
 def test_shade_gateway_rejects_routes_outside_allowlist(method, path):
