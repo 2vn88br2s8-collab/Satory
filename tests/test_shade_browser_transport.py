@@ -70,3 +70,32 @@ def test_transport_rejects_jpeg_with_missing_start_or_end_marker(jpeg: bytes) ->
 
     with pytest.raises(ShadeBrowserTransportError, match="valid JPEG"):
         _decode_jpeg_screenshot(base64.b64encode(jpeg).decode("ascii"))
+
+
+@pytest.mark.asyncio
+async def test_transport_staged_request_cleanup_uses_container_archive_delete(monkeypatch):
+    import httpx
+
+    class CleanupClient:
+        def __init__(self, **kwargs):
+            self.calls = []
+
+        async def request(self, method, path, **kwargs):
+            self.calls.append((method, path))
+            return type("Response", (), {"status_code": 200})()
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(httpx, "AsyncClient", CleanupClient)
+    transport = ShadeDockerBrowserTransport()
+    try:
+        await transport._client.request(
+            "DELETE",
+            "/v1.45/containers/abcdef123456/archive?path=%2Frun%2Fshade%2Frequest-deadbeef.json",
+        )
+        method, path = transport._client.calls[-1]
+        assert method == "DELETE"
+        assert path.endswith("/archive?path=%2Frun%2Fshade%2Frequest-deadbeef.json")
+    finally:
+        await transport.aclose()
