@@ -462,7 +462,7 @@ def create_shade_docker_gateway_app(
                         f"/{api_version}/containers/{quote(container_ref, safe='')}/json"
                     )
                     data = inspected.json() if inspected.status_code == 200 else None
-                    labels = data.get("Config", {}).get("Labels") if isinstance(data, dict) else None
+                    labels = (\n                        data.get("Config", {}).get("Labels")\n                        if isinstance(data, dict) else None\n                    )
                 except Exception as exc:
                     raise HTTPException(503, "Docker resource ownership check failed") from exc
                 if not owned_labels(labels):
@@ -512,7 +512,7 @@ def create_shade_docker_gateway_app(
                     f"satori-shade-net-{x_shade_session_digest[:24]}",
                     f"satori-shade-egress-{x_shade_session_digest[:24]}",
                 }
-                if not isinstance(payload, dict) or payload.get("Name") not in allowed_names or not owned_labels(payload.get("Labels")):
+                if (\n                    not isinstance(payload, dict)\n                    or payload.get("Name") not in allowed_names\n                    or not owned_labels(payload.get("Labels"))\n                ):
                     raise HTTPException(403, "Network creation is outside this Shade session")
             elif route_path == "/containers/json":
                 pass
@@ -528,14 +528,14 @@ def create_shade_docker_gateway_app(
                         connect_payload = json.loads(body)
                     except (ValueError, UnicodeDecodeError) as exc:
                         raise HTTPException(400, "Network connect payload is invalid") from exc
-                    container_ref = connect_payload.get("Container") if isinstance(connect_payload, dict) else None
+                    container_ref = (\n                        connect_payload.get("Container")\n                        if isinstance(connect_payload, dict) else None\n                    )
                     if not isinstance(container_ref, str):
                         raise HTTPException(400, "Network connect container is invalid")
                     await require_container(container_ref)
             elif route_path.startswith("/exec/"):
                 exec_id = route_path.split("/")[2]
                 try:
-                    inspected = await client.get(f"/{api_version}/exec/{quote(exec_id, safe='')}/json")
+                    inspected = await client.get(\n                        f"/{api_version}/exec/{quote(exec_id, safe='')}/json"\n                    )
                     data = inspected.json() if inspected.status_code == 200 else None
                     container_ref = data.get("ContainerID") if isinstance(data, dict) else None
                 except Exception as exc:
@@ -811,7 +811,7 @@ def create_shade_docker_gateway_app(
                 container = inspected.json()
             except ValueError as exc:
                 raise RuntimeError("Browser container identity is invalid") from exc
-            labels = container.get("Config", {}).get("Labels", {}) if isinstance(container, dict) else {}
+            labels = (\n                container.get("Config", {}).get("Labels", {})\n                if isinstance(container, dict) else {}\n            )
             if (
                 inspected.status_code != 200 or not isinstance(labels, dict)
                 or labels.get("io.satori.shade.managed") != "true"
@@ -865,7 +865,7 @@ def create_shade_docker_gateway_app(
                 try:
                     await asyncio.wait_for(
                         run_exec(
-                            ["python", "-c", "import os; os.unlink('/run/shade/' + __import__('sys').argv[1])", request_name],
+                            [\n                                "python", "-c",\n                                "import os; os.unlink('/run/shade/' + __import__('sys').argv[1])",\n                                request_name,\n                            ],
                             max_output=1024,
                         ),
                         timeout=5,
@@ -901,7 +901,7 @@ def main() -> None:
     tls_values = (tls_cert, tls_key, client_ca)
     if any(tls_values) and not all(tls_values):
         raise GatewayConfigError("gateway mTLS requires server certificate, key and client CA")
-    if os.getenv("SATORI_ENVIRONMENT", "development").lower() == "production" and not all(tls_values):
+    if (\n        os.getenv("SATORI_ENVIRONMENT", "development").lower() == "production"\n        and not all(tls_values)\n    ):
         raise GatewayConfigError("production gateway requires mutual TLS")
     options = {}
     if all(tls_values):
