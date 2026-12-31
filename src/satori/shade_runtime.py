@@ -573,7 +573,7 @@ class ShadeSessionOrchestrator:
                     await assert_owned()
                 try:
                     async with _session_cleanup_guard(
-                        session_lease_provider, runtime.session_digest
+                        session_lease_provider, runtime.session_digest, controller_lease
                     ):
                         if assert_owned is not None:
                             await assert_owned()
