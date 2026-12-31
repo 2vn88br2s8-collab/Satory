@@ -34,6 +34,32 @@ else
   echo "SKIP public HTTPS check (SATORI_DOMAIN is unset)"
 fi
 
+check_shade_service() {
+  service="$1"
+  container_id="$(docker compose $compose_files --profile shade ps -q "$service" 2>/dev/null || true)"
+  if [ -z "$container_id" ]; then
+    echo "FAIL Shade service $service has no Compose container" >&2
+    failed=1
+    return
+  fi
+  state="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container_id" 2>/dev/null || true)"
+  if [ "$state" = "running healthy" ]; then
+    echo "OK   Shade service $service is running and healthy"
+  else
+    echo "FAIL Shade service $service state: ${state:-unavailable}" >&2
+    failed=1
+  fi
+}
+
+if [ -n "${SATORI_SHADE_CONTROL_SECRET:-}" ]; then
+  echo "Checking enabled Satori Shade services"
+  check_shade_service redis
+  check_shade_service shade-docker-gateway
+  check_shade_service shade-controller
+else
+  echo "SKIP Satori Shade checks (SATORI_SHADE_CONTROL_SECRET is unset)"
+fi
+
 usage="$(df -P . | awk 'NR == 2 {gsub(/%/, "", $5); print $5}')"
 if [ -z "$usage" ]; then
   echo "FAIL unable to read disk usage" >&2
