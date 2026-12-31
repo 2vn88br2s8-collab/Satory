@@ -222,3 +222,31 @@ async def test_pinned_controller_lease_does_not_release_per_request():
     assert lease.entered == 0
     assert lease.exited == 0
     assert lease.checked == 1
+
+
+@pytest.mark.parametrize(
+    ("labels", "digest", "expected"),
+    [
+        (
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            "a" * 64,
+            True,
+        ),
+        (
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "b" * 64},
+            "a" * 64,
+            False,
+        ),
+        (
+            {"io.satori.shade.managed": "false", "io.satori.shade.session": "a" * 64},
+            "a" * 64,
+            False,
+        ),
+        ([], "a" * 64, False),
+        (None, "a" * 64, False),
+    ],
+)
+def test_gateway_resource_labels_are_bound_to_exact_session(labels, digest, expected):
+    from satori.shade_docker_gateway import _owned_session_labels
+
+    assert _owned_session_labels(labels, digest) is expected
