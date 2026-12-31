@@ -86,7 +86,6 @@ jobs:
           python -c "import secrets; print(secrets.token_hex(32), end='')" > /tmp/shade-ci-token/control.token
           chmod 0400 /tmp/shade-ci-token/control.token
           sudo chown 10001:10001 /tmp/shade-ci-token /tmp/shade-ci-token/control.token
-          sudo -u '#10001' test -r /tmp/shade-ci-token/control.token
           docker run -d --name shade-browser-ci \
             --network satori_shade_session \
             --read-only \
@@ -108,7 +107,7 @@ jobs:
         run: |
           docker rm -f shade-browser-ci 2>/dev/null || true
           docker compose --profile shade-infra down --remove-orphans --timeout 10 2>/dev/null || true
-          rm -rf /tmp/shade-ci-token
+          sudo rm -rf /tmp/shade-ci-token
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
       - name: Start database
