@@ -606,3 +606,31 @@ async def test_docker_container_inventory_requires_canonical_running_status(engi
     managed = await engine.list_managed()
     assert len(managed) == 1
     assert managed[0].browser_running is False
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_non_object_rows(engine):
+    engine._client.response = FakeResponse(200, ["unexpected"])
+    with pytest.raises(DockerEngineError, match="invalid container inventory row"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_rejects_non_object_labels(engine):
+    engine._client.response = FakeResponse(200, [{"Labels": None}])
+    with pytest.raises(DockerEngineError, match="invalid container labels"):
+        await engine.list_managed()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_rejects_non_object_rows(engine):
+    engine._client.response = FakeResponse(200, ["unexpected"])
+    with pytest.raises(DockerEngineError, match="invalid network inventory row"):
+        await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_rejects_non_object_labels(engine):
+    engine._client.response = FakeResponse(200, [{"Labels": None}])
+    with pytest.raises(DockerEngineError, match="invalid network labels"):
+        await engine.list_managed_networks()
