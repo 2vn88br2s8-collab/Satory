@@ -40,6 +40,7 @@ The gateway listens only on the dedicated internal `shade_gateway` network share
 2. The Docker gateway's HTTP response stream is fenced; Docker protocol upgrades/hijacked connections are explicitly rejected. If future browser features require upgraded streams, implement and test a full-duplex bridge before enabling them.
 3. The controller's process lease is intentionally single-writer. Keep exactly one controller replica; a second instance must fail to acquire the Redis lease.
 4. Validate the exact branch head with all CI jobs, then run a real Docker integration test covering provisioning, browser exec streaming, identity rotation, revoke, janitor cleanup, gateway restart and Redis outage.
+   CI now also runs `scripts/verify-shade-redis-fencing.py` against an ephemeral real Redis server to verify atomic single-writer acquisition, active-operation drain, monotonic epoch increments and stale-release protection. This is a Redis behavior check, not a failover/consensus guarantee.
 5. Exercise controller lease loss and gateway process termination with real Docker/Redis. Confirm stale operations stop and successor admission waits for active streams or bounded expiry.
 6. Do not treat a green unit/Compose check as a production deployment or live Tor egress validation.
 
