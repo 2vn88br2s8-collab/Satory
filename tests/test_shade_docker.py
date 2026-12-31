@@ -687,3 +687,17 @@ async def test_secret_upload_failure_after_container_start_fails_closed(engine):
     with pytest.raises(DockerEngineError, match="secret injection failed"):
         await engine.start_browser("shade-browser-fail")
     assert "shade-browser-fail" not in engine._pending_secrets
+
+
+@pytest.mark.asyncio
+async def test_container_start_failure_discards_pending_secret(engine):
+    digest = "d" * 64
+    await engine.create_browser(
+        "shade-browser-start-fail", "satori-shade-browser:test", "shade-session",
+        {"io.satori.shade.session": digest},
+        memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
+    )
+    engine._client.response = FakeResponse(500, {"message": "start failed"})
+    with pytest.raises(DockerEngineError):
+        await engine.start_browser("shade-browser-start-fail")
+    assert "shade-browser-start-fail" not in engine._pending_secrets
