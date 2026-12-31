@@ -10,6 +10,7 @@ services:
     environment:
       SATORI_SHADE_NAMESPACE: ${SATORI_SHADE_NAMESPACE:-default}
       SATORI_SHADE_CONTROL_SECRET: ${SATORI_SHADE_CONTROL_SECRET:?Set SATORI_SHADE_CONTROL_SECRET}
+      SATORI_SHADE_CONTROL_URL: http://shade-controller:8081
     depends_on:
       shade-controller:
         condition: service_healthy
