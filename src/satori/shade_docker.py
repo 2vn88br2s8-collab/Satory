@@ -10,7 +10,12 @@ from urllib.parse import quote
 
 import httpx
 
-from satori.shade_runtime import ManagedNetwork, ManagedRuntime, ShadeRuntimeError
+from satori.shade_runtime import (
+    ManagedNetwork,
+    ManagedRuntime,
+    ShadeRuntimeError,
+    ShadeSubnetConflictError,
+)
 
 _SESSION = "io.satori.shade.session"
 
@@ -109,7 +114,26 @@ class ShadeDockerEngine:
         }
         if subnet:
             payload["IPAM"] = {"Driver": "default", "Config": [{"Subnet": subnet}]}
-        await self._request("POST", "/networks/create", expected={201}, json=payload)
+        try:
+            response = await self._client.request(
+                "POST", f"/{self._api_version}/networks/create", json=payload
+            )
+        except httpx.HTTPError as exc:
+            raise DockerEngineError("Docker Engine is unavailable") from exc
+        if response.status_code == 409:
+            try:
+                detail = response.json().get("message", "")
+            except (AttributeError, ValueError):
+                detail = ""
+            if isinstance(detail, str) and "pool overlaps" in detail.lower():
+                raise ShadeSubnetConflictError(
+                    "Shade session subnet overlaps an existing Docker network"
+                )
+            raise DockerEngineError("Docker network creation conflict")
+        if response.status_code != 201:
+            raise DockerEngineError(
+                f"Docker Engine operation failed with HTTP {response.status_code}"
+            )
 
     async def create_gateway(self, name: str, image: str, egress_network: str,
                              subnet: str, labels: dict[str, str], *,
