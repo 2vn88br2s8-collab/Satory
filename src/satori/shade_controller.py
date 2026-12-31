@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_docker_gateway import shade_docker_fencing_context
 from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
 from satori.shadow_redis import (
     RedisShadowSessionBroker,
@@ -94,9 +96,12 @@ class ShadeSessionController:
                                 await asyncio.to_thread(self._broker.validate, token)
 
                             await assert_owned()
-                            runtime = await self._orchestrator.start(
-                                token, session.expires_at, assert_owned=assert_owned
-                            )
+                            with shade_docker_fencing_context(
+                                lease, session_lease, hashlib.sha256(token.encode("ascii")).hexdigest()
+                            ):
+                                runtime = await self._orchestrator.start(
+                                    token, session.expires_at, assert_owned=assert_owned
+                                )
                             await assert_owned()
                     except BaseException as exc:
                         # The token is never returned unless provisioning succeeds.
@@ -156,10 +161,14 @@ class ShadeSessionController:
                                     await asyncio.to_thread(self._broker.validate, new_token)
 
                                 await assert_owned()
-                                runtime = await self._orchestrator.replace_identity(
-                                    old_token, new_token, session.expires_at,
-                                    assert_owned=assert_owned,
-                                )
+                                with shade_docker_fencing_context(
+                                    lease, old_session_lease,
+                                    hashlib.sha256(old_token.encode("ascii")).hexdigest(),
+                                ):
+                                    runtime = await self._orchestrator.replace_identity(
+                                        old_token, new_token, session.expires_at,
+                                        assert_owned=assert_owned,
+                                    )
                                 await assert_owned()
                         except BaseException as exc:
                             try:
@@ -260,9 +269,13 @@ class ShadeSessionController:
                             return False
                         try:
                             await assert_owned()
-                            await self._orchestrator.stop(
-                                token, assert_owned=assert_owned
-                            )
+                            with shade_docker_fencing_context(
+                                lease, session_lease,
+                                hashlib.sha256(token.encode("ascii")).hexdigest(),
+                            ):
+                                await self._orchestrator.stop(
+                                    token, assert_owned=assert_owned
+                                )
                             await assert_owned()
                         except Exception as exc:
                             raise ShadeControllerError(
