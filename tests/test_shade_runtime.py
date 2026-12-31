@@ -58,7 +58,9 @@ class FakeEngine:
         assert name in self.gateways
         self.started.append(("gateway", name))
 
-    async def wait_gateway_ready(self, name):
+    async def wait_gateway_ready(self, name, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         assert name in self.gateways
         self.started.append(("gateway-ready", name))
 
@@ -66,7 +68,9 @@ class FakeEngine:
         assert name in self.browsers
         self.started.append(("browser", name))
 
-    async def wait_browser_ready(self, name):
+    async def wait_browser_ready(self, name, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         assert name in self.browsers
         self.started.append(("browser-ready", name))
 
