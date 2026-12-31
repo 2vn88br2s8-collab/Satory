@@ -52,7 +52,7 @@ def peer_allowed(peer: str, cidr: str) -> bool:
 async def _read_socks_reply(reader: asyncio.StreamReader) -> bytes:
     head = await reader.readexactly(4)
     version, reply, reserved, atyp = head
-    if version != 5 or reserved != 0 or atyp not in {1, 3, 4}:
+    if version != 5 or reserved != 0 or atyp not in {1, 3, 4} or reply > 8:
         raise ValueError("invalid upstream SOCKS reply")
     if atyp == 1:
         address = await reader.readexactly(4)
@@ -60,6 +60,8 @@ async def _read_socks_reply(reader: asyncio.StreamReader) -> bytes:
         address = await reader.readexactly(16)
     else:
         length = (await reader.readexactly(1))[0]
+        if length == 0:
+            raise ValueError("invalid empty upstream SOCKS domain")
         address = bytes([length]) + await reader.readexactly(length)
     port = await reader.readexactly(2)
     return head + address + port
