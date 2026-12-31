@@ -46,6 +46,21 @@ _REVOKE_SCRIPT = """
 return redis.call('ZREM', KEYS[1], ARGV[1])
 """
 
+_IS_ACTIVE_DIGEST_SCRIPT = """
+local key = KEYS[1]
+local expiry = redis.call('ZSCORE', key, ARGV[1])
+if not expiry then
+  return 0
+end
+local parts = redis.call('TIME')
+local now = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
+if tonumber(expiry) <= now then
+  redis.call('ZREM', key, ARGV[1])
+  return 0
+end
+return 1
+"""
+
 _ROTATE_SCRIPT = """
 local key = KEYS[1]
 local old_digest = ARGV[1]
@@ -282,6 +297,18 @@ class RedisShadowSessionBroker:
             if expiry > 0:
                 return new_token, ShadowSession(expires_at=expiry / 1000)
         raise ShadowSessionError("Unable to allocate a unique replacement capability")
+
+    def is_digest_active(self, digest: str) -> bool:
+        """Check runtime ownership using only a Docker-stored SHA-256 digest."""
+        if (
+            not isinstance(digest, str)
+            or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise ShadowSessionError("Invalid Shade session digest")
+        return bool(
+            self._client.eval(_IS_ACTIVE_DIGEST_SCRIPT, 1, self._key, digest)
+        )
 
     def ping(self) -> bool:
         """Expose connectivity for readiness checks; never fall back locally."""
