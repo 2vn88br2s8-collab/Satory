@@ -1,4 +1,8 @@
-from satori.shade_socks_guard import peer_allowed, valid_onion_target
+from satori.shade_socks_guard import (
+    peer_allowed,
+    valid_onion_target,
+    validate_session_cidr,
+)
 
 VALID_ONION = "a" * 56 + ".onion"
 
@@ -41,3 +45,20 @@ def test_guard_uses_the_generated_volatile_tor_configuration():
     source = inspect.getsource(guard.main)
     assert 'os.environ.get("SHADE_TORRC_PATH", "/etc/tor/torrc")' in source
     assert '"tor", "-f", torrc_path' in source
+
+
+
+def test_guard_validates_canonical_private_ipv4_session_subnets():
+    assert str(validate_session_cidr("172.30.80.0/28")) == "172.30.80.0/28"
+    for cidr in (
+        "",
+        "172.30.80.1/28",
+        "172.30.80.0/27",
+        "8.8.8.0/28",
+        "2001:db8::/124",
+        "invalid",
+    ):
+        import pytest
+
+        with pytest.raises(ValueError):
+            validate_session_cidr(cidr)
