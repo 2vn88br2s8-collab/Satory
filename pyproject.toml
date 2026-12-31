@@ -29,6 +29,7 @@ dependencies = [
 satori-ingest-rss = "satori.ingestion.cli:main"
 satori-worker = "satori.ingestion.worker:main"
 satori-source = "satori.ingestion.registry_cli:main"
+satori-shade-controller = "satori.shade_controller_server:main"
 
 [project.optional-dependencies]
 dev = [
