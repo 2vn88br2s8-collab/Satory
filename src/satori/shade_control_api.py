@@ -8,8 +8,8 @@ from __future__ import annotations
 import hmac
 from typing import Annotated
 
-from pydantic import BaseModel, SecretStr
 from fastapi import APIRouter, Header, HTTPException, Response, status
+from pydantic import BaseModel, SecretStr
 
 from satori.shade_controller import ShadeControllerError, ShadeSessionController
 
