@@ -110,17 +110,21 @@ class FakeEngine:
                         "",
                         "",
                         float(labels["io.satori.shade.expires-at"]),
+                        True,
+                        True,
                     ),
                 )
                 if kind == "gateway":
                     grouped[digest] = ManagedRuntime(
                         item.session_digest, item.network_name, item.egress_network_name,
                         name, item.browser_name, item.expires_at,
+                        bool(resource.get("running", True)), item.browser_running,
                     )
                 else:
                     grouped[digest] = ManagedRuntime(
                         item.session_digest, item.network_name, item.egress_network_name,
                         item.gateway_name, name, item.expires_at,
+                        item.browser_running, bool(resource.get("running", True)),
                     )
         return list(grouped.values())
 
@@ -384,6 +388,20 @@ async def test_runtime_cleanup_removes_active_but_incomplete_browser_after_crash
         "mounts": [],
         "ports": [],
     }
+
+    assert await orchestrator.cleanup_incomplete() == 1
+    assert engine.browsers == {}
+    assert engine.gateways == {}
+    assert engine.networks == {}
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_dead_gateway_even_with_active_browser():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("dead-gateway", 1900.0)
+    engine.gateways[runtime.gateway_name]["running"] = False
 
     assert await orchestrator.cleanup_incomplete() == 1
     assert engine.browsers == {}
