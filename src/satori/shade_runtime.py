@@ -280,7 +280,7 @@ class ShadeSessionOrchestrator:
                         pass
                     if assert_owned is not None:
                         await assert_owned()
-                if isinstance(exc, asyncio.CancelledError):
+                if isinstance(exc, (asyncio.CancelledError, ShadeRuntimeError)):
                     raise
                 raise ShadeRuntimeError("Shade session provisioning failed") from exc
 
