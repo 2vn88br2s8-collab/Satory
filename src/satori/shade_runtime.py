@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_docker_gateway import shade_docker_fencing_context
 from satori.shade_tor_config import build_tor_transport_directives
 
 _MANAGED = "io.satori.shade.managed"
@@ -21,7 +22,8 @@ _POOL = ipaddress.ip_network("172.30.0.0/16")
 
 @asynccontextmanager
 async def _session_cleanup_guard(
-    provider: Callable[[str], object] | None, digest: str
+    provider: Callable[[str], object] | None, digest: str,
+    controller_lease: object | None = None,
 ):
     """Fence cleanup against browser calls using the same session lease."""
     if provider is None:
@@ -30,7 +32,11 @@ async def _session_cleanup_guard(
     lease = provider(digest)
     async with lease:
         await lease.assert_owned()
-        yield
+        if controller_lease is None:
+            yield
+        else:
+            with shade_docker_fencing_context(controller_lease, lease, digest):
+                yield
         await lease.assert_owned()
 
 
@@ -442,6 +448,7 @@ class ShadeSessionOrchestrator:
         self, is_digest_active: Callable[[str], bool] | None = None, *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
         session_lease_provider: Callable[[str], object] | None = None,
+        controller_lease: object | None = None,
     ) -> int:
         """Remove expired runtimes using Redis server time when a validator is supplied."""
         async with self._start_lock:
@@ -469,7 +476,7 @@ class ShadeSessionOrchestrator:
                     await assert_owned()
                 try:
                     async with _session_cleanup_guard(
-                        session_lease_provider, runtime.session_digest
+                        session_lease_provider, runtime.session_digest, controller_lease
                     ):
                         if assert_owned is not None:
                             await assert_owned()
@@ -485,6 +492,7 @@ class ShadeSessionOrchestrator:
         *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
         session_lease_provider: Callable[[str], object] | None = None,
+        controller_lease: object | None = None,
     ) -> int:
         """Remove managed runtimes whose volatile Redis capability no longer exists."""
         async with self._start_lock:
@@ -522,6 +530,7 @@ class ShadeSessionOrchestrator:
         self, *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
         session_lease_provider: Callable[[str], object] | None = None,
+        controller_lease: object | None = None,
     ) -> int:
         """Remove partially provisioned runtimes left by a controller crash.
 
@@ -561,7 +570,9 @@ class ShadeSessionOrchestrator:
             return removed
 
     async def cleanup_orphan_networks(
-        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None,
+        session_lease_provider: Callable[[str], object] | None = None,
+        controller_lease: object | None = None,
     ) -> int:
         """Remove managed session networks left behind before any container existed."""
         async with self._start_lock:
@@ -585,7 +596,12 @@ class ShadeSessionOrchestrator:
                 if assert_owned is not None:
                     await assert_owned()
                 try:
-                    await self._engine.remove_network(network.network_id or network.name)
+                    async with _session_cleanup_guard(
+                        session_lease_provider, network.session_digest, controller_lease
+                    ):
+                        if assert_owned is not None:
+                            await assert_owned()
+                        await self._engine.remove_network(network.network_id or network.name)
                 except Exception:
                     # A partially-created/attached network is retried on the next pass.
                     continue
