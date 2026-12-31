@@ -31,7 +31,7 @@ async def test_janitor_runs_expired_and_orphan_cleanup():
     assert result.expired_runtimes_removed == 2
     assert result.orphan_networks_removed == 3
     assert orchestrator.calls == ["expired", "orphans"]
-    assert janitor.last_pass_failed is True
+    assert janitor.last_pass_failed is False
 
 
 @pytest.mark.asyncio
@@ -61,4 +61,4 @@ async def test_janitor_retries_after_transient_failure():
     with pytest.raises(RuntimeError):
         await janitor.run_once()
 
-    assert janitor.last_pass_failed is False
+    assert janitor.last_pass_failed is True
