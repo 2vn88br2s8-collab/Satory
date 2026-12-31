@@ -51,15 +51,22 @@ class ShadeRuntimeJanitor:
         try:
             async with self._lease_provider() as lease:
                 await lease.assert_owned()
-                incomplete = await self._orchestrator.cleanup_incomplete()
-                await lease.assert_owned()
-                expired = await self._orchestrator.cleanup_expired()
-                await lease.assert_owned()
-                inactive = await self._orchestrator.cleanup_inactive(
-                    self._is_digest_active
+                incomplete = await self._orchestrator.cleanup_incomplete(
+                    assert_owned=lease.assert_owned
                 )
                 await lease.assert_owned()
-                orphans = await self._orchestrator.cleanup_orphan_networks()
+                expired = await self._orchestrator.cleanup_expired(
+                    assert_owned=lease.assert_owned
+                )
+                await lease.assert_owned()
+                inactive = await self._orchestrator.cleanup_inactive(
+                    self._is_digest_active,
+                    assert_owned=lease.assert_owned,
+                )
+                await lease.assert_owned()
+                orphans = await self._orchestrator.cleanup_orphan_networks(
+                    assert_owned=lease.assert_owned
+                )
                 await lease.assert_owned()
         except Exception:
             self.last_pass_failed = True
