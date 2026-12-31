@@ -79,6 +79,26 @@ def shade_docker_fencing_context(
         _FENCING_CONTEXT.reset(token)
 
 
+_SESSION_FENCING_CONTEXT: contextvars.ContextVar[tuple[str, str] | None] = (
+    contextvars.ContextVar("shade_docker_session_fencing_context", default=None)
+)
+
+
+@contextmanager
+def shade_docker_session_context(session_lease: object, session_digest: str):
+    """Bind a per-session lease for browser relay calls that do not mutate runtime topology."""
+    value = getattr(session_lease, "lease_value", None)
+    if not isinstance(value, str):
+        raise RuntimeError("Shade session fencing lease is not active")
+    if not _DIGEST.fullmatch(session_digest):
+        raise RuntimeError("Shade session digest is invalid")
+    token = _SESSION_FENCING_CONTEXT.set((value, session_digest))
+    try:
+        yield
+    finally:
+        _SESSION_FENCING_CONTEXT.reset(token)
+
+
 class ShadeDockerGatewayClient:
     """HTTPX-compatible Docker adapter that sends all Engine calls through the gateway."""
 
@@ -133,6 +153,37 @@ class ShadeDockerGatewayClient:
     def stream(self, method: str, path: str, **kwargs):
         endpoint, args = self._gateway_args(path, **kwargs)
         return self._client.stream(method, endpoint, **args)
+
+
+    async def browser_relay(
+        self, container_id: str, method: str, path: str,
+        payload: dict | None = None,
+    ) -> dict:
+        fencing = _SESSION_FENCING_CONTEXT.get()
+        if fencing is None:
+            raise RuntimeError("Browser relay has no active session fencing context")
+        session_lease, digest = fencing
+        response = await self._client.post(
+            "/v1/browser/relay",
+            json={
+                "container_id": container_id,
+                "method": method,
+                "path": path,
+                "payload": payload,
+            },
+            headers={
+                "X-Shade-Gateway-Token": self._secret,
+                "X-Shade-Session-Lease": session_lease,
+                "X-Shade-Session-Digest": digest,
+            },
+            timeout=httpx.Timeout(30.0, connect=2.0),
+        )
+        if response.status_code != 200:
+            raise RuntimeError("Shade browser relay rejected operation")
+        data = response.json()
+        if not isinstance(data, dict):
+            raise RuntimeError("Shade browser relay returned invalid data")
+        return data
 
     async def ping(self) -> bool:
         response = await self._client.get("/health/ready")
