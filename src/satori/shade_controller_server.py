@@ -45,15 +45,15 @@ def create_shade_controller_app(
         )
         if any(
             not isinstance(image, str)
-            or not re.fullmatch(r"[^\\s@]+@sha256:[0-9a-f]{64}", image)
+            or not re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", image)
             for image in images
         ):
             raise ValueError("production Shade images must use immutable sha256 digests")
         gateway_url = config.shade_docker_gateway_url
+        if not gateway_url or not config.shade_docker_gateway_secret:
+            raise ValueError("production Shade controller requires the Docker fencing gateway")
         if not isinstance(gateway_url, str) or not gateway_url.startswith("https://"):
             raise ValueError("production Shade controller requires an HTTPS Docker gateway")
-        if not config.shade_docker_gateway_secret:
-            raise ValueError("production Shade controller requires the Docker fencing gateway")
         if not all((
             config.shade_docker_gateway_ca_file,
             config.shade_docker_gateway_client_cert_file,
