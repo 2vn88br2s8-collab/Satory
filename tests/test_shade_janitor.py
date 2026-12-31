@@ -172,3 +172,28 @@ async def test_janitor_checks_lease_before_mutating_incomplete_runtime_state():
 
     assert orchestrator.calls == []
     assert janitor.last_pass_failed is True
+
+
+@pytest.mark.asyncio
+async def test_session_cleanup_guard_binds_exact_controller_and_session_leases():
+    from satori.shade_docker_gateway import _FENCING_CONTEXT
+    from satori.shade_runtime import _session_cleanup_guard
+
+    class FencedLease(FakeLease):
+        def __init__(self, value):
+            self.lease_value = value
+
+    controller = FencedLease("controller-capability:17")
+    session = FencedLease("session-capability:29")
+    digest = "d" * 64
+
+    async with _session_cleanup_guard(
+        lambda _digest: session, digest, controller
+    ):
+        assert _FENCING_CONTEXT.get() == (
+            "controller-capability:17",
+            "session-capability:29",
+            digest,
+        )
+
+    assert _FENCING_CONTEXT.get() is None
