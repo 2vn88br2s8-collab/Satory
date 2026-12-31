@@ -265,6 +265,13 @@ def _filter_owned_listing(payload: object, session_digest: str) -> list[dict]:
         if isinstance(item, dict) and _owned_session_labels(item.get("Labels"), session_digest)
     ]
 
+def _system_inventory_route_allowed(method: str, path: str, session_digest: str) -> bool:
+    """Reserve the zero digest for controller-fenced, read-only janitor inventory."""
+    if session_digest != "0" * 64:
+        return True
+    return method == "GET" and path in {"/containers/json", "/networks"}
+
+
 def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict]:
     """Return only strictly named, labelled Shade resources for janitor inventory."""
     if not isinstance(payload, list) or resource_kind not in {"container", "network"}:
@@ -283,7 +290,7 @@ def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict
         kind = labels.get("io.satori.shade.kind")
         if (
             not isinstance(digest, str) or not _DIGEST.fullmatch(digest)
-            or kind not in expected_kinds
+            or not isinstance(kind, str) or kind not in expected_kinds
         ):
             continue
         suffix = digest[:24]
@@ -907,8 +914,8 @@ def create_shade_docker_gateway_app(
             route_path = target_parts.path
             route_query = parse_qs(target_parts.query, keep_blank_values=True)
             inventory_request = x_shade_session_digest == "0" * 64
-            if inventory_request and not (
-                request.method == "GET" and route_path in {"/containers/json", "/networks"}
+            if not _system_inventory_route_allowed(
+                request.method, route_path, x_shade_session_digest
             ):
                 raise HTTPException(403, "System inventory lease is read-only")
             if route_path == "/containers/create":
