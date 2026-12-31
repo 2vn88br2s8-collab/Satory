@@ -452,6 +452,34 @@ async def test_orphan_network_cleanup_reports_failed_network_removal():
 
 
 @pytest.mark.asyncio
+async def test_orphan_cleanup_propagates_gateway_fencing_rejection():
+    class FencedEngine(FakeEngine):
+        async def remove_network(self, name):
+            self.network_remove_requests.append(name)
+            raise ShadeRuntimeLeaseError("gateway fencing lease rejected")
+
+    engine = FencedEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digest = "9" * 64
+    name = "satori-shade-net-" + digest[:24]
+    engine.networks[name] = {
+        "subnet": "172.30.51.0/28",
+        "labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": digest,
+            "io.satori.shade.expires-at": "1900",
+            "io.satori.shade.kind": "session",
+        },
+        "internal": True,
+    }
+
+    with pytest.raises(ShadeRuntimeLeaseError, match="gateway fencing lease rejected"):
+        await orchestrator.cleanup_orphan_networks()
+
+    assert name in engine.networks
+
+
+@pytest.mark.asyncio
 async def test_expired_cleanup_continues_after_one_runtime_fails():
     class SelectiveFailureEngine(FakeEngine):
         def __init__(self):
