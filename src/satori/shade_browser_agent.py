@@ -341,7 +341,7 @@ async def close_tab(target_id: str):
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8765, access_log=False, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, log_level="warning")
 
 
 if __name__ == "__main__":
