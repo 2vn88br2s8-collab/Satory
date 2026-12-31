@@ -448,7 +448,10 @@ class ShadeDockerEngine:
             if name != expected_prefix + suffix:
                 continue
             container_id = row.get("Id")
-            if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+            if (
+                not isinstance(container_id, str)
+                or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+            ):
                 continue
             item = grouped.get(digest)
             if item is None:
