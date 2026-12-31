@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from satori.shade_runtime import (
+    ManagedNetwork,
     ManagedRuntime,
     ShadeRuntimeCapacityError,
     ShadeRuntimeError,
@@ -79,6 +80,19 @@ class FakeEngine:
             raise RuntimeError("gateway still attached")
         self.networks.pop(name, None)
         self.removed.append(("network", name))
+
+    async def list_managed_networks(self):
+        result = []
+        for name, network in self.networks.items():
+            labels = network["labels"]
+            if labels.get("io.satori.shade.managed") != "true":
+                continue
+            result.append(ManagedNetwork(
+                labels["io.satori.shade.session"], name,
+                labels["io.satori.shade.kind"],
+                float(labels["io.satori.shade.expires-at"]),
+            ))
+        return result
 
     async def list_managed(self):
         result = []
@@ -221,3 +235,33 @@ async def test_runtime_assigns_distinct_subnets_to_distinct_capabilities():
     first = await orchestrator.start("capability-a", 1900.0)
     second = await orchestrator.start("capability-b", 1900.0)
     assert first.subnet != second.subnet
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_orphan_networks_without_containers():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digest = "a" * 64
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+        "io.satori.shade.kind": "session",
+    }
+    name = "satori-shade-net-" + digest[:24]
+    engine.networks[name] = {"subnet": "172.30.10.0/28", "labels": labels, "internal": True}
+
+    assert await orchestrator.cleanup_orphan_networks() == 1
+    assert name not in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_keeps_networks_for_live_managed_runtime():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    live = await orchestrator.start("live", 1900.0)
+
+    assert await orchestrator.cleanup_orphan_networks() == 0
+    assert live.network_name in engine.networks
+    assert live.egress_network_name in engine.networks
