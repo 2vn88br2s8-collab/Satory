@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
     redis_url: str | None = None
+    shade_control_url: str | None = None
+    shade_control_secret: SecretStr | None = None
+    shade_control_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
     cors_allowed_origins: list[str] = Field(default_factory=list)
     osm_rate_limit_requests: int = Field(default=60, ge=1, le=10_000)
     osm_rate_limit_window_seconds: float = Field(default=60.0, gt=0, le=3600)
