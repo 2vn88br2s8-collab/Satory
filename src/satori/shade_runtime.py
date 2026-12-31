@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 import ipaddress
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -226,22 +226,35 @@ class ShadeSessionOrchestrator:
             "no free isolated subnet was available for the Shade session"
         ) from last_error
 
-    async def _remove(self, runtime: ManagedRuntime) -> None:
+    async def _remove(
+        self,
+        runtime: ManagedRuntime,
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         failures = 0
         # Continue after individual failures: a failed browser stop must not prevent
         # attempting gateway teardown and network cleanup. A later janitor pass retries.
         for name in (runtime.browser_name, runtime.gateway_name):
             if name:
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
                     await self._engine.remove_container(name)
                 except Exception:
                     failures += 1
+                if assert_owned is not None:
+                    await assert_owned()
         for name in (runtime.network_name, runtime.egress_network_name):
             if name:
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
                     await self._engine.remove_network(name)
                 except Exception:
                     failures += 1
+                if assert_owned is not None:
+                    await assert_owned()
         if failures:
             raise ShadeRuntimeError("Shade runtime cleanup is incomplete")
 
@@ -296,7 +309,9 @@ class ShadeSessionOrchestrator:
             await self._remove(matches[0])
             return True
 
-    async def cleanup_expired(self) -> int:
+    async def cleanup_expired(
+        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+    ) -> int:
         """Remove expired container-backed runtimes; failures remain retryable."""
         async with self._start_lock:
             now = self._clock()
@@ -306,33 +321,44 @@ class ShadeSessionOrchestrator:
             ]
             removed = 0
             for runtime in expired:
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
-                    await self._remove(runtime)
+                    await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
             return removed
 
     async def cleanup_inactive(
-        self, is_digest_active: Callable[[str], bool]
+        self,
+        is_digest_active: Callable[[str], bool],
+        *,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
     ) -> int:
         """Remove managed runtimes whose volatile Redis capability no longer exists."""
         async with self._start_lock:
             removed = 0
             for runtime in await self._engine.list_managed():
+                if assert_owned is not None:
+                    await assert_owned()
                 active = await asyncio.to_thread(
                     is_digest_active, runtime.session_digest
                 )
                 if active:
                     continue
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
-                    await self._remove(runtime)
+                    await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
             return removed
 
-    async def cleanup_incomplete(self) -> int:
+    async def cleanup_incomplete(
+        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+    ) -> int:
         """Remove partially provisioned runtimes left by a controller crash.
 
         A complete session always has exactly one browser and one Tor gateway.
@@ -351,30 +377,45 @@ class ShadeSessionOrchestrator:
             ]
             removed = 0
             for runtime in incomplete:
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
-                    await self._remove(runtime)
+                    await self._remove(runtime, assert_owned=assert_owned)
                 except ShadeRuntimeError:
                     continue
                 removed += 1
             return removed
 
-    async def cleanup_orphan_networks(self) -> int:
+    async def cleanup_orphan_networks(
+        self, *, assert_owned: Callable[[], Awaitable[None]] | None = None
+    ) -> int:
         """Remove managed session networks left behind before any container existed."""
         async with self._start_lock:
             list_networks = getattr(self._engine, "list_managed_networks", None)
             if not callable(list_networks):
                 return 0
+            if assert_owned is not None:
+                await assert_owned()
             active = {
                 item.session_digest for item in await self._engine.list_managed()
             }
+            if assert_owned is not None:
+                await assert_owned()
+            networks = await list_networks()
+            if assert_owned is not None:
+                await assert_owned()
             removed = 0
-            for network in await list_networks():
+            for network in networks:
                 if network.session_digest in active:
                     continue
+                if assert_owned is not None:
+                    await assert_owned()
                 try:
                     await self._engine.remove_network(network.name)
                 except Exception:
                     # A partially-created/attached network is retried on the next pass.
                     continue
+                if assert_owned is not None:
+                    await assert_owned()
                 removed += 1
             return removed
