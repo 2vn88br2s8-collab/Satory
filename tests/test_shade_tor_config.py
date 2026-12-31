@@ -171,3 +171,22 @@ def test_tor_entrypoint_rejects_bridge_symlink(tmp_path, monkeypatch):
 
     with pytest.raises(OSError):
         module._read_bridge_lines(module._BRIDGE_FILE)
+
+
+def test_tor_entrypoint_waits_for_complete_bridge_archive_write(tmp_path, monkeypatch):
+    import stat
+    from types import SimpleNamespace
+
+    module = _load_tor_entrypoint(monkeypatch)
+    module._BRIDGE_FILE = tmp_path / "bridges"
+    module._BRIDGE_FILE.write_text("Bridge snowflake 198.51.100.11:443", encoding="ascii")
+    module._BRIDGE_FILE.chmod(0o444)
+    monkeypatch.setattr(
+        module.os,
+        "fstat",
+        lambda descriptor: SimpleNamespace(
+            st_mode=stat.S_IFREG | 0o444, st_uid=0,
+            st_size=len("Bridge snowflake 198.51.100.11:443"),
+        ),
+    )
+    assert module._read_bridge_lines(module._BRIDGE_FILE) == ()
