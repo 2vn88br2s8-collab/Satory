@@ -84,7 +84,11 @@ return expiry
 """
 
 _LEASE_ACQUIRE_SCRIPT = """
-if redis.call('EXISTS', KEYS[1]) == 1 then
+-- A successor may not acquire a lease while a Docker request admitted under
+-- the previous lease is still active. Expired operation records are pruned;
+-- the gateway enforces a shorter hard request deadline than this grace window.
+redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', redis.call('TIME')[1] * 1000)
+if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('ZCARD', KEYS[3]) > 0 then
   return {0, 0}
 end
 local epoch = redis.call('INCR', KEYS[2])
@@ -116,6 +120,24 @@ if ttl < tonumber(ARGV[2]) then
   return 0
 end
 return 1
+"""
+
+_DOCKER_OPERATION_BEGIN_SCRIPT = """
+-- Admission is atomic with lease ownership validation. The sorted-set entry
+-- pins this fencing domain until the complete upstream Docker response drains.
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+local parts = redis.call('TIME')
+local now = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
+redis.call('ZADD', KEYS[2], 'NX', now + tonumber(ARGV[3]), ARGV[2])
+redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]) + 30000)
+return 1
+"""
+
+_DOCKER_OPERATION_END_SCRIPT = """
+return redis.call('ZREM', KEYS[2], ARGV[1])
 """
 
 
@@ -193,9 +215,10 @@ class RedisShadeControllerLease:
             acquire_task = asyncio.create_task(asyncio.to_thread(
                 self._client.eval,
                 _LEASE_ACQUIRE_SCRIPT,
-                2,
+                3,
                 self._key,
                 self._fence_key,
+                self._key + ":docker-active",
                 self._token,
                 self._ttl_ms,
             ))
@@ -259,6 +282,56 @@ class RedisShadeControllerLease:
         if not owned:
             self._lost.set()
             raise ShadeControllerLeaseError("Shade controller lease was lost")
+
+    async def begin_docker_operation(
+        self, operation_id: str, *, max_duration_ms: int = 120_000
+    ) -> bool:
+        """Atomically admit one bounded Docker request under this exact lease.
+
+        The gateway must keep this operation registered until the entire Docker
+        response/exec stream has drained, then call end_docker_operation. The
+        successor lease acquisition script refuses to proceed while registrations
+        remain. This is the Redis admission primitive, not a complete gateway.
+        """
+        if (
+            not isinstance(operation_id, str)
+            or not 16 <= len(operation_id) <= 128
+            or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in operation_id)
+        ):
+            raise ValueError("invalid Docker operation identity")
+        if not 1_000 <= max_duration_ms <= 300_000:
+            raise ValueError("Docker operation duration is outside the allowed range")
+        if self._lost.is_set() or self._lease_value is None:
+            return False
+        admitted = await asyncio.to_thread(
+            self._client.eval,
+            _DOCKER_OPERATION_BEGIN_SCRIPT,
+            2,
+            self._key,
+            self._key + ":docker-active",
+            self._lease_value,
+            operation_id,
+            max_duration_ms,
+        )
+        return bool(admitted)
+
+    async def end_docker_operation(self, operation_id: str) -> bool:
+        """Release a gateway operation registration after its full response drains."""
+        if (
+            not isinstance(operation_id, str)
+            or not 16 <= len(operation_id) <= 128
+            or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in operation_id)
+        ):
+            raise ValueError("invalid Docker operation identity")
+        released = await asyncio.to_thread(
+            self._client.eval,
+            _DOCKER_OPERATION_END_SCRIPT,
+            2,
+            self._key,
+            self._key + ":docker-active",
+            operation_id,
+        )
+        return bool(released)
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         try:
