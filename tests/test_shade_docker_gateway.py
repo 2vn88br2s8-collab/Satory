@@ -983,3 +983,35 @@ def test_gateway_system_inventory_rejects_unknown_resource_kind():
 
     with pytest.raises(ValueError, match="inventory is invalid"):
         _filter_managed_listing([], resource_kind="anything")
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "digest", "expected"),
+    [
+        ("GET", "/containers/json", "0" * 64, True),
+        ("GET", "/networks", "0" * 64, True),
+        ("POST", "/containers/create", "0" * 64, False),
+        ("DELETE", "/containers/abcdefabcdef", "0" * 64, False),
+        ("POST", "/networks/create", "0" * 64, False),
+        ("POST", "/v1/browser/relay", "0" * 64, False),
+        ("POST", "/containers/create", "a" * 64, True),
+    ],
+)
+def test_gateway_system_inventory_lease_is_read_only(method, path, digest, expected):
+    from satori.shade_docker_gateway import _system_inventory_route_allowed
+
+    assert _system_inventory_route_allowed(method, path, digest) is expected
+
+
+def test_gateway_system_inventory_filter_rejects_unhashable_resource_kind_label():
+    from satori.shade_docker_gateway import _filter_managed_listing
+
+    item = {
+        "Names": ["/satori-shade-browser-" + "a" * 24],
+        "Labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": "a" * 64,
+            "io.satori.shade.kind": ["browser"],
+        },
+    }
+    assert _filter_managed_listing([item], resource_kind="container") == []
