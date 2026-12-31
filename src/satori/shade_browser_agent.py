@@ -44,6 +44,11 @@ def _read_token() -> str:
                     raise RuntimeError("Shade browser control token file is not regular")
                 if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
                     raise RuntimeError("Shade browser control token permissions are invalid")
+                if metadata.st_size != 64:
+                    if metadata.st_size > 64 or time.monotonic() >= deadline:
+                        raise RuntimeError("Shade browser control token is invalid")
+                    time.sleep(0.05)
+                    continue
                 raw = token_file.read(66)
         except RuntimeError:
             raise
