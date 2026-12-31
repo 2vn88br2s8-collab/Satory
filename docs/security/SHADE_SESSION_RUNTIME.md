@@ -128,3 +128,38 @@ against a real Docker environment.
   race a live provisioning operation.
 - Recovery remains best-effort and requires deployment as a private worker with
   Docker access. No service entrypoint or Compose deployment is enabled yet.
+
+
+## Public API integration and private controller service — 31 December 2026
+
+- Added `ShadeControlClient`, an HTTPX client for the private controller. It requires
+  HTTPS (plain HTTP is accepted only for loopback development), verifies TLS using
+  the system trust store, disables redirects and ambient proxy settings, bounds
+  request timeouts, and never retries non-idempotent session mutations.
+- Capabilities are sent in JSON request bodies, never in URLs. The client validates
+  returned capability format and finite expiry values before the public API sets a
+  cookie.
+- Public `/api/v1/shade/session` create, `/session/identity` New Identity and
+  `DELETE /session` revoke routes now call the private controller. The public API
+  uses Redis only to validate the HttpOnly cookie for status; it no longer creates
+  or revokes runtime capabilities directly.
+- The public API mounts Shade routes only when shared Redis and both private
+  controller URL and 256-bit bearer secret are configured. Readiness fails if the
+  private controller is unavailable. The API process has no Docker client or socket.
+- Added standalone `satori-shade-controller` service factory/entrypoint. It owns
+  the Docker Engine adapter, capability broker, session orchestrator and leased
+  janitor. Its readiness endpoint checks Redis and Docker; its janitor runs under
+  the same Redis lease as lifecycle mutations.
+- The private controller must be deployed behind private TLS/mTLS ingress with
+  network access limited to the public API. The bearer secret belongs in a secret
+  manager. The controller process alone receives narrowly scoped host access to
+  the Docker socket; Docker socket access is effectively host-administrative.
+- Added configuration validation, Compose pass-through for public API settings,
+  environment examples, and tests for client auth, request-body handling, redirects,
+  response validation, cookie rotation/revocation, controller startup and readiness.
+- **Not production-ready yet:** no controller deployment profile or TLS ingress
+  configuration is enabled; no browser image/remote rendering transport exists.
+  Configure fixed immutable image digests and deploy the controller separately
+  before setting the public API's `SATORI_SHADE_CONTROL_URL` and
+  `SATORI_SHADE_CONTROL_SECRET`. Keep the endpoint private; do not publish port
+  8081. Real Docker and browser tests remain mandatory.
