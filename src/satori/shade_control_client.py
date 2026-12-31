@@ -5,8 +5,8 @@ verified by httpx, and mutation requests are never automatically retried.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import httpx
@@ -36,7 +36,7 @@ class ShadeControlClient:
             "localhost", "127.0.0.1", "::1"
         }
         if (
-            parsed.scheme != "https" and not local_http
+            (parsed.scheme != "https" and not local_http)
             or not parsed.hostname
             or parsed.username is not None
             or parsed.password is not None
@@ -83,12 +83,15 @@ class ShadeControlClient:
             expires_at = float(payload["expires_at"])
         except (ValueError, TypeError, KeyError) as exc:
             raise ShadeControlClientError("Shade controller returned an invalid response") from exc
+        allowed_chars = (
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        )
         if (
             not isinstance(capability, str)
             or not 32 <= len(capability) <= 256
             or not math.isfinite(expires_at)
             or expires_at <= 0
-            or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in capability)
+            or any(char not in allowed_chars for char in capability)
         ):
             raise ShadeControlClientError("Shade controller returned an invalid response")
         return ShadeControlSession(capability, expires_at)
