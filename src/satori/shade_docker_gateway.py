@@ -7,11 +7,13 @@ alive until the complete upstream response body has been consumed.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import hmac
 import re
 import secrets
 import time
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from urllib.parse import unquote, urlsplit
 
 import httpx
@@ -45,6 +47,83 @@ _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,160}:[0-9]{1,20}$")
 _ALLOWED_QUERY = {"all", "filters", "limit", "since", "until", "size", "force", "v",
                   "path", "name", "detach", "tty", "stdout", "stderr", "stdin",
                   "stream", "logs", "follow", "tail", "timestamps", "details"}
+
+
+_FENCING_CONTEXT: contextvars.ContextVar[tuple[str, str, str] | None] = (
+    contextvars.ContextVar("shade_docker_fencing_context", default=None)
+)
+
+
+@contextmanager
+def shade_docker_fencing_context(
+    controller_lease: object, session_lease: object, session_digest: str
+):
+    """Bind exact live Redis leases to Docker calls in this async task context."""
+    controller_value = getattr(controller_lease, "lease_value", None)
+    session_value = getattr(session_lease, "lease_value", None)
+    if not isinstance(controller_value, str) or not isinstance(session_value, str):
+        raise RuntimeError("Shade fencing lease is not active")
+    if not _DIGEST.fullmatch(session_digest):
+        raise RuntimeError("Shade session digest is invalid")
+    token = _FENCING_CONTEXT.set((controller_value, session_value, session_digest))
+    try:
+        yield
+    finally:
+        _FENCING_CONTEXT.reset(token)
+
+
+class ShadeDockerGatewayClient:
+    """HTTPX-compatible Docker adapter that sends all Engine calls through the gateway."""
+
+    def __init__(
+        self, gateway_url: str, shared_secret: str, *, api_version: str = "v1.45",
+        timeout_seconds: float = 15.0,
+    ) -> None:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(gateway_url)
+        if (
+            parsed.scheme not in {"http", "https"} or not parsed.netloc
+            or parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment or not shared_secret or len(shared_secret) < 32
+        ):
+            raise ValueError("Shade Docker gateway configuration is invalid")
+        self._api_version = api_version
+        self._secret = shared_secret
+        self._client = httpx.AsyncClient(
+            base_url=gateway_url.rstrip("/") + "/",
+            timeout=httpx.Timeout(timeout_seconds, connect=2.0),
+            trust_env=False,
+            follow_redirects=False,
+        )
+
+    async def request(self, method: str, path: str, **kwargs):
+        parsed = urlsplit(path)
+        if parsed.scheme or parsed.netloc or parsed.fragment:
+            raise ValueError("Docker Engine path must be relative")
+        prefix = f"/{self._api_version}/"
+        if not parsed.path.startswith(prefix):
+            raise ValueError("Docker Engine API version is invalid")
+        target = parsed.path[len(prefix) - 1:] + (("?" + parsed.query) if parsed.query else "")
+        fencing = _FENCING_CONTEXT.get()
+        if fencing is None:
+            raise RuntimeError("Docker operation has no active fencing context")
+        controller, session, digest = fencing
+        headers = dict(kwargs.pop("headers", {}) or {})
+        headers.update({
+            "X-Shade-Docker-Target": target,
+            "X-Shade-Gateway-Token": self._secret,
+            "X-Shade-Controller-Lease": controller,
+            "X-Shade-Session-Lease": session,
+            "X-Shade-Session-Digest": digest,
+        })
+        return await self._client.request(method, "/v1/engine", headers=headers, **kwargs)
+
+    async def ping(self) -> bool:
+        response = await self._client.get("/health/ready")
+        return response.status_code == 200
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
 
 class GatewayConfigError(RuntimeError):
     pass
@@ -123,7 +202,7 @@ def create_shade_docker_gateway_app(
     max_operation_seconds: int = 120,
 ) -> FastAPI:
     """Create the isolated gateway. Never mount this app into the public API."""
-    if not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace):
+    if (not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace)):\n        raise GatewayConfigError("gateway Redis configuration is invalid")\n    if not isinstance(shared_secret, str) or len(shared_secret) < 32:
         raise GatewayConfigError("gateway Redis configuration is invalid")
     if not socket_path.startswith("/") or not re.fullmatch(r"v1\.\d+", api_version):
         raise GatewayConfigError("gateway Docker configuration is invalid")
