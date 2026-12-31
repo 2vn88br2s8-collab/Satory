@@ -742,3 +742,26 @@ async def test_browser_readiness_does_not_accept_healthy_status_for_stopped_cont
     )
     with pytest.raises(DockerEngineError, match="failed its health check"):
         await engine.wait_browser_ready("shade-browser")
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "mode", "uid", "gid"),
+    [
+        ("control.token", 0o444, 10001, 10001),
+        ("control.token", 0o400, 0, 0),
+        ("bridges", 0o400, 0, 0),
+        ("bridges", 0o444, 10001, 10001),
+        ("control.token", 0o400, 10001, 10001 + 1),
+        ("unknown", 0o400, 10001, 10001),
+    ],
+)
+async def test_tmpfs_secret_upload_rejects_noncanonical_metadata(
+    engine, filename, mode, uid, gid
+):
+    with pytest.raises(DockerEngineError, match="payload is invalid"):
+        await engine._upload_secret_file(
+            "a" * 64, filename, b"secret", mode=mode, uid=uid, gid=gid
+        )
+    assert engine._client.uploads == []
