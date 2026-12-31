@@ -27,6 +27,8 @@ from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 
 _OPERATION_BEGIN = """
+-- Both fencing domains are admitted atomically. Prune expired entries before
+-- checking for a reused operation ID, and never overwrite an existing member.
 local controller = redis.call('GET', KEYS[1])
 local session = redis.call('GET', KEYS[2])
 if not controller or controller ~= ARGV[1] then return 0 end
@@ -34,9 +36,16 @@ if not session or session ~= ARGV[2] then return 0 end
 local now = redis.call('TIME')
 local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
 local expires = now_ms + tonumber(ARGV[4])
-redis.call('ZADD', KEYS[3], expires, ARGV[3])
+for i = 3, 4 do
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now_ms)
+  if redis.call('ZSCORE', KEYS[i], ARGV[3]) then return 0 end
+end
+if redis.call('ZADD', KEYS[3], 'NX', expires, ARGV[3]) ~= 1 then return 0 end
+if redis.call('ZADD', KEYS[4], 'NX', expires, ARGV[3]) ~= 1 then
+  redis.call('ZREM', KEYS[3], ARGV[3])
+  return 0
+end
 redis.call('PEXPIRE', KEYS[3], tonumber(ARGV[4]) + 30000)
-redis.call('ZADD', KEYS[4], expires, ARGV[3])
 redis.call('PEXPIRE', KEYS[4], tonumber(ARGV[4]) + 30000)
 return 1
 """
