@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from redis.exceptions import RedisError
 
 from satori.core.config import Settings, get_settings
 from satori.shade_control_api import create_shade_control_router
