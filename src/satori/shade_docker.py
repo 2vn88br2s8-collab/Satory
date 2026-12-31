@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
-from satori.shade_runtime import (
+from satori.shade_docker_gateway import ShadeDockerGatewayClient\nfrom satori.shade_runtime import (
     ManagedNetwork,
     ManagedRuntime,
     ShadeRuntimeError,
@@ -57,7 +57,7 @@ class ShadeDockerEngine:
     async def ping(self) -> bool:
         """Check the unversioned Docker ping endpoint without exposing response details."""
         try:
-            response = await self._client.request("GET", "/_ping")
+            response = (\n                await self._client.get("/health/ready")\n                if self._via_gateway else await self._client.request("GET", "/_ping")\n            )
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine is unavailable") from exc
         if response.status_code != 200:
