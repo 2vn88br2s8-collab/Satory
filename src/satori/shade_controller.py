@@ -124,8 +124,6 @@ class ShadeSessionController:
                         revoked = await asyncio.to_thread(self._broker.revoke, token)
                     except ShadowSessionError:
                         return False
-                    if not revoked:
-                        return False
                     try:
                         await lease.assert_owned()
                         await self._orchestrator.stop(token)
@@ -134,7 +132,7 @@ class ShadeSessionController:
                         raise ShadeControllerError(
                             "Shade capability revoked; runtime cleanup pending"
                         ) from exc
-                    return True
+                    return revoked
             except ShadeControllerError:
                 raise
             except Exception as exc:
