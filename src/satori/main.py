@@ -27,7 +27,7 @@ from satori.overpass import OverpassService, RedisOverpassResponseCache
 from satori.rate_limit import SlidingWindowRateLimiter
 from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
 from satori.search import BGE_M3_MODEL_KEY, PostgresSearchService
-from satori.shade_control_client import ShadeControlClient
+from satori.shade_control_client import ShadeControlClient, ShadeControlClientError
 from satori.shadow_api import create_shade_router
 from satori.shadow_redis import RedisShadowSessionBroker
 
@@ -83,7 +83,7 @@ if settings.cors_allowed_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
-        allow_credentials=False,
+        allow_credentials=shade_control_client is not None,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=[
             "Accept", "Authorization", "Content-Type", "X-Workspace-ID",
@@ -136,8 +136,6 @@ async def ready() -> dict[str, str]:
                 detail="shared Shade session service unavailable",
             ) from exc
     if shade_control_client is not None:
-        from satori.shade_control_client import ShadeControlClientError
-
         try:
             await shade_control_client.ping()
         except ShadeControlClientError as exc:
