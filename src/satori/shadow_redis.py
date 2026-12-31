@@ -365,6 +365,35 @@ class RedisShadeControllerLease:
                 raise asyncio.CancelledError
 
 
+class PinnedShadeControllerLease:
+    """Non-owning view of the controller process's lifetime lease."""
+
+    def __init__(self, lease: RedisShadeControllerLease) -> None:
+        self._lease = lease
+
+    @property
+    def lease_value(self) -> str | None:
+        return self._lease.lease_value
+
+    @property
+    def lease_key(self) -> str:
+        return self._lease.lease_key
+
+    @property
+    def fencing_token(self) -> int | None:
+        return self._lease.fencing_token
+
+    async def __aenter__(self) -> "PinnedShadeControllerLease":
+        await self._lease.assert_owned()
+        return self
+
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+        return None
+
+    async def assert_owned(self) -> None:
+        await self._lease.assert_owned()
+
+
 class RedisShadowSessionBroker:
     """Cross-worker session broker backed only by expiring Redis memory."""
 
@@ -395,6 +424,7 @@ class RedisShadowSessionBroker:
         self._max_sessions = max_sessions
         self._token_bytes = token_bytes
         self._key = f"satory:shadow:{namespace}:sessions:v1"
+        self._pinned_controller_lease: PinnedShadeControllerLease | None = None
         self._client = Redis.from_url(
             redis_url,
             decode_responses=True,
@@ -412,9 +442,27 @@ class RedisShadowSessionBroker:
             raise ShadowSessionError("Invalid Shadow session capability") from exc
         return hashlib.sha256(encoded).hexdigest()
 
-    def controller_lease(self) -> RedisShadeControllerLease:
-        """Return a lease object for one distributed controller operation."""
+    def controller_lease(self) -> RedisShadeControllerLease | PinnedShadeControllerLease:
+        """Return the process-pinned lease when running under the single controller."""
+        if self._pinned_controller_lease is not None:
+            return self._pinned_controller_lease
         return RedisShadeControllerLease(self._client, self._key + ":controller-lease")
+
+    def pin_controller_lease(self, lease: RedisShadeControllerLease) -> None:
+        """Pin one already-acquired lease for this controller process lifetime."""
+        if self._pinned_controller_lease is not None:
+            raise ShadeControllerLeaseError("Shade controller lease is already pinned")
+        if lease.lease_key != self._key + ":controller-lease" or not lease.lease_value:
+            raise ShadeControllerLeaseError("Shade controller lease cannot be pinned")
+        self._pinned_controller_lease = PinnedShadeControllerLease(lease)
+
+    def unpin_controller_lease(self, lease: RedisShadeControllerLease) -> None:
+        """Stop returning the non-owning view before releasing the process lease."""
+        if (
+            self._pinned_controller_lease is not None
+            and self._pinned_controller_lease._lease is lease
+        ):
+            self._pinned_controller_lease = None
 
     def session_lease(self, token: str) -> RedisShadeControllerLease:
         """Serialize operations for one capability without blocking other sessions."""
