@@ -69,21 +69,35 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         allowed = method == "POST"
     elif path == "/networks":
         allowed = method == "GET"
-    elif re.fullmatch(\n        r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})", path\n    ):
+    elif re.fullmatch(
+        r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})", path
+    ):
         allowed = method in {"GET", "DELETE"}
-    elif re.fullmatch(\n        r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})/connect", path\n    ):
+    elif re.fullmatch(
+        r"/networks/(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})/connect", path
+    ):
         allowed = method == "POST"
     elif path == "/containers/create":
         allowed = method == "POST"
     elif path in {"/containers/json", "/networks"}:
         allowed = method == "GET"
-    elif re.fullmatch(\n        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/json", path\n    ):
+    elif re.fullmatch(
+        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/json", path
+    ):
         allowed = method == "GET"
-    elif re.fullmatch(\n        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/(start|stop|kill)",\n        path,\n    ):
+    elif re.fullmatch(
+        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/(start|stop|kill)",
+        path,
+    ):
         allowed = method == "POST"
-    elif re.fullmatch(\n        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/archive",\n        path,\n    ):
+    elif re.fullmatch(
+        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/archive",
+        path,
+    ):
         allowed = method in {"GET", "PUT"}
-    elif re.fullmatch(\n        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})", path\n    ):
+    elif re.fullmatch(
+        r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})", path
+    ):
         allowed = method in {"GET", "DELETE"}
     else:
         allowed = False
@@ -161,15 +175,24 @@ def create_shade_docker_gateway_app(
         x_shade_session_lease: str = Header(..., alias="X-Shade-Session-Lease"),
         x_shade_session_digest: str = Header(..., alias="X-Shade-Session-Digest"),
     ):
-        if (\n            not _TOKEN.fullmatch(x_shade_controller_lease)\n            or not _TOKEN.fullmatch(x_shade_session_lease)\n        ):
+        if (
+            not _TOKEN.fullmatch(x_shade_controller_lease)
+            or not _TOKEN.fullmatch(x_shade_session_lease)
+        ):
             raise HTTPException(403, "Invalid fencing lease")
         if not _DIGEST.fullmatch(x_shade_session_digest):
             raise HTTPException(403, "Invalid session identity")
-        target_header = request.headers.get("x-shade-docker-target", "")\n        if len(target_header) > 2048:\n            raise HTTPException(400, "Docker target is too long")\n        target = _safe_engine_target(request.method, target_header)
+        target_header = request.headers.get("x-shade-docker-target", "")
+        if len(target_header) > 2048:
+            raise HTTPException(400, "Docker target is too long")
+        target = _safe_engine_target(request.method, target_header)
         body = await request.body()
         if len(body) > max_request_bytes:
             raise HTTPException(413, "Docker request body too large")
-        if (\n            request.headers.get("upgrade")\n            or request.headers.get("connection", "").lower() == "upgrade"\n        ):
+        if (
+            request.headers.get("upgrade")
+            or request.headers.get("connection", "").lower() == "upgrade"
+        ):
             raise HTTPException(501, "Docker protocol upgrades are not supported")
         session_key = f"{key_root}:session:{x_shade_session_digest}"
         operation_id = secrets.token_urlsafe(24)
