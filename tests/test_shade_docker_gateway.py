@@ -38,6 +38,9 @@ NETWORK_NAME = f"satori-shade-net-{CONTAINER_ID}"
         ),
         ("DELETE", f"/networks/{NETWORK_NAME}", f"/networks/{NETWORK_NAME}"),
         ("DELETE", f"/containers/{BROWSER_NAME}", f"/containers/{BROWSER_NAME}"),
+        ("POST", f"/containers/{BROWSER_NAME}/exec", f"/containers/{BROWSER_NAME}/exec"),
+        ("POST", "/exec/" + "b" * 64 + "/start", "/exec/" + "b" * 64 + "/start"),
+        ("GET", "/exec/" + "b" * 64 + "/json", "/exec/" + "b" * 64 + "/json"),
     ],
 )
 def test_shade_gateway_allows_required_engine_routes(method, path, expected):
@@ -53,7 +56,8 @@ def test_shade_gateway_allows_required_engine_routes(method, path, expected):
         ("GET", "/containers/%2e%2e/images/json"),
         ("GET", "/images/json"),
         ("POST", "/exec/abc/start"),
-        ("POST", f"/containers/{CONTAINER_ID}/exec"),
+        ("POST", f"/containers/{CONTAINER_ID}/attach"),
+        ("POST", "/exec/" + "b" * 64 + "/resize"),
         ("GET", "/containers/json?unexpected=1"),
         ("GET", "/containers/json?" + "&".join(["all=1"] * 17)),
     ],
@@ -141,3 +145,80 @@ def test_gateway_fencing_context_rejects_inactive_or_malformed_lease():
     with pytest.raises(RuntimeError, match="digest is invalid"):
         with shade_docker_fencing_context(ActiveLease(), ActiveLease(), "invalid"):
             pass
+
+
+@pytest.mark.asyncio
+async def test_gateway_client_stream_uses_same_live_fencing_headers():
+    import httpx
+
+    from satori.shade_docker_gateway import (
+        ShadeDockerGatewayClient,
+        shade_docker_fencing_context,
+    )
+
+    seen = {}
+
+    async def handler(request):
+        seen["path"] = request.url.path
+        seen["target"] = request.headers.get("x-shade-docker-target")
+        seen["lease"] = request.headers.get("x-shade-controller-lease")
+        return httpx.Response(200, content=b"streamed-docker-output")
+
+    client = ShadeDockerGatewayClient(
+        "https://shade-gateway.internal", "s" * 48
+    )
+    await client._client.aclose()
+    client._client = httpx.AsyncClient(
+        base_url="https://shade-gateway.internal/",
+        transport=httpx.MockTransport(handler),
+    )
+
+    class Lease:
+        lease_value = "fenced-token:11"
+
+    with shade_docker_fencing_context(Lease(), Lease(), "e" * 64):
+        async with client.stream(
+            "POST", "/v1.45/exec/" + "a" * 64 + "/start", json={"Detach": False}
+        ) as response:
+            assert await response.aread() == b"streamed-docker-output"
+
+    assert seen == {
+        "path": "/v1/engine",
+        "target": "/exec/" + "a" * 64 + "/start",
+        "lease": "fenced-token:11",
+    }
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_pinned_controller_lease_does_not_release_per_request():
+    from satori.shadow_redis import PinnedShadeControllerLease
+
+    class Lease:
+        lease_value = "controller:7"
+        lease_key = "controller-key"
+        fencing_token = 7
+
+        def __init__(self):
+            self.entered = 0
+            self.exited = 0
+            self.checked = 0
+
+        async def __aenter__(self):
+            self.entered += 1
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            self.exited += 1
+
+        async def assert_owned(self):
+            self.checked += 1
+
+    lease = Lease()
+    pinned = PinnedShadeControllerLease(lease)
+    async with pinned as current:
+        await current.assert_owned()
+        assert current.lease_value == "controller:7"
+    assert lease.entered == 0
+    assert lease.exited == 0
+    assert lease.checked == 1
