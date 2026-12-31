@@ -57,7 +57,10 @@ def create_shade_controller_app(
     async def lifespan(_app: FastAPI):
         stop_event = asyncio.Event()
         janitor = ShadeRuntimeJanitor(
-            orchestrator, session_broker.controller_lease, interval_seconds=60
+            orchestrator,
+            session_broker.controller_lease,
+            session_broker.is_digest_active,
+            interval_seconds=60,
         )
         janitor_task = asyncio.create_task(janitor.run(stop_event))
         try:
