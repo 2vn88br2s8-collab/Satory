@@ -9,6 +9,7 @@ from satori.shade_runtime import (
     ManagedRuntime,
     ShadeRuntimeCapacityError,
     ShadeRuntimeError,
+    ShadeRuntimeLeaseError,
     ShadeSubnetConflictError,
     ShadeSessionOrchestrator,
 )
