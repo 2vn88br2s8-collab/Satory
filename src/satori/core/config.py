@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     shade_runtime_gateway_image: str | None = None
     shade_runtime_max_sessions: int = Field(default=64, ge=1, le=4096)
     shade_docker_socket_path: str = "/var/run/docker.sock"
+    shade_controller_bind_host: str = "127.0.0.1"
+    shade_controller_port: int = Field(default=8081, ge=1024, le=65535)
     cors_allowed_origins: list[str] = Field(default_factory=list)
     osm_rate_limit_requests: int = Field(default=60, ge=1, le=10_000)
     osm_rate_limit_window_seconds: float = Field(default=60.0, gt=0, le=3600)
