@@ -1,0 +1,23 @@
+services:
+  shade-docker-gateway:
+    environment:
+      SATORI_ENVIRONMENT: production
+      SATORI_SHADE_GATEWAY_TLS_CERT: /run/shade-tls/gateway-server.crt
+      SATORI_SHADE_GATEWAY_TLS_KEY: /run/shade-tls/gateway-server.key
+      SATORI_SHADE_GATEWAY_CLIENT_CA: /run/shade-tls/controller-client-ca.crt
+      SATORI_SHADE_RUNTIME_BROWSER_IMAGE: ${SATORI_SHADE_RUNTIME_BROWSER_IMAGE:?Set a digest-pinned browser image}
+      SATORI_SHADE_RUNTIME_GATEWAY_IMAGE: ${SATORI_SHADE_RUNTIME_GATEWAY_IMAGE:?Set a digest-pinned Tor image}
+    volumes:
+      - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-tls:ro
+
+  shade-controller:
+    environment:
+      SATORI_ENVIRONMENT: production
+      SATORI_SHADE_DOCKER_GATEWAY_URL: https://shade-docker-gateway:8765
+      SATORI_SHADE_DOCKER_GATEWAY_CA_FILE: /run/shade-tls/ca.crt
+      SATORI_SHADE_DOCKER_GATEWAY_CLIENT_CERT_FILE: /run/shade-tls/controller-client.crt
+      SATORI_SHADE_DOCKER_GATEWAY_CLIENT_KEY_FILE: /run/shade-tls/controller-client.key
+      SATORI_SHADE_RUNTIME_BROWSER_IMAGE: ${SATORI_SHADE_RUNTIME_BROWSER_IMAGE:?Set a digest-pinned browser image}
+      SATORI_SHADE_RUNTIME_GATEWAY_IMAGE: ${SATORI_SHADE_RUNTIME_GATEWAY_IMAGE:?Set a digest-pinned Tor image}
+    volumes:
+      - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-tls:ro
