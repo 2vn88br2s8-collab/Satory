@@ -100,7 +100,9 @@ class ShadeSessionController:
 
                             await assert_owned()
                             with shade_docker_fencing_context(
-                                lease, session_lease, hashlib.sha256(token.encode("ascii")).hexdigest()
+                                lease,
+                                session_lease,
+                                hashlib.sha256(token.encode("ascii")).hexdigest(),
                             ):
                                 runtime = await self._orchestrator.start(
                                     token, session.expires_at, assert_owned=assert_owned
@@ -172,10 +174,12 @@ class ShadeSessionController:
                                 ).hexdigest()
 
                                 def operation_context(digest: str):
-                                    session_lease = (
-                                        old_session_lease if digest == old_digest
-                                        else new_session_lease
-                                    )
+                                    if digest == old_digest:
+                                        session_lease = old_session_lease
+                                    elif digest == new_digest:
+                                        session_lease = new_session_lease
+                                    else:
+                                        raise ValueError("unknown Shade identity digest")
                                     return shade_docker_fencing_context(
                                         lease, session_lease, digest
                                     )
