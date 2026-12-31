@@ -11,7 +11,11 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Response, status
 from pydantic import BaseModel, SecretStr
 
-from satori.shade_controller import ShadeControllerError, ShadeSessionController
+from satori.shade_controller import (
+    ShadeControllerError,
+    ShadeControllerSessionError,
+    ShadeSessionController,
+)
 
 
 class CapabilityInput(BaseModel):
@@ -59,8 +63,18 @@ def create_shade_control_router(
             token, session = await controller.replace_identity(
                 payload.capability.get_secret_value()
             )
+        except ShadeControllerSessionError as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="Shade session is missing or expired",
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            ) from exc
         except ShadeControllerError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=503,
+                detail="Shade identity service unavailable",
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            ) from exc
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         return {"capability": token, "expires_at": session.expires_at}
