@@ -1,63 +1,65 @@
 # Satori Shade Docker fencing gateway
 
-Status: adapter foundation connected for controller lifecycle mutations and janitor cleanup; full Docker boundary migration remains incomplete.
+Status: integrated development path; production release gates remain open.
 
-## What is implemented
+## Architecture now in the branch
 
-`src/satori/shade_docker_gateway.py` is a private FastAPI process intended to be
-the sole holder of the Docker Engine Unix socket. It currently provides:
+- `shade-docker-gateway` is the only service in the Shade Compose profile that mounts `/var/run/docker.sock`.
+- `shade-controller` routes Docker Engine lifecycle calls and browser-agent exec transport through the private gateway. It does not mount the Docker socket.
+- The public API calls the private controller; it has no Docker socket or Engine client.
+- The controller acquires one exclusive Redis controller lease for its process lifetime. The lease is renewed continuously and checked on each operation. Per-session leases allow independent browser sessions to operate concurrently.
+- The gateway validates the exact controller and session lease values in Redis, registers each Docker operation in both active-operation sets, and retains the registration until the complete response stream is consumed or closed.
+- Docker exec create/start/inspect routes are allowed only for managed browser containers. Exec-start response streaming is bounded and covered by the same operation admission lifecycle.
+- Resource creation labels and deterministic names are bound to the request's session digest. Before operating on a container or network ID/name, the gateway inspects it and verifies its managed/session labels. Cross-session resource operations fail closed.
+- Request/response limits, hard deadlines, strict path/method/query allowlists, disabled redirects and ambient proxy routing, and gateway bearer authentication are enforced.
 
-- Redis-backed, atomic admission against the exact global controller lease and
-  per-session lease values.
-- A separate active-operation registration in both lease domains. Registrations
-  are released after the complete HTTP response stream is consumed or the stream
-  is closed; Redis expiry is the bounded crash-recovery fallback.
-- A strict method/path/query allowlist for the Shade Engine operations currently
-  used by the runtime.
-- Bounded request and response bodies, a hard operation deadline, disabled
-  redirects, disabled ambient proxy settings, and fail-closed Redis checks.
-- Explicit rejection of Docker exec/attach and protocol-upgrade routes. Those
-  require a bidirectional hijacked-stream implementation and cannot be treated
-  as ordinary HTTP response streaming.
+## Local development deployment
 
-The gateway entry point is registered as `satori-shade-docker-gateway`.
+Build the two runtime images first:
 
-## Not yet production fencing
+```sh
+docker compose -f compose.yaml -f compose.shade.yaml --profile shade-build build shade-browser-image shade-tor-image
+```
 
-This commit does **not** complete the Docker boundary migration:
+Set independent random secrets in `.env`:
 
-1. `ShadeDockerEngine` can use the gateway for lifecycle calls, but retains its direct-socket fallback; `ShadeDockerBrowserTransport` still opens `docker.sock` directly for browser relay/exec.
-2. Controller create, identity replacement, revoke and janitor cleanup now bind the exact controller/session lease values plus session digest to gateway calls. Browser relay calls are not migrated.
-3. The gateway is not deployed in Compose and has no dedicated socket-owning
-   service boundary yet.
-4. Docker exec/attach remains deliberately unsupported by the gateway. Browser relay still uses direct Docker Engine access until a bounded server-side exec relay is implemented.
-5. Exact-head CI is pending; no tests are claimed passed.
+- `SATORI_SHADE_CONTROL_SECRET` — API-to-controller bearer credential.
+- `SATORI_SHADE_GATEWAY_SECRET` — controller-to-Docker-gateway bearer credential.
 
-Do not mount the Docker socket into the public API or browser containers. Keep the Shade controller private and at one replica. Do not enable gateway-only deployment until browser relay is migrated, all Docker operations use the gateway, and the Compose socket boundary is validated.
+Use at least 32 random bytes for each. Then start the profile:
 
-## Intended deployment contract
+```sh
+docker compose -f compose.yaml -f compose.shade.yaml --profile shade up -d --build
+```
 
-The gateway needs the same Redis namespace as the controller and these settings:
+The gateway listens only on the private Compose network. The controller and API do not receive a Docker socket mount. The Compose validation script checks this socket-ownership invariant.
+
+## Remaining release gates
+
+1. The Compose profile is for local/private development only. Production requires TLS or mTLS between API/controller and controller/gateway, certificate lifecycle, and a production Compose overlay. The application rejects non-HTTPS gateway URLs in production.
+2. The Docker gateway's HTTP response stream is fenced; Docker protocol upgrades/hijacked connections are explicitly rejected. If future browser features require upgraded streams, implement and test a full-duplex bridge before enabling them.
+3. The controller's process lease is intentionally single-writer. Keep exactly one controller replica; a second instance must fail to acquire the Redis lease.
+4. Validate the exact branch head with all CI jobs, then run a real Docker integration test covering provisioning, browser exec streaming, identity rotation, revoke, janitor cleanup, gateway restart and Redis outage.
+5. Exercise controller lease loss and gateway process termination with real Docker/Redis. Confirm stale operations stop and successor admission waits for active streams or bounded expiry.
+6. Do not treat a green unit/Compose check as a production deployment or live Tor egress validation.
+
+## Configuration
+
+Gateway process:
 
 - `SATORI_SHADE_REDIS_URL`
 - `SATORI_SHADE_NAMESPACE` (default: `default`)
+- `SATORI_SHADE_GATEWAY_SECRET`
 - `SATORI_SHADE_DOCKER_SOCKET` (default: `/var/run/docker.sock`)
 - `SATORI_SHADE_DOCKER_API_VERSION` (default: `v1.45`)
 - `SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS` (1–120; default: 120)
 
-The controller adapter must call `POST /v1/engine` with
-`X-Shade-Docker-Target` containing the unversioned Docker API path and the
-three fencing headers: `X-Shade-Controller-Lease`,
-`X-Shade-Session-Lease`, and `X-Shade-Session-Digest`. These values are
-credentials and must only travel over a private authenticated network.
+Controller:
 
-The controller gateway client now authenticates with a shared secret and production configuration requires HTTPS. Before enabling the service, add mTLS or an equivalent private service identity, migrate browser exec/relay, deploy the gateway as the sole socket owner, and remove all controller socket mounts.
+- `SATORI_SHADE_DOCKER_GATEWAY_URL`
+- `SATORI_SHADE_DOCKER_GATEWAY_SECRET`
+- `SATORI_SHADE_CONTROL_SECRET`
+- `SATORI_SHADE_RUNTIME_BROWSER_IMAGE`
+- `SATORI_SHADE_RUNTIME_GATEWAY_IMAGE`
 
-
-## Dual-lease janitor integration (31 December 2026)
-
-- Controller lifecycle operations now place Docker Engine calls inside a context carrying the exact live controller lease, per-session lease, and SHA-256 session digest.
-- Janitor cleanup now acquires the same per-session lease before deleting runtimes or orphan networks and binds both lease values to the gateway context. Lost controller ownership is no longer swallowed as an ordinary orphan-network cleanup failure.
-- Gateway request bodies are bounded while streaming into memory, not only checked after an unbounded read. Production gateway URLs require HTTPS; gateway base URLs with ambiguous paths are rejected.
-- ShadeDockerEngine can be configured with SATORI_SHADE_DOCKER_GATEWAY_URL and SATORI_SHADE_DOCKER_GATEWAY_SECRET. The private controller server passes these settings into the adapter.
-- This is not yet an exclusive Docker boundary: browser relay remains on the direct socket and Compose has not been split into a gateway socket-owner service plus a socket-free controller.
+Never expose the gateway port publicly or mount the Docker socket into the API, controller, or browser containers.
