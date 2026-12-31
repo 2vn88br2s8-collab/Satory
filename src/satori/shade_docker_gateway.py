@@ -419,8 +419,6 @@ def _gateway_cidr_matches_session_network(
     """Require Tor's firewall CIDR to equal this session's actual Docker subnet."""
     if not isinstance(payload, dict) or not isinstance(network_data, dict):
         return False
-    suffix = session_digest[:24]
-    labels = network_data.get("Labels")
     if not _gateway_network_matches_session_policy(
         network_data, session_digest=session_digest, kind="session"
     ):
@@ -823,7 +821,7 @@ def create_shade_docker_gateway_app(
                 if not owned_labels(labels):
                     raise HTTPException(403, "Container is outside this Shade session")
     
-            async def require_network(network_ref: str) -> None:
+            async def require_network(network_ref: str) -> object:
                 if not re.fullmatch(
                     r"(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})",
                     network_ref,
