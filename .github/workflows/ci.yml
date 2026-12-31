@@ -119,6 +119,7 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+          # Feed the smoke test over stdin; the browser root filesystem stays read-only.
           docker exec -i shade-browser-ci python - < scripts/verify-shade-egress.py
       - name: Clean up Shade integration containers
         if: always()
