@@ -267,3 +267,12 @@ operations still do not enforce fencing tokens individually.
 - Removed best-effort deletion by deterministic network name after an ambiguous Docker create failure. A failed HTTP response may mean that Docker created the network before the connection dropped or that the name already belonged to a pre-existing resource.
 - Deleting by name without validating ownership could remove a resource that this provisioning attempt did not create. The controller now fails the attempt without destructive cleanup; the leased orphan-network janitor later discovers only resources carrying valid Shade management labels and reconciles them safely.
 - Added a regression assertion that generic network-create failures do not trigger name-based deletion.
+
+
+## Satori Shade — strict Docker identity bounds (31 December 2026)
+- Corrected the regression fixture so malformed metadata on an explicitly unmanaged network remains ignored; malformed managed resources still fail closed.
+- Managed container inventory now rejects ambiguous multi-name records and deterministic-name mismatches instead of silently skipping them.
+- Container and network expiry labels are bounded to 1–12 decimal digits before integer conversion, avoiding oversized-integer parsing failures and unbounded metadata work.
+- Added regressions for oversized expiry labels, unexpected managed container names and ambiguous multiple names.
+- Commits: 66eb93e36479ade7f00fd1a995ca308c32f83490, e88e26226788948c3cc0c97e9988cbb6b45d6d69.
+- CI for the corrected increment is pending; no local test run is claimed.
