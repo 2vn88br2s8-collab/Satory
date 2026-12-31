@@ -75,6 +75,26 @@ The API exposes liveness/readiness plus authenticated `/api/v1/me`, `/api/v1/wor
 Run Python checks with `pip install -e ".[dev]"`, `ruff check src tests`, and `pytest`.
 
 
+
+### Production server deployment
+
+A single-host production Compose overlay is available in `compose.production.yaml`.
+It keeps PostgreSQL, Redis and the API off the public host interface, places Caddy in front
+of the API for automatic HTTPS, requires explicit production secrets/OIDC configuration,
+and provides a guarded deployment script:
+
+```sh
+cp .env.example .env
+# Set every required production variable described in docs/deployment/PRODUCTION_DEPLOYMENT.md
+chmod 0600 .env
+make deploy-prod
+```
+
+See [Production deployment guide](docs/deployment/PRODUCTION_DEPLOYMENT.md). This baseline
+does not close the outstanding Satori Shade Docker-boundary fencing requirement and is not
+a production sign-off until real OIDC, backup/restore, source, monitoring and server checks pass.
+
+
 ### Register and approve a source
 
 Sources are created as disabled candidates. Review the provider's terms and robots policy before activating storage:
