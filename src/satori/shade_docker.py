@@ -276,6 +276,25 @@ class ShadeDockerEngine:
                 container_id, filename, secret, mode=mode, uid=uid, gid=gid
             )
 
+    async def wait_browser_ready(self, name: str, *, timeout_seconds: float = 120.0) -> None:
+        """Wait until the injected control token is accepted and the agent is healthy."""
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            response = await self._request(
+                "GET", f"/containers/{quote(name, safe='')}/json", expected={200}
+            )
+            try:
+                state = response.json().get("State", {})
+                health = state.get("Health", {}).get("Status")
+            except (AttributeError, ValueError) as exc:
+                raise DockerEngineError("Docker Engine returned invalid health state") from exc
+            if health == "healthy":
+                return
+            if state.get("Status") in {"exited", "dead"} or health == "unhealthy":
+                raise DockerEngineError("Shade browser agent failed its health check")
+            await asyncio.sleep(1)
+        raise DockerEngineError("Shade browser agent readiness timed out")
+
     async def remove_container(self, name: str) -> None:
         self._pending_secrets.pop(name, None)
         await self._request(
