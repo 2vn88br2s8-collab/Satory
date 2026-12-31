@@ -123,3 +123,40 @@ async def test_control_client_rejects_redirects_and_invalid_payloads():
             await client.create()
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_control_client_readiness_probe_uses_health_endpoint():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json={"status": "ready"})
+
+    client = ShadeControlClient(
+        "https://shade-control.internal",
+        "s" * 48,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert await client.ping() is True
+        assert calls[0].method == "GET"
+        assert calls[0].url.path == "/health/ready"
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_control_client_readiness_fails_closed_on_unhealthy_controller():
+    client = ShadeControlClient(
+        "https://shade-control.internal",
+        "s" * 48,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(503, json={"detail": "not ready"})
+        ),
+    )
+    try:
+        with pytest.raises(ShadeControlClientError):
+            await client.ping()
+    finally:
+        await client.aclose()
