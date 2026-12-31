@@ -29,15 +29,24 @@ _ONION = re.compile(r"^[a-z2-7]{56}\.onion$", re.ASCII)
 
 
 def _read_token() -> str:
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        metadata = _TOKEN_FILE.lstat()
-        if not S_ISREG(metadata.st_mode):
-            raise RuntimeError("Shade browser control token file is not regular")
-        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
-            raise RuntimeError("Shade browser control token permissions are invalid")
-        token = _TOKEN_FILE.read_text(encoding="ascii").strip()
+        descriptor = os.open(_TOKEN_FILE, flags)
+        with os.fdopen(descriptor, "rb", closefd=True) as token_file:
+            metadata = os.fstat(token_file.fileno())
+            if not S_ISREG(metadata.st_mode):
+                raise RuntimeError("Shade browser control token file is not regular")
+            if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+                raise RuntimeError("Shade browser control token permissions are invalid")
+            raw = token_file.read(66)
+    except RuntimeError:
+        raise
     except OSError as exc:
         raise RuntimeError("Shade browser control token is unavailable") from exc
+    try:
+        token = raw.decode("ascii").strip()
+    except UnicodeDecodeError as exc:
+        raise RuntimeError("Shade browser control token is invalid") from exc
     if not re.fullmatch(r"[0-9a-f]{64}", token):
         raise RuntimeError("Shade browser control token is invalid")
     return token
