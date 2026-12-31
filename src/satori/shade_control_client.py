@@ -6,6 +6,7 @@ verified by httpx, and mutation requests are never automatically retried.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from urllib.parse import urlsplit
 
 import httpx
@@ -65,9 +66,12 @@ class ShadeControlClient:
             response = await self._client.request(method, path, json=payload)
         except httpx.HTTPError as exc:
             raise ShadeControlClientError("Shade controller is unavailable") from exc
-        if response.status_code not in ({201} if method == "POST" and path == "sessions" else
-                                        {200} if method == "POST" else
-                                        {204}):
+        expected_status = (
+            201 if method == "POST" and path == "sessions"
+            else 200 if method == "POST"
+            else 204
+        )
+        if response.status_code != expected_status:
             raise ShadeControlClientError("Shade controller rejected the operation")
         return response
 
@@ -82,7 +86,9 @@ class ShadeControlClient:
         if (
             not isinstance(capability, str)
             or not 32 <= len(capability) <= 256
-            or not expires_at > 0
+            or not math.isfinite(expires_at)
+            or expires_at <= 0
+            or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in capability)
         ):
             raise ShadeControlClientError("Shade controller returned an invalid response")
         return ShadeControlSession(capability, expires_at)
