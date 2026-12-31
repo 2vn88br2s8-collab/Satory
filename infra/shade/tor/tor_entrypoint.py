@@ -38,6 +38,10 @@ def _read_bridge_lines(path: Path) -> tuple[str, ...]:
         if len(chunks) > _MAX_BRIDGE_BYTES:
             raise OSError("Shade bridge file exceeds size limit")
         raw = chunks.decode("ascii")
+        # Docker archive extraction may expose the destination while it is still
+        # being written. Bridge uploads always end with a newline; wait for it.
+        if raw and not raw.endswith("\n"):
+            return ()
         return tuple(line.strip() for line in raw.splitlines() if line.strip())
     finally:
         os.close(descriptor)
