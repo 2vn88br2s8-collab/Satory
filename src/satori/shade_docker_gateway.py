@@ -75,7 +75,7 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         allowed = method == "POST"
     elif path == "/containers/create":
         allowed = method == "POST"
-    elif path == "/containers/json":
+    elif path in {"/containers/json", "/networks"}:
         allowed = method == "GET"
     elif re.fullmatch(r"/containers/(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})/json", path):
         allowed = method == "GET"
