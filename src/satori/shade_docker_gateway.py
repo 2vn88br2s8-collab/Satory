@@ -36,6 +36,44 @@ redis.call('ZADD', KEYS[4], expires, ARGV[3])
 redis.call('PEXPIRE', KEYS[4], tonumber(ARGV[4]) + 30000)
 return 1
 """
+
+_BROWSER_OPERATION_BEGIN = """
+local session = redis.call('GET', KEYS[1])
+if not session or session ~= ARGV[1] then return 0 end
+local now = redis.call('TIME')
+local now_ms = now[1] * 1000 + math.floor(now[2] / 1000)
+local expires = now_ms + tonumber(ARGV[3])
+redis.call('ZADD', KEYS[2], expires, ARGV[2])
+redis.call('PEXPIRE', KEYS[2], tonumber(ARGV[3]) + 30000)
+return 1
+"""
+
+_BROWSER_RELAY = r\'''
+import base64,json,os,sys,urllib.error,urllib.request
+method,path,request_name=sys.argv[1],sys.argv[2],sys.argv[3]
+token=open('/run/shade/control.token',encoding='ascii').read().strip()
+request_file='/run/shade/'+request_name
+try:
+ data=open(request_file,'rb').read() if request_name != '-' else None
+finally:
+ if request_name != '-':
+  try: os.unlink(request_file)
+  except OSError: pass
+request=urllib.request.Request('http://127.0.0.1:8765'+path,data=data,method=method,
+ headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+try:
+ with urllib.request.urlopen(request,timeout=12) as response:
+  body=response.read(5_500_001)
+  if len(body)>5_500_000: raise RuntimeError('response too large')
+  if response.headers.get_content_type()=='image/jpeg':
+   print(json.dumps({'image':base64.b64encode(body).decode('ascii')}))
+  else:
+   sys.stdout.write(body.decode('utf-8'))
+except urllib.error.HTTPError as error:
+ print(json.dumps({'error':error.code}))
+ sys.exit(20)
+\'''
+
 _OPERATION_END = """
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
@@ -546,6 +584,225 @@ def create_shade_docker_gateway_app(
                 response_headers[name] = upstream.headers[name]
         return StreamingResponse(stream(), status_code=upstream.status_code,
                                  headers=response_headers)
+
+
+    @app.post("/v1/browser/relay")
+    async def browser_relay(
+        request: Request,
+        x_shade_session_lease: str = Header(..., alias="X-Shade-Session-Lease"),
+        x_shade_session_digest: str = Header(..., alias="X-Shade-Session-Digest"),
+        x_shade_gateway_token: str = Header(..., alias="X-Shade-Gateway-Token"),
+    ):
+        if not hmac.compare_digest(x_shade_gateway_token, shared_secret):
+            raise HTTPException(401, "Gateway authentication failed")
+        if not _TOKEN.fullmatch(x_shade_session_lease):
+            raise HTTPException(403, "Invalid session fencing lease")
+        if not _DIGEST.fullmatch(x_shade_session_digest):
+            raise HTTPException(403, "Invalid session identity")
+        declared = request.headers.get("content-length")
+        if declared:
+            try:
+                if int(declared) > 16_384:
+                    raise HTTPException(413, "Browser relay request too large")
+            except ValueError as exc:
+                raise HTTPException(400, "Invalid content length") from exc
+        raw = await request.body()
+        if len(raw) > 16_384:
+            raise HTTPException(413, "Browser relay request too large")
+        try:
+            data = json.loads(raw)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise HTTPException(400, "Invalid browser relay request") from exc
+        if not isinstance(data, dict) or set(data) != {
+            "container_id", "method", "path", "payload"
+        }:
+            raise HTTPException(400, "Invalid browser relay request")
+        container_id = data["container_id"]
+        method = data["method"]
+        path = data["path"]
+        payload = data["payload"]
+        if (
+            not isinstance(container_id, str)
+            or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+            or method not in {"GET", "POST", "DELETE"}
+            or not isinstance(path, str)
+            or not re.fullmatch(
+                r"/internal/v1/browser/(?:tabs|tabs/[0-9A-Fa-f-]{8,64}"
+                r"(?:/navigate|/screenshot|/input)?)", path
+            )
+            or (payload is not None and not isinstance(payload, dict))
+        ):
+            raise HTTPException(400, "Browser relay operation is not allowed")
+        body = b"" if payload is None else json.dumps(
+            payload, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+        if len(body) > 8192:
+            raise HTTPException(413, "Browser relay payload too large")
+        session_key = f"{key_root}:session:{x_shade_session_digest}"
+        operation_id = secrets.token_urlsafe(24)
+        active_ms = (max_operation_seconds + 5) * 1000
+        try:
+            admitted = await redis.eval(
+                _BROWSER_OPERATION_BEGIN, 2, session_key,
+                session_key + ":docker-active",
+                x_shade_session_lease, operation_id, active_ms,
+            )
+        except Exception as exc:
+            raise HTTPException(503, "Fencing authority unavailable") from exc
+        if not admitted:
+            raise HTTPException(409, "Session lease is stale")
+        request_name = "-"
+        staged = False
+
+        async def engine_request(engine_method: str, engine_path: str, *, json_body=None,
+                                 content=None, headers=None, stream=False):
+            versioned = f"/{api_version}/{engine_path.lstrip('/')}"
+            built = client.build_request(
+                engine_method, versioned, json=json_body, content=content, headers=headers
+            )
+            return await client.send(built, stream=stream)
+
+        async def run_exec(command: list[str], *, max_output: int) -> bytes:
+            created = await engine_request(
+                "POST", f"containers/{container_id}/exec",
+                json_body={
+                    "AttachStdout": True, "AttachStderr": True, "Tty": False,
+                    "Cmd": command, "User": "10001:10001",
+                },
+            )
+            try:
+                created_data = created.json()
+            except ValueError as exc:
+                raise RuntimeError("Docker exec identity is invalid") from exc
+            if created.status_code != 201 or not isinstance(created_data, dict):
+                raise RuntimeError("Docker exec creation failed")
+            exec_id = created_data.get("Id")
+            if not isinstance(exec_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", exec_id):
+                raise RuntimeError("Docker exec identity is invalid")
+            started = await engine_request(
+                "POST", f"exec/{exec_id}/start",
+                json_body={"Detach": False, "Tty": False}, stream=True,
+            )
+            try:
+                if started.status_code != 200:
+                    raise RuntimeError("Docker exec start failed")
+                stream_data = bytearray()
+                async for chunk in started.aiter_bytes():
+                    if len(stream_data) + len(chunk) > max_output + 65_536:
+                        raise RuntimeError("Docker exec output too large")
+                    stream_data.extend(chunk)
+            finally:
+                await started.aclose()
+            output = bytearray()
+            offset = 0
+            frames = 0
+            while offset < len(stream_data):
+                if len(stream_data) - offset < 8:
+                    raise RuntimeError("Docker exec stream is truncated")
+                stream_type = stream_data[offset]
+                if stream_data[offset + 1:offset + 4] != b"\x00\x00\x00":
+                    raise RuntimeError("Docker exec stream header is invalid")
+                size = int.from_bytes(stream_data[offset + 4:offset + 8], "big")
+                offset += 8
+                frames += 1
+                if (
+                    frames > 4096 or stream_type not in {1, 2}
+                    or size > max_output or offset + size > len(stream_data)
+                ):
+                    raise RuntimeError("Docker exec stream frame is invalid")
+                if stream_type == 1:
+                    output.extend(stream_data[offset:offset + size])
+                    if len(output) > max_output:
+                        raise RuntimeError("Docker exec stdout too large")
+                offset += size
+            inspected = await engine_request("GET", f"exec/{exec_id}/json")
+            try:
+                state = inspected.json()
+            except ValueError as exc:
+                raise RuntimeError("Docker exec state is invalid") from exc
+            if (
+                inspected.status_code != 200 or not isinstance(state, dict)
+                or state.get("Running") or state.get("ExitCode") != 0
+            ):
+                raise RuntimeError("Browser agent operation failed")
+            return bytes(output)
+
+        async def execute_browser_relay() -> dict:
+            nonlocal request_name, staged
+            # Bind the requested container to the digest before allowing exec.
+            inspected = await engine_request("GET", f"containers/{container_id}/json")
+            try:
+                container = inspected.json()
+            except ValueError as exc:
+                raise RuntimeError("Browser container identity is invalid") from exc
+            labels = container.get("Config", {}).get("Labels", {}) if isinstance(container, dict) else {}
+            if (
+                inspected.status_code != 200 or not isinstance(labels, dict)
+                or labels.get("io.satori.shade.managed") != "true"
+                or labels.get("io.satori.shade.session") != x_shade_session_digest
+                or not container.get("Name", "").lstrip("/").startswith("satori-shade-browser-")
+            ):
+                raise RuntimeError("Browser container does not belong to this session")
+            if payload is not None:
+                request_name = "request-" + uuid.uuid4().hex + ".json"
+                archive = io.BytesIO()
+                info = tarfile.TarInfo(request_name)
+                info.size = len(body)
+                info.mode = 0o600
+                info.uid = 10001
+                info.gid = 10001
+                with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as bundle:
+                    bundle.addfile(info, io.BytesIO(body))
+                uploaded = await engine_request(
+                    "PUT",
+                    f"containers/{container_id}/archive?path=%2Frun%2Fshade",
+                    content=archive.getvalue(),
+                    headers={"Content-Type": "application/x-tar"},
+                )
+                if uploaded.status_code != 200:
+                    raise RuntimeError("Browser request staging failed")
+                staged = True
+            output = await run_exec(
+                ["python", "-c", _BROWSER_RELAY, method, path, request_name],
+                max_output=max_response_bytes,
+            )
+            try:
+                result = json.loads(output)
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise RuntimeError("Browser agent returned invalid data") from exc
+            if not isinstance(result, dict) or "error" in result:
+                raise RuntimeError("Browser agent rejected operation")
+            return result
+
+        try:
+            return await asyncio.wait_for(
+                execute_browser_relay(), timeout=max_operation_seconds
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(502, "Browser relay operation failed") from exc
+        finally:
+            if staged and request_name != "-":
+                # Best effort: the fixed relay normally unlinks the file itself.
+                try:
+                    await asyncio.wait_for(
+                        run_exec(
+                            ["python", "-c", "import os; os.unlink('/run/shade/' + __import__('sys').argv[1])", request_name],
+                            max_output=1024,
+                        ),
+                        timeout=5,
+                    )
+                except Exception:
+                    pass
+            try:
+                await redis.eval(
+                    _OPERATION_END, 2, session_key + ":docker-active",
+                    controller_key + ":docker-active", operation_id,
+                )
+            except Exception:
+                # The bounded Redis score is the crash-recovery fallback.
+                pass
 
     return app
 
