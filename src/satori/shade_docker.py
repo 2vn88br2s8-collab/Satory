@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import tarfile
 import time
 from typing import Any
 from urllib.parse import quote
@@ -9,6 +11,8 @@ from urllib.parse import quote
 import httpx
 
 from satori.shade_runtime import ManagedNetwork, ManagedRuntime, ShadeRuntimeError
+
+_SESSION = "io.satori.shade.session"
 
 
 class DockerEngineError(ShadeRuntimeError):
@@ -58,6 +62,43 @@ class ShadeDockerEngine:
             )
         return response
 
+    @staticmethod
+    def _container_id(response: httpx.Response) -> str:
+        try:
+            container_id = response.json().get("Id")
+        except (AttributeError, ValueError) as exc:
+            raise DockerEngineError("Docker Engine returned an invalid container identity") from exc
+        if not isinstance(container_id, str) or not container_id:
+            raise DockerEngineError("Docker Engine returned an invalid container identity")
+        return container_id
+
+    async def _upload_secret_file(self, container_id: str, filename: str,
+                                  secret: bytes) -> None:
+        """Inject a one-shot secret into a container tmpfs, never its Env metadata."""
+        if filename not in {"bridges", "control.token"} or not secret or len(secret) > 16_384:
+            raise DockerEngineError("Shade ephemeral secret payload is invalid")
+        archive = io.BytesIO()
+        info = tarfile.TarInfo(filename)
+        info.size = len(secret)
+        info.mode = 0o400
+        info.uid = 0
+        info.gid = 0
+        with tarfile.open(fileobj=archive, mode="w") as bundle:
+            bundle.addfile(info, io.BytesIO(secret))
+        path = (
+            f"/{self._api_version}/containers/{quote(container_id, safe='')}"
+            "/archive?path=%2Frun%2Fshade"
+        )
+        try:
+            response = await self._client.request(
+                "PUT", path, content=archive.getvalue(),
+                headers={"Content-Type": "application/x-tar"},
+            )
+        except httpx.HTTPError as exc:
+            raise DockerEngineError("Docker Engine secret injection failed") from exc
+        if response.status_code != 200:
+            raise DockerEngineError("Docker Engine secret injection failed")
+
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None:
         payload: dict[str, Any] = {
@@ -67,10 +108,7 @@ class ShadeDockerEngine:
         }
         if subnet:
             payload["IPAM"] = {"Driver": "default", "Config": [{"Subnet": subnet}]}
-        await self._request(
-            "POST", "/networks/create", expected={201},
-            json=payload,
-        )
+        await self._request("POST", "/networks/create", expected={201}, json=payload)
 
     async def create_gateway(self, name: str, image: str, egress_network: str,
                              subnet: str, labels: dict[str, str], *,
@@ -82,10 +120,9 @@ class ShadeDockerEngine:
         gateway_env = [
             f"SHADE_SESSION_CIDR={subnet}",
             f"SHADE_TOR_TRANSPORT={transport}",
+            "SHADE_BRIDGE_FILE=/run/shade/bridges",
         ]
-        if bridge_lines:
-            gateway_env.append("SHADE_BRIDGE_LINES=" + "\n".join(bridge_lines))
-        await self._request(
+        response = await self._request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
                 "Image": image, "Env": gateway_env,
@@ -96,11 +133,19 @@ class ShadeDockerEngine:
                     "SecurityOpt": ["no-new-privileges:true"],
                     "Memory": memory_bytes, "PidsLimit": pids_limit, "Init": True,
                     "RestartPolicy": {"Name": "no"},
-                    "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m,mode=1777"},
+                    "Tmpfs": {
+                        "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
+                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0700,uid=10001,gid=10001",
+                    },
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
             },
         )
+        if bridge_lines:
+            container_id = self._container_id(response)
+            await self._upload_secret_file(
+                container_id, "bridges", ("\n".join(bridge_lines) + "\n").encode("ascii")
+            )
 
     async def connect_gateway(self, name: str, session_network: str) -> None:
         await self._request(
@@ -112,15 +157,18 @@ class ShadeDockerEngine:
     async def create_browser(self, name: str, image: str, network: str,
                              labels: dict[str, str], *, memory_bytes: int,
                              nano_cpus: int, pids_limit: int) -> None:
+        digest = labels.get(_SESSION, "")
+        if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+            raise DockerEngineError("Shade browser session identity is invalid")
         proxy = "socks5h://shade-tor:9050"
-        await self._request(
+        response = await self._request(
             "POST", f"/containers/create?name={quote(name, safe='')}", expected={201},
             json={
                 "Image": image,
                 "Env": [
+                    f"SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
                     f"HTTP_PROXY={proxy}", f"HTTPS_PROXY={proxy}", f"ALL_PROXY={proxy}",
                     f"http_proxy={proxy}", f"https_proxy={proxy}", f"all_proxy={proxy}",
-                    "NO_PROXY=localhost,127.0.0.1,::1,shade-tor",
                 ],
                 "Labels": labels,
                 "HostConfig": {
@@ -133,13 +181,17 @@ class ShadeDockerEngine:
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=128m,mode=1777",
                         "/run": "rw,noexec,nosuid,size=32m,mode=0755",
-                        "/home/shade": "rw,noexec,nosuid,size=128m,mode=0700",
+                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0700,uid=10001,gid=10001",
+                        "/home/shade": "rw,noexec,nosuid,size=128m,mode=0700,uid=10001,gid=10001",
                     },
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                     "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys"],
                     "MaskedPaths": ["/proc/kcore", "/proc/keys", "/proc/timer_list"],
                 },
             },
+        )
+        await self._upload_secret_file(
+            self._container_id(response), "control.token", digest.encode("ascii")
         )
 
     async def start_gateway(self, name: str) -> None:
