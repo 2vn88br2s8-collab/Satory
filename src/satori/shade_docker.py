@@ -69,7 +69,9 @@ class ShadeDockerEngine:
     async def ping(self) -> bool:
         """Check the unversioned Docker ping endpoint without exposing response details."""
         try:
-            response = (\n                await self._client.get("/health/ready")\n                if self._via_gateway else await self._client.request("GET", "/_ping")\n            )
+            if self._via_gateway:
+                return await self._client.ping()
+            response = await self._client.request("GET", "/_ping")
         except httpx.HTTPError as exc:
             raise DockerEngineError("Docker Engine is unavailable") from exc
         if response.status_code != 200:
