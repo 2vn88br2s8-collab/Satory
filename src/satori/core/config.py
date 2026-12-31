@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     shade_docker_socket_path: str = "/var/run/docker.sock"
     shade_docker_gateway_url: str | None = None
     shade_docker_gateway_secret: SecretStr | None = None
+    shade_docker_gateway_ca_file: str | None = None
+    shade_docker_gateway_client_cert_file: str | None = None
+    shade_docker_gateway_client_key_file: str | None = None
     shade_namespace: str = Field(default="default", pattern=r"^[a-z0-9_-]{1,48}$")
     shade_controller_bind_host: str = "127.0.0.1"
     shade_controller_port: int = Field(default=8081, ge=1024, le=65535)
@@ -180,6 +183,15 @@ class Settings(BaseSettings):
             and urlsplit(self.shade_docker_gateway_url).scheme != "https"
         ):
             raise ValueError("production Shade Docker gateway must use HTTPS")
+        if bool(self.shade_docker_gateway_client_cert_file) != bool(
+            self.shade_docker_gateway_client_key_file
+        ):
+            raise ValueError("Shade Docker gateway client certificate and key must be paired")
+        if self.shade_docker_gateway_url and self.environment.lower() == "production":
+            if not self.shade_docker_gateway_ca_file:
+                raise ValueError("production Shade Docker gateway requires a trusted CA")
+            if not self.shade_docker_gateway_client_cert_file:
+                raise ValueError("production Shade Docker gateway requires mTLS client identity")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         if (
