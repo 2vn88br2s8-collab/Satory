@@ -421,3 +421,47 @@ operations still do not enforce fencing tokens individually.
 - Preferred next design: a dedicated Docker Engine API gateway/proxy as the sole holder of the daemon socket, with the controller unable to access the socket directly. The proxy must validate a signed/opaque operation grant against a durable monotonic fencing authority, bind the grant to a session and exact resource IDs/actions, and keep the operation grant/lease active for the full lifetime of upgraded streams. Epoch transitions must drain or terminate active streams before a successor epoch is accepted.
 - The proxy must deny unrecognized routes/methods, reject redirects/ambient upstream routing, enforce bounded request/response sizes, and fail closed if the fencing authority is unavailable. Its Docker socket and control-plane credentials must not be mounted into the public API or browser containers.
 - This is a design constraint, not an implemented control. Current direct Docker-socket controller remains single-replica only; Redis preflight checks and process-local mutation serialization do not close the cross-process TOCTOU window.
+
+
+## Docker Engine fencing gateway — implementation contract (31 December 2026)
+
+**Status:** architecture contract; not implemented. The controller still owns a direct Docker socket client. This section is a release-blocking design boundary, not a claim of enforced fencing.
+
+### Trust boundary and socket ownership
+
+- Introduce one dedicated private Docker Engine gateway as the only process/container allowed to mount the daemon socket. The Shade controller and browser transport must use the gateway over a private authenticated channel; neither may retain a direct Unix-socket fallback.
+- The public API, browser agent, Tor gateway, worker, and ordinary application containers must never receive the daemon socket, gateway admin credential, or fencing-store write credential.
+- Gateway ingress is private and mutually authenticated. It accepts only the controller identity and a narrow, versioned operation-grant format. It must not be reachable from the public browser/session networks.
+- The gateway owns route/method allowlists and constructs upstream Engine paths itself. Reject unknown paths, query parameters, headers, redirects, oversized bodies, unsupported content types, and ambiguous resource identifiers. Do not expose a generic forward-proxy endpoint.
+
+### Durable fencing and operation admission
+
+- Controller and session epochs are distinct fencing domains. A single global max-seen epoch is invalid because controller ownership and per-session ownership advance independently.
+- The gateway must validate both domains against a durable, monotonic fencing authority at operation admission. Caller-supplied epochs are assertions, not authority. Redis AOF with every-second fsync is not, by itself, a strict fencing authority across failover or acknowledged-write loss.
+- Admission and epoch transition must be serialized by the authority. Admission registers an operation grant before forwarding; transition prevents new old-epoch admissions and waits for or terminates every registered old-epoch operation before the successor epoch becomes active. If this cannot be established, fail closed.
+- Track the logical lifetime of each Docker operation, not merely the initial HTTP response. Hijacked/upgrade streams, exec attach, archive transfers, and streaming bodies remain registered until both directions close or an enforced deadline terminates them. A successful Docker HTTP response does not mean an exec process has completed.
+- If the fencing authority is unavailable, stale, or ambiguous, reject new mutations and do not fall back to controller-side checks. On gateway restart, recover the active-operation registry conservatively; do not assume streams ended just because the process restarted.
+
+### Docker API coverage and identity
+
+- Inventory every Engine API path used by the Shade Docker adapter and browser transport, including create/start/inspect/list/connect/disconnect/remove, archive upload/download, exec create/start/inspect, and any hijacked transport. Every path must pass the same grant admission and lifetime tracking.
+- Resolve managed names to immutable Docker IDs only after validating exact Satori management labels, session digest, expiry and expected resource kind. Perform destructive actions by immutable ID and revalidate the resource-to-grant binding at admission.
+- Keep response parsing bounded and strict. Malformed inventory rows are quarantined/skipped without turning unrelated valid rows into destructive targets; duplicate valid identities and inconsistent metadata fail closed.
+- The gateway must not expose daemon-wide inventory to the controller. Return only resources bound to the caller's authorized session or controller operation.
+
+### Required tests and rollout gates
+
+1. Old controller epoch cannot admit a new operation after transition begins.
+2. Old session epoch cannot admit a new operation after revoke/rotation begins.
+3. A transition waits for or forcibly terminates an already admitted ordinary request and an upgraded exec stream; the successor epoch is not activated early.
+4. Disconnect, timeout, gateway restart, fencing-store outage, and partial upstream failure cannot silently release an operation grant while Docker work may still be active.
+5. Concurrent admissions and transitions are linearizable under stress; separate controller/session epochs cannot be confused.
+6. Public API and controller images have no Docker socket mount; only the gateway has it. Negative tests inspect rendered Compose configuration and runtime mounts.
+7. Every allowed Engine path has a positive test and every unlisted method/path has a denial test. Archive and exec stream tests use a real Docker daemon in a dedicated integration job.
+
+### Safe rollout sequence
+
+1. Implement the gateway and durable fencing authority behind a disabled Compose profile; controller remains single-replica and no product traffic is routed through it.
+2. Move both controller Engine and browser transport calls behind the gateway; remove direct socket access and prove socket ownership from rendered and live container mounts.
+3. Run real-daemon coverage for every path, including long-lived exec streams and interruption/recovery cases.
+4. Enable only after all tests pass and independent security review confirms that no operation can outlive its grant. Until then, retain the current single-controller restriction and do not claim Docker-boundary fencing.
