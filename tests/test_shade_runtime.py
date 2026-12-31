@@ -442,6 +442,7 @@ async def test_runtime_does_not_retry_generic_network_creation_failure():
         await orchestrator.start("network-error", 1900.0)
 
     assert engine.attempts == 1
+    assert engine.removed == []
 
 
 @pytest.mark.asyncio
