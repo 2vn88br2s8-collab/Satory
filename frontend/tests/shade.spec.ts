@@ -21,6 +21,10 @@ test("Shade creates an isolated session and renders the remote browser viewport"
     const request = route.request();
     const path = new URL(request.url()).pathname;
     calls.push(request.method() + " " + path);
+    if (path === "/api/v1/shade/session" && request.method() === "GET") {
+      await route.fulfill({ status: 401, json: { detail: "missing" } });
+      return;
+    }
     if (path === "/api/v1/shade/session" && request.method() === "POST") {
       await route.fulfill({ status: 201, json: { status: "created", expires_at: 1900 } });
       return;
