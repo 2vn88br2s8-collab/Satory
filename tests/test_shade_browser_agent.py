@@ -349,3 +349,24 @@ def test_browser_control_token_waits_for_post_start_tmpfs_injection(tmp_path, mo
     monkeypatch.setattr(agent, "_TOKEN_WAIT_SECONDS", 0.0)
     with pytest.raises(RuntimeError, match="unavailable"):
         agent._read_token()
+
+
+def test_browser_control_token_waits_for_complete_archive_write(tmp_path, monkeypatch):
+    import satori.shade_browser_agent as agent
+
+    token_file = tmp_path / "control.token"
+    token_file.write_text("a" * 12, encoding="ascii")
+    token_file.chmod(0o600)
+    monkeypatch.setattr(agent, "_TOKEN_FILE", token_file)
+    monkeypatch.setattr(agent, "_TOKEN_WAIT_SECONDS", 1.0)
+    slept = False
+
+    def finish_upload(_seconds):
+        nonlocal slept
+        if not slept:
+            token_file.write_text("b" * 64, encoding="ascii")
+            token_file.chmod(0o600)
+            slept = True
+
+    monkeypatch.setattr(agent.time, "sleep", finish_upload)
+    assert agent._read_token() == "b" * 64
