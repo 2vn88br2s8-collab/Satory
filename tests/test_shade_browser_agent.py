@@ -265,3 +265,67 @@ async def test_browser_screenshot_rejects_invalid_jpeg_payloads(
     assert response.status_code == expected_status
     if expected_status == 200:
         assert response.headers["content-type"] == "image/jpeg"
+
+
+
+def test_browser_control_token_requires_private_owned_regular_file(tmp_path, monkeypatch):
+    import satori.shade_browser_agent as agent
+
+    token_file = tmp_path / "control.token"
+    token_file.write_text("a" * 64, encoding="ascii")
+    token_file.chmod(0o600)
+    monkeypatch.setattr(agent, "_TOKEN_FILE", token_file)
+    assert agent._read_token() == "a" * 64
+
+    token_file.chmod(0o644)
+    with pytest.raises(RuntimeError, match="permissions"):
+        agent._read_token()
+
+    token_file.chmod(0o600)
+    token_file.write_text("not-a-token", encoding="ascii")
+    with pytest.raises(RuntimeError, match="invalid"):
+        agent._read_token()
+
+
+@pytest.mark.asyncio
+async def test_create_tab_refuses_to_exceed_page_limit(monkeypatch):
+    import httpx
+    import satori.shade_browser_agent as agent
+
+    monkeypatch.setattr(agent, "_TOKEN", "a" * 64)
+
+    async def json_response(path):
+        if path == "/json/version":
+            return {"webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/browser/browser-id"}
+        return [{"id": f"page-{index}", "type": "page"} for index in range(12)]
+
+    async def unexpected_cdp(*_args, **_kwargs):
+        raise AssertionError("Chromium must not create a thirteenth page")
+
+    monkeypatch.setattr(agent, "_json", json_response)
+    monkeypatch.setattr(agent, "_cdp", unexpected_cdp)
+    transport = httpx.ASGITransport(app=agent.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://shade.test") as client:
+        response = await client.post(
+            "/internal/v1/browser/tabs",
+            headers={"Authorization": "Bearer " + "a" * 64},
+        )
+
+    assert response.status_code == 429
+    assert response.json()["detail"] == "browser tab limit reached"
+
+
+@pytest.mark.asyncio
+async def test_browser_control_rejects_invalid_bearer_token(monkeypatch):
+    import httpx
+    import satori.shade_browser_agent as agent
+
+    monkeypatch.setattr(agent, "_TOKEN", "a" * 64)
+    transport = httpx.ASGITransport(app=agent.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://shade.test") as client:
+        response = await client.get(
+            "/internal/v1/browser/tabs",
+            headers={"Authorization": "Bearer " + "b" * 64},
+        )
+
+    assert response.status_code == 401
