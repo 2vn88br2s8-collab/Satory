@@ -349,7 +349,8 @@ async def test_controller_identity_rotation_revokes_new_capability_on_cancellati
 
     class CancelledOrchestrator(FakeOrchestrator):
         async def replace_identity(
-            self, old_token, new_token, expires_at, *, assert_owned=None
+            self, old_token, new_token, expires_at, *, assert_owned=None,
+            operation_context_factory=None,
         ):
             raise asyncio.CancelledError
 
