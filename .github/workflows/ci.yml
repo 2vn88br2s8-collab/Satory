@@ -67,6 +67,20 @@ jobs:
         run: docker compose --profile shade-infra config --quiet
       - name: Validate isolated Shade controller/gateway profile
         run: sh scripts/verify-shade-compose.sh
+      - name: Exercise Shade Redis fencing against a real Redis server
+        run: |
+          docker run -d --name satori-shade-redis-fencing-ci \
+            -p 127.0.0.1:16379:6379 \
+            redis:7.4-alpine redis-server --appendonly yes --appendfsync always
+          trap 'docker rm -f satori-shade-redis-fencing-ci >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if docker exec satori-shade-redis-fencing-ci redis-cli ping | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+          SATORI_SHADE_FENCING_REDIS_URL=redis://127.0.0.1:16379/15 \
+            python scripts/verify-shade-redis-fencing.py
       - name: Build isolated Shade Tor gateway
         run: docker compose --profile shade-infra build shade-tor
       - name: Build isolated Shade Chromium image
