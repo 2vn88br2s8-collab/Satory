@@ -191,7 +191,11 @@ async def test_control_client_forwards_browser_operations_with_capability_in_bod
     def handler(request):
         calls.append(request)
         if request.url.path == "/browser/screenshot":
-            return httpx.Response(200, content=b"jpeg-bytes", headers={"Content-Type": "image/jpeg"})
+            return httpx.Response(
+                200,
+                content=b"jpeg-bytes",
+                headers={"Content-Type": "image/jpeg"},
+            )
         responses = {
             "/browser/tabs": {"tabs": []},
             "/browser/tabs/create": {"id": target},
@@ -209,9 +213,13 @@ async def test_control_client_forwards_browser_operations_with_capability_in_bod
     try:
         assert await client.browser_tabs(token) == {"tabs": []}
         assert await client.browser_create_tab(token) == {"id": target}
-        assert await client.browser_navigate(token, target, "http://" + "a" * 56 + ".onion") == {"accepted": True}
+        assert await client.browser_navigate(
+            token, target, "http://" + "a" * 56 + ".onion"
+        ) == {"accepted": True}
         assert await client.browser_screenshot(token, target) == b"jpeg-bytes"
-        assert await client.browser_input(token, target, {"kind": "scroll", "x": 640, "y": 400}) == {"accepted": True}
+        assert await client.browser_input(
+            token, target, {"kind": "scroll", "x": 640, "y": 400}
+        ) == {"accepted": True}
         assert await client.browser_close_tab(token, target) == {"closed": True}
         assert [call.url.path for call in calls] == [
             "/browser/tabs",
