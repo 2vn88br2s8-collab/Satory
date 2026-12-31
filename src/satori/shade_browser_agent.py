@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import base64
 import json
 import os
@@ -42,6 +43,8 @@ def _read_token() -> str:
     except RuntimeError:
         raise
     except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise RuntimeError("Shade browser control token file is not regular") from exc
         raise RuntimeError("Shade browser control token is unavailable") from exc
     try:
         token = raw.decode("ascii").strip()
