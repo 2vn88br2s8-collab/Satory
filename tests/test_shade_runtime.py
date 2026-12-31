@@ -484,3 +484,38 @@ async def test_runtime_cleanup_stops_after_controller_lease_is_lost_between_muta
     assert engine.removed == [("browser", runtime.browser_name)]
     assert runtime.gateway_name in engine.gateways
     assert runtime.network_name in engine.networks
+
+
+@pytest.mark.asyncio
+async def test_orphan_network_cleanup_stops_after_controller_lease_loss():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digests = ("1" * 64, "2" * 64)
+    names = []
+    for digest in digests:
+        name = "satori-shade-net-" + digest[:24]
+        names.append(name)
+        engine.networks[name] = {
+            "subnet": "172.30.40.0/28" if digest.startswith("1") else "172.30.41.0/28",
+            "labels": {
+                "io.satori.shade.managed": "true",
+                "io.satori.shade.session": digest,
+                "io.satori.shade.expires-at": "1900",
+                "io.satori.shade.kind": "session",
+            },
+            "internal": True,
+        }
+
+    checks = 0
+
+    async def assert_owned():
+        nonlocal checks
+        checks += 1
+        if checks == 5:
+            raise RuntimeError("controller lease lost")
+
+    with pytest.raises(RuntimeError, match="controller lease lost"):
+        await orchestrator.cleanup_orphan_networks(assert_owned=assert_owned)
+
+    assert names[0] not in engine.networks
+    assert names[1] in engine.networks
