@@ -5,6 +5,10 @@ from fastapi import HTTPException
 
 from satori.shade_docker_gateway import _safe_engine_target
 
+CONTAINER_ID = "a" * 24
+BROWSER_NAME = f"satori-shade-browser-{CONTAINER_ID}"
+NETWORK_NAME = f"satori-shade-net-{CONTAINER_ID}"
+
 
 @pytest.mark.parametrize(
     ("method", "path", "expected"),
@@ -12,12 +16,28 @@ from satori.shade_docker_gateway import _safe_engine_target
         ("POST", "/networks/create", "/networks/create"),
         ("GET", "/containers/json?all=1", "/containers/json?all=1"),
         ("GET", "/networks?filters=%7B%7D", "/networks?filters=%7B%7D"),
-        ("POST", "/containers/create?name=satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa", "/containers/create?name=satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa"),
-        ("POST", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/start", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/start"),
-        ("PUT", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/archive?path=%2Frun%2Fshade", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/archive?path=%2Frun%2Fshade"),
-        ("DELETE", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa"),
-        ("DELETE", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa"),
-        ("DELETE", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa"),
+        (
+            "POST",
+            f"/containers/create?name={BROWSER_NAME}",
+            f"/containers/create?name={BROWSER_NAME}",
+        ),
+        (
+            "POST",
+            f"/containers/{CONTAINER_ID}/start",
+            f"/containers/{CONTAINER_ID}/start",
+        ),
+        (
+            "PUT",
+            f"/containers/{CONTAINER_ID}/archive?path=%2Frun%2Fshade",
+            f"/containers/{CONTAINER_ID}/archive?path=%2Frun%2Fshade",
+        ),
+        (
+            "DELETE",
+            f"/networks/{CONTAINER_ID}",
+            f"/networks/{CONTAINER_ID}",
+        ),
+        ("DELETE", f"/networks/{NETWORK_NAME}", f"/networks/{NETWORK_NAME}"),
+        ("DELETE", f"/containers/{BROWSER_NAME}", f"/containers/{BROWSER_NAME}"),
     ],
 )
 def test_shade_gateway_allows_required_engine_routes(method, path, expected):
@@ -33,9 +53,9 @@ def test_shade_gateway_allows_required_engine_routes(method, path, expected):
         ("GET", "/containers/%2e%2e/images/json"),
         ("GET", "/images/json"),
         ("POST", "/exec/abc/start"),
-        ("POST", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/exec"),
+        ("POST", f"/containers/{CONTAINER_ID}/exec"),
         ("GET", "/containers/json?unexpected=1"),
-        ("GET", "/containers/json?all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1&all=1"),
+        ("GET", "/containers/json?" + "&".join(["all=1"] * 17)),
     ],
 )
 def test_shade_gateway_rejects_routes_outside_allowlist(method, path):
