@@ -23,15 +23,9 @@ async def verify() -> None:
     try:
         await first.__aenter__()
         first_epoch = first.fencing_token
-        if first_epoch is None or not await first.begin_docker_operation(
-            "operation_" + secrets.token_hex(12)
-        ):
+        operation_id = "operation_" + secrets.token_hex(12)
+        if first_epoch is None or not await first.begin_docker_operation(operation_id):
             raise AssertionError("first lease failed to admit its Docker operation")
-        operation_id = next(
-            member
-            for member in client.zrange(key + ":docker-active", 0, -1)
-        )
-
         # Model lease expiry/failover while a previously admitted Docker request
         # is still draining. The successor must not acquire during that window.
         client.delete(key)
