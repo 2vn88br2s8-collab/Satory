@@ -44,6 +44,8 @@ class ManagedRuntime:
     gateway_name: str
     browser_name: str
     expires_at: float
+    browser_running: bool = True
+    gateway_running: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,7 +332,12 @@ class ShadeSessionOrchestrator:
         async with self._start_lock:
             incomplete = [
                 item for item in await self._engine.list_managed()
-                if not item.browser_name or not item.gateway_name
+                if (
+                    not item.browser_name
+                    or not item.gateway_name
+                    or not item.browser_running
+                    or not item.gateway_running
+                )
             ]
             removed = 0
             for runtime in incomplete:
