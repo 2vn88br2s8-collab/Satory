@@ -316,3 +316,11 @@ operations still do not enforce fencing tokens individually.
 - This closes the controller-level validation-to-browser-operation race for revoke/rotation. It does not make Docker Engine itself fence requests already in flight; the existing single-controller deployment restriction remains.
 - Regression coverage checks that session lease keys contain only the digest and that browser operations hold the session lease through validation and transport.
 - Exact-head CI and local tests remain unverified.
+
+
+### Browser lease failure handling — 31 December 2026
+
+- Browser transport entrypoints now map lease acquisition/loss and Redis coordination failures to a fail-closed controller error before any browser-container lookup or transport call.
+- Added a regression proving that a lost session lease prevents both container resolution and browser I/O.
+- Commits: <code>12294bb7460d72a815851e5c89fa1c5b2e247b9e</code>, <code>716a21efed0a563dd711bd63334300a78913ed6c</code>.
+- Exact-head CI remains unverified.
