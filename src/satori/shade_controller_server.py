@@ -1,0 +1,101 @@
+"""Standalone private Shade controller process.
+
+Run only behind a private TLS/mTLS ingress. This process alone receives the
+Docker socket; the public Satori API must never import or mount it.
+"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from redis.exceptions import RedisError
+
+from satori.core.config import Settings, get_settings
+from satori.shade_control_api import create_shade_control_router
+from satori.shade_controller import ShadeSessionController
+from satori.shade_docker import ShadeDockerEngine
+from satori.shade_runtime import ShadeSessionOrchestrator
+from satori.shadow_redis import RedisShadowSessionBroker
+
+
+def create_shade_controller_app(
+    settings: Settings | Any | None = None,
+    *,
+    broker: Any | None = None,
+    engine: Any | None = None,
+) -> FastAPI:
+    """Build the private control-plane app; dependencies are injectable for tests."""
+    config = settings or get_settings()
+    if not config.redis_url:
+        raise ValueError("private Shade controller requires shared Redis")
+    if not config.shade_control_secret:
+        raise ValueError("private Shade controller requires a shared bearer secret")
+    if not config.shade_runtime_browser_image or not config.shade_runtime_gateway_image:
+        raise ValueError("private Shade controller requires fixed browser and gateway images")
+
+    session_broker = broker or RedisShadowSessionBroker(config.redis_url)
+    docker_engine = engine or ShadeDockerEngine(config.shade_docker_socket_path)
+    orchestrator = ShadeSessionOrchestrator(
+        docker_engine,
+        browser_image=config.shade_runtime_browser_image,
+        gateway_image=config.shade_runtime_gateway_image,
+        max_sessions=config.shade_runtime_max_sessions,
+    )
+    controller = ShadeSessionController(session_broker, orchestrator)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            if engine is None:
+                await docker_engine.aclose()
+            if broker is None:
+                session_broker.close()
+
+    app = FastAPI(
+        title="Satori Shade Private Controller",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
+    app.include_router(
+        create_shade_control_router(
+            controller,
+            shared_secret=config.shade_control_secret.get_secret_value(),
+        )
+    )
+
+    @app.get("/health/live", include_in_schema=False)
+    async def live() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health/ready", include_in_schema=False)
+    async def ready() -> dict[str, str]:
+        try:
+            await __import__("asyncio").to_thread(session_broker.ping)
+        except RedisError as exc:
+            raise HTTPException(status_code=503, detail="controller dependency unavailable") from exc
+        return {"status": "ready"}
+
+    return app
+
+
+def main() -> None:
+    """Start behind a private TLS/mTLS proxy; never publish this port publicly."""
+    import uvicorn
+
+    uvicorn.run(
+        create_shade_controller_app(),
+        host="0.0.0.0",
+        port=8081,
+        proxy_headers=False,
+        server_header=False,
+        date_header=False,
+    )
+
+
+if __name__ == "__main__":
+    main()
