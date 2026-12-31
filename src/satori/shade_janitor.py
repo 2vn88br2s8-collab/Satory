@@ -3,8 +3,15 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from typing import Protocol
 
 from satori.shade_runtime import ShadeSessionOrchestrator
+
+
+class _Lease(Protocol):
+    async def __aenter__(self) -> "_Lease": ...
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None: ...
+    async def assert_owned(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,22 +21,33 @@ class ShadeJanitorPass:
 
 
 class ShadeRuntimeJanitor:
-    """Runs best-effort cleanup passes without exposing session or destination data."""
+    """Runs best-effort cleanup under the same distributed lease as the controller."""
 
     def __init__(
-        self, orchestrator: ShadeSessionOrchestrator, *, interval_seconds: float = 60.0
+        self,
+        orchestrator: ShadeSessionOrchestrator,
+        lease_provider,
+        *,
+        interval_seconds: float = 60.0,
     ) -> None:
+        if not callable(lease_provider):
+            raise ValueError("Shade janitor requires a distributed lease provider")
         if not 10 <= interval_seconds <= 3600:
             raise ValueError("Shade janitor interval must be between 10 and 3600 seconds")
         self._orchestrator = orchestrator
+        self._lease_provider = lease_provider
         self._interval = interval_seconds
         self.last_pass: ShadeJanitorPass | None = None
         self.last_pass_failed = False
 
     async def run_once(self) -> ShadeJanitorPass:
         try:
-            expired = await self._orchestrator.cleanup_expired()
-            orphans = await self._orchestrator.cleanup_orphan_networks()
+            async with self._lease_provider() as lease:
+                await lease.assert_owned()
+                expired = await self._orchestrator.cleanup_expired()
+                await lease.assert_owned()
+                orphans = await self._orchestrator.cleanup_orphan_networks()
+                await lease.assert_owned()
         except Exception:
             self.last_pass_failed = True
             raise
@@ -39,7 +57,7 @@ class ShadeRuntimeJanitor:
         return result
 
     async def run(self, stop_event: asyncio.Event) -> None:
-        """Run until stopped; transient Docker failures are retried next interval."""
+        """Run until stopped; transient Docker/Redis failures are retried next interval."""
         while not stop_event.is_set():
             try:
                 await self.run_once()
