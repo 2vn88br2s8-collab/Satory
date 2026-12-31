@@ -161,14 +161,27 @@ class ShadeSessionController:
                                     await asyncio.to_thread(self._broker.validate, new_token)
 
                                 await assert_owned()
-                                with shade_docker_fencing_context(
-                                    lease, old_session_lease,
-                                    hashlib.sha256(old_token.encode("ascii")).hexdigest(),
-                                ):
-                                    runtime = await self._orchestrator.replace_identity(
-                                        old_token, new_token, session.expires_at,
-                                        assert_owned=assert_owned,
+                                old_digest = hashlib.sha256(
+                                    old_token.encode("ascii")
+                                ).hexdigest()
+                                new_digest = hashlib.sha256(
+                                    new_token.encode("ascii")
+                                ).hexdigest()
+
+                                def operation_context(digest: str):
+                                    session_lease = (
+                                        old_session_lease if digest == old_digest
+                                        else new_session_lease
                                     )
+                                    return shade_docker_fencing_context(
+                                        lease, session_lease, digest
+                                    )
+
+                                runtime = await self._orchestrator.replace_identity(
+                                    old_token, new_token, session.expires_at,
+                                    assert_owned=assert_owned,
+                                    operation_context_factory=operation_context,
+                                )
                                 await assert_owned()
                         except BaseException as exc:
                             try:
