@@ -409,3 +409,26 @@ async def test_docker_network_inventory_rejects_inconsistent_expiry(engine):
 
     with pytest.raises(DockerEngineError, match="inconsistent expiry"):
         await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_docker_network_creation_classifies_only_pool_overlap_as_retryable(engine):
+    engine._client.response = FakeResponse(
+        409, {"message": "Pool overlaps with other one on this address space"}
+    )
+    from satori.shade_runtime import ShadeSubnetConflictError
+
+    with pytest.raises(ShadeSubnetConflictError):
+        await engine.create_network(
+            "shade-session", "172.30.1.0/28", {}, internal=True
+        )
+
+
+@pytest.mark.asyncio
+async def test_docker_network_creation_does_not_classify_duplicate_name_as_subnet_conflict(engine):
+    engine._client.response = FakeResponse(409, {"message": "network with name exists"})
+
+    with pytest.raises(DockerEngineError, match="creation conflict"):
+        await engine.create_network(
+            "shade-session", "172.30.1.0/28", {}, internal=True
+        )
