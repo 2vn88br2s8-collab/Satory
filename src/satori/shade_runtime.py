@@ -181,7 +181,9 @@ class ShadeSessionOrchestrator:
         assert_owned: Callable[[], Awaitable[None]] | None = None,
     ) -> ShadeRuntime:
         digest = self._digest(capability)
-        if not math.isfinite(expires_at) or expires_at <= self._clock():
+        if not math.isfinite(expires_at) or (
+            assert_owned is None and expires_at <= self._clock()
+        ):
             raise ShadeRuntimeError("Shade capability has already expired")
         if assert_owned is not None:
             await assert_owned()
@@ -267,7 +269,9 @@ class ShadeSessionOrchestrator:
                 await self._engine.wait_browser_ready(names["browser"], assert_owned=assert_owned)
                 if assert_owned is not None:
                     await assert_owned()
-                if not math.isfinite(expires_at) or expires_at <= self._clock():
+                if not math.isfinite(expires_at) or (
+                    assert_owned is None and expires_at <= self._clock()
+                ):
                     raise ShadeRuntimeError(
                         "Shade capability expired during runtime provisioning"
                     )
@@ -428,17 +432,24 @@ class ShadeSessionOrchestrator:
             return True
 
     async def cleanup_expired(
-        self, *,
+        self, is_digest_active: Callable[[str], bool] | None = None, *,
         assert_owned: Callable[[], Awaitable[None]] | None = None,
         session_lease_provider: Callable[[str], object] | None = None,
     ) -> int:
-        """Remove expired container-backed runtimes; failures remain retryable."""
+        """Remove expired runtimes using Redis server time when a validator is supplied."""
         async with self._start_lock:
             now = self._clock()
-            expired = [
-                item for item in await self._engine.list_managed()
-                if item.expires_at <= now
-            ]
+            inventory = await self._engine.list_managed()
+            if is_digest_active is None:
+                expired = [item for item in inventory if item.expires_at <= now]
+            else:
+                expired = []
+                for item in inventory:
+                    if assert_owned is not None:
+                        await assert_owned()
+                    active = await asyncio.to_thread(is_digest_active, item.session_digest)
+                    if not active:
+                        expired.append(item)
             removed = 0
             for runtime in expired:
                 if assert_owned is not None:
