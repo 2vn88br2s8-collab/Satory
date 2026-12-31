@@ -27,6 +27,9 @@ class FakeBroker:
     def controller_lease(self):
         return FakeLease()
 
+    def session_lease_for_digest(self, _digest):
+        return FakeLease()
+
     def is_digest_active(self, _digest):
         return True
 
