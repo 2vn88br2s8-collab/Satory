@@ -132,12 +132,15 @@ class RedisShadeControllerLease:
     replica until the Docker adapter gains per-operation fence validation.
     """
 
-    def __init__(self, client: Any, key: str, *, ttl_ms: int = 300_000) -> None:
+    def __init__(
+        self, client: Any, key: str, *, ttl_ms: int = 300_000,
+        fence_key: str | None = None,
+    ) -> None:
         if not 30_000 <= ttl_ms <= 900_000:
             raise ValueError("Shade controller lease TTL is outside the allowed range")
         self._client = client
         self._key = key
-        self._fence_key = key + ":fence"
+        self._fence_key = fence_key or key + ":fence"
         self._ttl_ms = ttl_ms
         self._token = secrets.token_urlsafe(32)
         self.fencing_token: int | None = None
@@ -259,7 +262,9 @@ class RedisShadowSessionBroker:
         """Serialize operations for one capability without blocking other sessions."""
         digest = self._digest(token)
         return RedisShadeControllerLease(
-            self._client, f"{self._key}:session:{digest}"
+            self._client,
+            f"{self._key}:session:{digest}",
+            fence_key=self._key + ":controller-lease:fence",
         )
 
     def create(self) -> tuple[str, ShadowSession]:
