@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     shade_docker_socket_path: str = "/var/run/docker.sock"
     shade_docker_gateway_url: str | None = None
     shade_docker_gateway_secret: SecretStr | None = None
+    shade_namespace: str = Field(default="default", pattern=r"^[a-z0-9_-]{1,48}$")
     shade_controller_bind_host: str = "127.0.0.1"
     shade_controller_port: int = Field(default=8081, ge=1024, le=65535)
     cors_allowed_origins: list[str] = Field(default_factory=list)
