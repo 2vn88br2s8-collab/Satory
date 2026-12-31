@@ -339,3 +339,13 @@ async def test_browser_control_rejects_invalid_bearer_token(monkeypatch):
         )
 
     assert response.status_code == 401
+
+
+def test_browser_control_token_waits_for_post_start_tmpfs_injection(tmp_path, monkeypatch):
+    import satori.shade_browser_agent as agent
+
+    token_file = tmp_path / "control.token"
+    monkeypatch.setattr(agent, "_TOKEN_FILE", token_file)
+    monkeypatch.setattr(agent, "_TOKEN_WAIT_SECONDS", 0.0)
+    with pytest.raises(RuntimeError, match="unavailable"):
+        agent._read_token()
