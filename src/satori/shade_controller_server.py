@@ -26,6 +26,7 @@ def create_shade_controller_app(
     *,
     broker: Any | None = None,
     engine: Any | None = None,
+    browser_transport: Any | None = None,
 ) -> FastAPI:
     """Build the private control-plane app; dependencies are injectable for tests."""
     config = settings or get_settings()
@@ -52,8 +53,8 @@ def create_shade_controller_app(
         gateway_image=config.shade_runtime_gateway_image,
         max_sessions=config.shade_runtime_max_sessions,
     )
-    browser_transport = ShadeDockerBrowserTransport(config.shade_docker_socket_path)
-    controller = ShadeSessionController(session_broker, orchestrator, browser_transport)
+    browser_client = browser_transport or ShadeDockerBrowserTransport(config.shade_docker_socket_path)
+    controller = ShadeSessionController(session_broker, orchestrator, browser_client)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -70,7 +71,8 @@ def create_shade_controller_app(
         finally:
             stop_event.set()
             await janitor_task
-            await browser_transport.aclose()
+            if browser_transport is None:
+                await browser_client.aclose()
             if engine is None:
                 await docker_engine.aclose()
             if broker is None:
