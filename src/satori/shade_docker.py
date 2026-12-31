@@ -435,7 +435,7 @@ class ShadeDockerEngine:
                 continue
             raw_name = names[0]
             if not raw_name.startswith("/") or raw_name.count("/") != 1:
-                raise DockerEngineError("Shade container inventory has an invalid name")
+                continue
             name = raw_name[1:]
             suffix = digest[:24]
             expected_prefix = (
