@@ -54,3 +54,20 @@ def test_browser_input_rejects_extra_fields_and_unbounded_coordinates():
         InputRequest(kind="click", x=20, y=40, arbitrary="value")
     with pytest.raises(ValidationError):
         InputRequest(kind="click", x=20_000, y=40)
+
+
+def test_browser_image_starts_the_agent_server_on_loopback():
+    from pathlib import Path
+
+    dockerfile = (
+        Path(__file__).resolve().parents[1]
+        / "infra"
+        / "shade"
+        / "browser"
+        / "Dockerfile"
+    ).read_text(encoding="utf-8")
+
+    assert 'ENTRYPOINT ["uvicorn", "browser_agent:app"' in dockerfile
+    assert '"--host", "127.0.0.1"' in dockerfile
+    assert '"--port", "8765"' in dockerfile
+    assert "python /opt/shade/browser_agent.py" not in dockerfile
