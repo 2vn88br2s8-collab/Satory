@@ -45,6 +45,14 @@ class ManagedRuntime:
     expires_at: float
 
 
+@dataclass(frozen=True, slots=True)
+class ManagedNetwork:
+    session_digest: str
+    name: str
+    kind: str
+    expires_at: float
+
+
 class ShadeContainerEngine(Protocol):
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None: ...
@@ -62,6 +70,7 @@ class ShadeContainerEngine(Protocol):
     async def remove_container(self, name: str) -> None: ...
     async def remove_network(self, name: str) -> None: ...
     async def list_managed(self) -> list[ManagedRuntime]: ...
+    async def list_managed_networks(self) -> list[ManagedNetwork]: ...
 
 
 class ShadeSessionOrchestrator:
@@ -264,6 +273,7 @@ class ShadeSessionOrchestrator:
             return True
 
     async def cleanup_expired(self) -> int:
+        """Remove expired container-backed runtimes; failures remain retryable."""
         async with self._start_lock:
             now = self._clock()
             expired = [
@@ -275,6 +285,27 @@ class ShadeSessionOrchestrator:
                 try:
                     await self._remove(runtime)
                 except ShadeRuntimeError:
+                    continue
+                removed += 1
+            return removed
+
+    async def cleanup_orphan_networks(self) -> int:
+        """Remove managed session networks left behind before any container existed."""
+        async with self._start_lock:
+            list_networks = getattr(self._engine, "list_managed_networks", None)
+            if not callable(list_networks):
+                return 0
+            active = {
+                item.session_digest for item in await self._engine.list_managed()
+            }
+            removed = 0
+            for network in await list_networks():
+                if network.session_digest in active:
+                    continue
+                try:
+                    await self._engine.remove_network(network.name)
+                except Exception:
+                    # A partially-created/attached network is retried on the next pass.
                     continue
                 removed += 1
             return removed
