@@ -55,6 +55,8 @@ jobs:
         run: docker compose --profile shade-infra config --quiet
       - name: Build isolated Shade Tor gateway
         run: docker compose --profile shade-infra build shade-tor
+      - name: Build isolated Shade Chromium image
+        run: docker build -f infra/shade/browser/Dockerfile -t satori-shade-browser:ci .
       - name: Start and health-check Shade Tor gateway
         run: |
           docker compose --profile shade-infra up -d shade-tor
