@@ -175,3 +175,31 @@ async def test_browser_transport_bounds_complete_docker_response(monkeypatch) ->
             await transport._request("GET", "exec/test/json", expected={200})
     finally:
         await transport.aclose()
+
+
+
+@pytest.mark.asyncio
+async def test_browser_transport_rejects_non_object_exec_create_response(monkeypatch) -> None:
+    import httpx
+
+    class InvalidExecClient:
+        def __init__(self, **kwargs):
+            self.calls = []
+
+        async def request(self, method, path, **kwargs):
+            self.calls.append((method, path))
+            if method == "PUT":
+                return httpx.Response(200)
+            return httpx.Response(201, json=["unexpected"])
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(httpx, "AsyncClient", InvalidExecClient)
+    transport = ShadeDockerBrowserTransport()
+    try:
+        with pytest.raises(ShadeBrowserTransportError, match="identity is invalid"):
+            await transport._call("abcdef123456", "POST", "/internal/v1/browser/tabs", {})
+        assert [method for method, _ in transport._client.calls] == ["PUT", "POST", "DELETE"]
+    finally:
+        await transport.aclose()
