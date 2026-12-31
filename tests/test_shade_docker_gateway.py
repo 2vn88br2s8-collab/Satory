@@ -390,7 +390,11 @@ def test_gateway_process_allows_http_only_outside_production(monkeypatch):
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app")
-    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *a, **k: calls.append((a, k))))
+    monkeypatch.setitem(
+        sys.modules,
+        "uvicorn",
+        SimpleNamespace(run=lambda *a, **k: calls.append((a, k))),
+    )
 
     gateway.main()
 
@@ -414,7 +418,11 @@ def test_production_gateway_process_refuses_to_start_without_mtls(monkeypatch):
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(gateway, "create_shade_docker_gateway_app", lambda *a, **k: "app")
-    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *a, **k: pytest.fail("uvicorn must not start")))
+    monkeypatch.setitem(
+        sys.modules,
+        "uvicorn",
+        SimpleNamespace(run=lambda *a, **k: pytest.fail("uvicorn must not start")),
+    )
 
     with pytest.raises(gateway.GatewayConfigError, match="requires mutual TLS"):
         gateway.main()
