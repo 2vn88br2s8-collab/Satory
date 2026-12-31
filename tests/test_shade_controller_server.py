@@ -58,6 +58,9 @@ def settings(**overrides):
         "shade_docker_socket_path": "/var/run/docker.sock",
         "shade_docker_gateway_url": None,
         "shade_docker_gateway_secret": None,
+        "shade_docker_gateway_ca_file": None,
+        "shade_docker_gateway_client_cert_file": None,
+        "shade_docker_gateway_client_key_file": None,
         "shade_namespace": "default",
     }
     values.update(overrides)
