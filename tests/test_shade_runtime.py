@@ -95,16 +95,34 @@ class FakeEngine:
         return result
 
     async def list_managed(self):
-        result = []
-        for name, browser in self.browsers.items():
-            labels = browser["labels"]
-            suffix = name.removeprefix("satori-shade-browser-")
-            result.append(ManagedRuntime(
-                labels["io.satori.shade.session"], browser["network"],
-                f"satori-shade-egress-{suffix}", f"satori-shade-tor-{suffix}",
-                name, float(labels["io.satori.shade.expires-at"]),
-            ))
-        return result
+        grouped = {}
+        for kind, resources in (("gateway", self.gateways), ("browser", self.browsers)):
+            for name, resource in resources.items():
+                labels = resource["labels"]
+                digest = labels["io.satori.shade.session"]
+                suffix = digest[:24]
+                item = grouped.setdefault(
+                    digest,
+                    ManagedRuntime(
+                        digest,
+                        f"satori-shade-net-{suffix}",
+                        f"satori-shade-egress-{suffix}",
+                        "",
+                        "",
+                        float(labels["io.satori.shade.expires-at"]),
+                    ),
+                )
+                if kind == "gateway":
+                    grouped[digest] = ManagedRuntime(
+                        item.session_digest, item.network_name, item.egress_network_name,
+                        name, item.browser_name, item.expires_at,
+                    )
+                else:
+                    grouped[digest] = ManagedRuntime(
+                        item.session_digest, item.network_name, item.egress_network_name,
+                        item.gateway_name, name, item.expires_at,
+                    )
+        return list(grouped.values())
 
 
 def make_orchestrator(engine, clock, *, tor_transport="direct", tor_bridges=()):
@@ -293,3 +311,42 @@ async def test_runtime_cleanup_keeps_resources_with_active_capabilities():
     assert removed == 0
     assert runtime.browser_name in engine.browsers
     assert runtime.gateway_name in engine.gateways
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_active_but_incomplete_gateway_after_crash():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digest = "c" * 64
+    suffix = digest[:24]
+    network_name = f"satori-shade-net-{suffix}"
+    egress_name = f"satori-shade-egress-{suffix}"
+    gateway_name = f"satori-shade-tor-{suffix}"
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+        "io.satori.shade.kind": "gateway",
+    }
+    engine.networks[network_name] = {
+        "subnet": "172.30.20.0/28",
+        "labels": {**labels, "io.satori.shade.kind": "session"},
+        "internal": True,
+    }
+    engine.networks[egress_name] = {
+        "subnet": None,
+        "labels": {**labels, "io.satori.shade.kind": "egress"},
+        "internal": False,
+    }
+    engine.gateways[gateway_name] = {
+        "egress": egress_name,
+        "subnet": "172.30.20.0/28",
+        "labels": labels,
+        "session": network_name,
+    }
+
+    # Redis still reports the capability active: partial provisioning is not usable.
+    assert await orchestrator.cleanup_incomplete() == 1
+    assert engine.gateways == {}
+    assert engine.networks == {}
