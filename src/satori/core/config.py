@@ -163,6 +163,12 @@ class Settings(BaseSettings):
             raise ValueError("Shade controller secret must contain at least 256 bits")
         if bool(self.shade_docker_gateway_url) != bool(self.shade_docker_gateway_secret):
             raise ValueError("Shade Docker gateway URL and secret must be configured together")
+        if (
+            self.shade_docker_gateway_url
+            and self.environment.lower() == "production"
+            and urlsplit(self.shade_docker_gateway_url).scheme != "https"
+        ):
+            raise ValueError("production Shade Docker gateway URL must use HTTPS")
         if self.shade_docker_gateway_secret and len(
             self.shade_docker_gateway_secret.get_secret_value()
         ) < 32:
