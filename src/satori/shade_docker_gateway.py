@@ -125,7 +125,11 @@ _SESSION_FENCING_CONTEXT: contextvars.ContextVar[tuple[str, str] | None] = (
 @contextmanager
 def shade_docker_session_context(session_lease: object, session_digest: str):
     """Bind a per-session lease for browser relay calls that do not mutate runtime topology."""
-    value = getattr(session_lease, "lease_value", None)
+    missing = object()
+    value = getattr(session_lease, "lease_value", missing)
+    if value is missing:
+        yield
+        return
     if not isinstance(value, str):
         raise RuntimeError("Shade session fencing lease is not active")
     if not _DIGEST.fullmatch(session_digest):
