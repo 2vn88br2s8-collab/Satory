@@ -1,0 +1,193 @@
+"""Private Docker-exec transport to a session-local Shade browser agent.
+
+The browser agent remains bound to container loopback. The controller uses the
+Docker Engine API to execute a fixed HTTP relay inside the matching browser
+container; no browser port is published or attached to the Tor egress network.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import re
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+
+class ShadeBrowserTransportError(RuntimeError):
+    """The isolated browser agent could not complete a bounded operation."""
+
+
+_RELAY = r"""
+import base64,json,sys,urllib.error,urllib.request
+method,path,payload=sys.argv[1],sys.argv[2],sys.argv[3]
+token=open('/run/shade/control.token',encoding='ascii').read().strip()
+data=None if payload == '-' else payload.encode()
+request=urllib.request.Request('http://127.0.0.1:8765'+path,data=data,method=method,
+ headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+try:
+ with urllib.request.urlopen(request,timeout=12) as response:
+  body=response.read(5_500_001)
+  if len(body)>5_500_000: raise RuntimeError('response too large')
+  if response.headers.get_content_type()=='image/jpeg':
+   print(json.dumps({'image':base64.b64encode(body).decode('ascii')}))
+  else:
+   sys.stdout.write(body.decode('utf-8'))
+except urllib.error.HTTPError as error:
+ print(json.dumps({'error':error.code}))
+ sys.exit(20)
+"""
+
+
+class ShadeDockerBrowserTransport:
+    """Relay a small allowlisted browser API through Docker exec, never TCP."""
+
+    def __init__(
+        self,
+        socket_path: str = "/var/run/docker.sock",
+        *,
+        api_version: str = "v1.45",
+        timeout_seconds: float = 18.0,
+        max_output_bytes: int = 6_000_000,
+    ) -> None:
+        if not socket_path.startswith("/") or not api_version.startswith("v1."):
+            raise ValueError("invalid Docker transport configuration")
+        if not 5 <= timeout_seconds <= 30 or not 1024 <= max_output_bytes <= 8_000_000:
+            raise ValueError("browser transport limits are invalid")
+        self._api_version = api_version
+        self._max_output = max_output_bytes
+        self._client = httpx.AsyncClient(
+            base_url="http://docker/",
+            transport=httpx.AsyncHTTPTransport(uds=socket_path),
+            timeout=httpx.Timeout(timeout_seconds, connect=2.0),
+            trust_env=False,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def _request(self, method: str, path: str, *, expected: set[int],
+                       json_body: dict[str, Any] | None = None) -> httpx.Response:
+        try:
+            response = await self._client.request(
+                method, f"/{self._api_version}/{path.lstrip('/')}", json=json_body
+            )
+        except httpx.HTTPError as exc:
+            raise ShadeBrowserTransportError("browser control transport unavailable") from exc
+        if response.status_code not in expected:
+            raise ShadeBrowserTransportError("browser control transport rejected operation")
+        return response
+
+    @staticmethod
+    def _demux(data: bytes, limit: int) -> bytes:
+        """Decode Docker's non-TTY stdout/stderr frames with strict bounds."""
+        output = bytearray()
+        offset = 0
+        while offset < len(data):
+            if len(data) - offset < 8:
+                raise ShadeBrowserTransportError("truncated Docker exec stream")
+            stream_type = data[offset]
+            size = int.from_bytes(data[offset + 4:offset + 8], "big")
+            offset += 8
+            if stream_type not in {1, 2} or size > limit or offset + size > len(data):
+                raise ShadeBrowserTransportError("invalid Docker exec stream frame")
+            if stream_type == 1:
+                output.extend(data[offset:offset + size])
+                if len(output) > limit:
+                    raise ShadeBrowserTransportError("browser response exceeds size limit")
+            offset += size
+        return bytes(output)
+
+    async def _call(self, container_id: str, method: str, path: str,
+                    payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+            raise ValueError("invalid browser container identity")
+        if method not in {"GET", "POST", "DELETE"}:
+            raise ValueError("unsupported browser operation")
+        if not re.fullmatch(
+            r"/internal/v1/browser/(?:tabs|tabs/[0-9A-Fa-f-]{8,64}"
+            r"(?:/navigate|/screenshot|/input)?)", path
+        ):
+            raise ValueError("browser endpoint is not allowlisted")
+        body = "-" if payload is None else json.dumps(
+            payload, separators=(",", ":"), ensure_ascii=True
+        )
+        if len(body) > 8192:
+            raise ValueError("browser request exceeds size limit")
+        created = await self._request(
+            "POST",
+            f"containers/{quote(container_id, safe='')}/exec",
+            expected={201},
+            json_body={
+                "AttachStdout": True, "AttachStderr": True, "Tty": False,
+                "Cmd": ["python", "-c", _RELAY, method, path, body],
+                "User": "10001:10001",
+            },
+        )
+        try:
+            exec_id = created.json().get("Id")
+        except (ValueError, AttributeError) as exc:
+            raise ShadeBrowserTransportError("Docker exec identity is invalid") from exc
+        if not isinstance(exec_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", exec_id):
+            raise ShadeBrowserTransportError("Docker exec identity is invalid")
+        started = await self._request(
+            "POST", f"exec/{quote(exec_id, safe='')}/start",
+            expected={200}, json_body={"Detach": False, "Tty": False},
+        )
+        output = self._demux(started.content, self._max_output)
+        inspected = await self._request(
+            "GET", f"exec/{quote(exec_id, safe='')}/json", expected={200}
+        )
+        try:
+            state = inspected.json()
+        except ValueError as exc:
+            raise ShadeBrowserTransportError("Docker exec status is invalid") from exc
+        if state.get("Running") or state.get("ExitCode") != 0:
+            raise ShadeBrowserTransportError("browser agent operation failed")
+        try:
+            result = json.loads(output)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ShadeBrowserTransportError("browser agent returned invalid data") from exc
+        if not isinstance(result, dict) or "error" in result:
+            raise ShadeBrowserTransportError("browser agent rejected operation")
+        return result
+
+    async def list_tabs(self, container_id: str) -> dict[str, Any]:
+        return await self._call(container_id, "GET", "/internal/v1/browser/tabs")
+
+    async def create_tab(self, container_id: str) -> dict[str, Any]:
+        return await self._call(container_id, "POST", "/internal/v1/browser/tabs", {})
+
+    async def navigate(self, container_id: str, target_id: str, url: str) -> dict[str, Any]:
+        return await self._call(
+            container_id, "POST", f"/internal/v1/browser/tabs/{target_id}/navigate",
+            {"url": url},
+        )
+
+    async def screenshot(self, container_id: str, target_id: str) -> bytes:
+        result = await self._call(
+            container_id, "GET", f"/internal/v1/browser/tabs/{target_id}/screenshot"
+        )
+        encoded = result.get("image")
+        if not isinstance(encoded, str) or len(encoded) > 5_500_000:
+            raise ShadeBrowserTransportError("browser screenshot is invalid")
+        try:
+            image = base64.b64decode(encoded, validate=True)
+        except ValueError as exc:
+            raise ShadeBrowserTransportError("browser screenshot is invalid") from exc
+        if len(image) > 4 * 1024 * 1024:
+            raise ShadeBrowserTransportError("browser screenshot exceeds size limit")
+        return image
+
+    async def send_input(self, container_id: str, target_id: str,
+                         action: dict[str, Any]) -> dict[str, Any]:
+        return await self._call(
+            container_id, "POST", f"/internal/v1/browser/tabs/{target_id}/input", action
+        )
+
+    async def close_tab(self, container_id: str, target_id: str) -> dict[str, Any]:
+        return await self._call(
+            container_id, "DELETE", f"/internal/v1/browser/tabs/{target_id}"
+        )
