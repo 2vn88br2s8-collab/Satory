@@ -34,6 +34,9 @@ class ShadeControlClient:
         *,
         timeout_seconds: float = 5.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        ca_file: str | None = None,
+        client_cert_file: str | None = None,
+        client_key_file: str | None = None,
     ) -> None:
         parsed = urlsplit(base_url)
         local_http = parsed.scheme == "http" and parsed.hostname in {
@@ -52,12 +55,16 @@ class ShadeControlClient:
             raise ValueError("Shade controller secret must contain at least 256 bits")
         if not 1 <= timeout_seconds <= 30:
             raise ValueError("Shade controller timeout is outside the allowed range")
+        if bool(client_cert_file) != bool(client_key_file):
+            raise ValueError("Shade controller client certificate and key must be paired")
         self._shared_secret = shared_secret
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/") + "/",
             timeout=httpx.Timeout(timeout_seconds, connect=min(2.0, timeout_seconds)),
             follow_redirects=False,
             trust_env=False,
+            verify=ca_file or True,
+            cert=(client_cert_file, client_key_file) if client_cert_file else None,
             transport=transport,
         )
 
