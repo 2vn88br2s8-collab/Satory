@@ -260,3 +260,10 @@ operations still do not enforce fencing tokens individually.
 - Added regressions for malformed digest/kind/expiry metadata and missing container status; updated malformed-label tests to assert fail-closed behavior.
 - Commits: ec54b88d835b45dd22801ce18c243069474ab9ff, 25b83b2621742495aa00e253f3b42ca2ade6a823, bd29eeb3c8d95b7085a1b69584d14a9bbfb472e6.
 - Exact-head CI is pending; no local test run is claimed.
+
+
+## Shade ambiguous Docker network-create recovery safety — 31 December 2026
+
+- Removed best-effort deletion by deterministic network name after an ambiguous Docker create failure. A failed HTTP response may mean that Docker created the network before the connection dropped or that the name already belonged to a pre-existing resource.
+- Deleting by name without validating ownership could remove a resource that this provisioning attempt did not create. The controller now fails the attempt without destructive cleanup; the leased orphan-network janitor later discovers only resources carrying valid Shade management labels and reconciles them safely.
+- Added a regression assertion that generic network-create failures do not trigger name-based deletion.
