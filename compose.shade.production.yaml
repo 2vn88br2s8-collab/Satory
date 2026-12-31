@@ -41,6 +41,7 @@ services:
       SATORI_SHADE_CONTROL_CLIENT_CA: /run/shade-control-tls/api-client-ca.crt
     volumes:
       - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-control-tls:ro
+      - ./infra/caddy/Caddyfile.shade:/etc/caddy/Caddyfile:ro
     networks:
       - default
       - shade_control
