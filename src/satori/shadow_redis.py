@@ -147,20 +147,52 @@ class RedisShadeControllerLease:
         self._heartbeat: asyncio.Task[None] | None = None
         self._lost = asyncio.Event()
 
-    async def __aenter__(self) -> "RedisShadeControllerLease":
-        acquired = await asyncio.to_thread(
-            self._client.set, self._key, self._token, nx=True, px=self._ttl_ms
+    async def _release_owned(self) -> None:
+        """Release only this lease token, including during interrupted acquisition."""
+        await asyncio.to_thread(
+            self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
         )
+
+    async def __aenter__(self) -> "RedisShadeControllerLease":
+        # Redis calls run in worker threads and cannot be cancelled. Shield each
+        # mutation, await its actual result after cancellation, then undo ownership.
+        acquire_task = asyncio.create_task(asyncio.to_thread(
+            self._client.set, self._key, self._token, nx=True, px=self._ttl_ms
+        ))
+        try:
+            acquired = await asyncio.shield(acquire_task)
+        except asyncio.CancelledError:
+            try:
+                acquired = await acquire_task
+                if acquired:
+                    await self._release_owned()
+            except Exception:
+                # The lease has a bounded TTL if Redis cannot confirm cleanup.
+                pass
+            raise
         if not acquired:
             raise ShadeControllerLeaseError("another Shade controller holds the lease")
+
+        fence_task = asyncio.create_task(
+            asyncio.to_thread(self._client.incr, self._fence_key)
+        )
         try:
-            self.fencing_token = int(
-                await asyncio.to_thread(self._client.incr, self._fence_key)
-            )
-        except Exception:
-            await asyncio.to_thread(
-                self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
-            )
+            self.fencing_token = int(await asyncio.shield(fence_task))
+        except asyncio.CancelledError:
+            try:
+                await fence_task
+            except Exception:
+                pass
+            try:
+                await self._release_owned()
+            except Exception:
+                pass
+            raise
+        except BaseException:
+            try:
+                await self._release_owned()
+            except Exception:
+                pass
             raise
         self._heartbeat = asyncio.create_task(self._renew_loop())
         return self
