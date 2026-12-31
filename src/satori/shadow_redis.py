@@ -255,6 +255,13 @@ class RedisShadowSessionBroker:
         """Return a lease object for one distributed controller operation."""
         return RedisShadeControllerLease(self._client, self._key + ":controller-lease")
 
+    def session_lease(self, token: str) -> RedisShadeControllerLease:
+        """Serialize operations for one capability without blocking other sessions."""
+        digest = self._digest(token)
+        return RedisShadeControllerLease(
+            self._client, f"{self._key}:session:{digest}"
+        )
+
     def create(self) -> tuple[str, ShadowSession]:
         """Return a random capability once; retain only its digest in Redis."""
         for _ in range(3):
