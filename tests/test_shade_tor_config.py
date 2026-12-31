@@ -106,3 +106,66 @@ def test_tor_entrypoint_rejects_custom_bridge_path_before_cleanup():
     assert "configured_bridge_file != _BRIDGE_FILE" in entrypoint
     assert "_BRIDGE_FILE.unlink(missing_ok=True)" in entrypoint
     assert "bridge_file.unlink(missing_ok=True)" not in entrypoint
+
+
+def _load_tor_entrypoint(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    entrypoint_path = Path(__file__).resolve().parents[1] / "infra" / "shade" / "tor" / "tor_entrypoint.py"
+    monkeypatch.syspath_prepend(str(entrypoint_path.parent))
+    spec = importlib.util.spec_from_file_location("satori_shade_tor_entrypoint_test", entrypoint_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_tor_entrypoint_reads_root_owned_bridge_file_without_following_links(tmp_path, monkeypatch):
+    import stat
+    from types import SimpleNamespace
+
+    module = _load_tor_entrypoint(monkeypatch)
+    module._BRIDGE_FILE = tmp_path / "bridges"
+    bridge = "Bridge snowflake 198.51.100.11:443\\n"
+    module._BRIDGE_FILE.write_text(bridge, encoding="ascii")
+    module._BRIDGE_FILE.chmod(0o444)
+    monkeypatch.setattr(
+        module.os,
+        "fstat",
+        lambda descriptor: SimpleNamespace(
+            st_mode=stat.S_IFREG | 0o444, st_uid=0, st_size=len(bridge)
+        ),
+    )
+
+    assert module._read_bridge_lines(module._BRIDGE_FILE) == (bridge.strip(),)
+
+
+def test_tor_entrypoint_rejects_oversized_bridge_file_before_read(tmp_path, monkeypatch):
+    import stat
+    from types import SimpleNamespace
+
+    module = _load_tor_entrypoint(monkeypatch)
+    module._BRIDGE_FILE = tmp_path / "bridges"
+    module._BRIDGE_FILE.write_bytes(b"x" * 8193)
+    module._BRIDGE_FILE.chmod(0o444)
+    monkeypatch.setattr(
+        module.os,
+        "fstat",
+        lambda descriptor: SimpleNamespace(
+            st_mode=stat.S_IFREG | 0o444, st_uid=0, st_size=8193
+        ),
+    )
+
+    with pytest.raises(OSError, match="permissions or size"):
+        module._read_bridge_lines(module._BRIDGE_FILE)
+
+
+def test_tor_entrypoint_rejects_bridge_symlink(tmp_path, monkeypatch):
+    module = _load_tor_entrypoint(monkeypatch)
+    target = tmp_path / "actual-bridges"
+    target.write_text("Bridge snowflake 198.51.100.11:443\\n", encoding="ascii")
+    module._BRIDGE_FILE = tmp_path / "bridges"
+    module._BRIDGE_FILE.symlink_to(target)
+
+    with pytest.raises(OSError):
+        module._read_bridge_lines(module._BRIDGE_FILE)
