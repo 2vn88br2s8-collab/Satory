@@ -109,7 +109,7 @@ services:
       context: .
       dockerfile: infra/shade/tor/Dockerfile
     environment:
-      SHADE_SESSION_CIDR: 172.30.80.0/28
+      SHADE_SESSION_CIDR: 172.31.255.0/28
     expose:
       - "9050"
     networks:
