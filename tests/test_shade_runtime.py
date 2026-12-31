@@ -257,6 +257,36 @@ async def test_runtime_cleanup_removes_only_expired_sessions():
 
 
 @pytest.mark.asyncio
+async def test_expired_cleanup_waits_for_active_session_lease_before_deleting_runtime():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1500.0)
+    runtime = await orchestrator.start("expired-capability", 1200.0)
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class HeldSessionLease:
+        async def __aenter__(self):
+            entered.set()
+            await release.wait()
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+        async def assert_owned(self):
+            return None
+
+    task = asyncio.create_task(orchestrator.cleanup_expired(
+        session_lease_provider=lambda digest: HeldSessionLease()
+    ))
+    await asyncio.wait_for(entered.wait(), timeout=1)
+    assert runtime.browser_name in engine.browsers
+    release.set()
+    assert await asyncio.wait_for(task, timeout=1) == 1
+    assert runtime.browser_name not in engine.browsers
+
+
+@pytest.mark.asyncio
 async def test_runtime_assigns_distinct_subnets_to_distinct_capabilities():
     engine = FakeEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
