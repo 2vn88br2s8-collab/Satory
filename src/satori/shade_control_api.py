@@ -9,7 +9,7 @@ import hmac
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
 
 from satori.shade_controller import (
     ShadeControllerError,
@@ -19,7 +19,18 @@ from satori.shade_controller import (
 
 
 class CapabilityInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     capability: SecretStr
+
+    @field_validator("capability")
+    @classmethod
+    def validate_capability(cls, value: SecretStr) -> SecretStr:
+        token = value.get_secret_value()
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        if not 32 <= len(token) <= 256 or any(char not in allowed for char in token):
+            raise ValueError("invalid Shade capability")
+        return value
 
 
 def create_shade_control_router(
@@ -65,7 +76,7 @@ def create_shade_control_router(
             )
         except ShadeControllerSessionError as exc:
             raise HTTPException(
-                status_code=401,
+                status_code=410,
                 detail="Shade session is missing or expired",
                 headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
             ) from exc
