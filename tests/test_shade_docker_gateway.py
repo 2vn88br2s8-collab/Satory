@@ -54,6 +54,7 @@ def test_shade_gateway_allows_required_engine_routes(method, path, expected):
         ("GET", "http://docker/containers/json"),
         ("GET", "/containers/../images/json"),
         ("GET", "/containers/%2e%2e/images/json"),
+        ("PUT", f"/containers/{CONTAINER_ID}/archive?path=%2Fetc%2Fpasswd"),
         ("GET", "/images/json"),
         ("POST", "/exec/abc/start"),
         ("POST", f"/containers/{CONTAINER_ID}/attach"),
