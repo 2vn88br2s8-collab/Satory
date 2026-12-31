@@ -112,7 +112,7 @@ class ShadeDockerEngine:
         info.gname = ""
         info.linkname = ""
         info.pax_headers = {}
-        with tarfile.open(fileobj=archive, mode=tarfile.USTAR_FORMAT) as bundle:
+        with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT as bundle:
             bundle.addfile(info, io.BytesIO(secret))
         path = (
             f"/{self._api_version}/containers/{quote(container_id, safe='')}"
