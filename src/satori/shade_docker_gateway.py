@@ -304,6 +304,8 @@ def _filter_managed_listing(payload: object, *, resource_kind: str) -> list[dict
         if not isinstance(item, dict):
             raise ValueError("Docker managed inventory contains an invalid row")
         labels = item.get("Labels")
+        if labels is None:
+            continue
         if not isinstance(labels, dict):
             raise ValueError("Docker managed inventory contains invalid labels")
         if labels.get("io.satori.shade.managed") != "true":
