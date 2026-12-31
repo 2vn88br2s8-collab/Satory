@@ -440,3 +440,12 @@ def test_controller_lease_waits_for_bounded_prior_operation_drain(monkeypatch):
 
     assert lease._acquire_timeout_ms == 130_000
     assert lease._key == "satory:shadow:default:sessions:v1:controller-lease"
+
+
+def test_redis_docker_operation_registration_rejects_duplicate_and_preserves_latest_ttl():
+    from satori.shadow_redis import _DOCKER_OPERATION_BEGIN_SCRIPT
+
+    assert "if inserted ~= 1 then return 0 end" in _DOCKER_OPERATION_BEGIN_SCRIPT
+    assert "ZREVRANGE" in _DOCKER_OPERATION_BEGIN_SCRIPT
+    assert "tonumber(latest[2]) - now + 30000" in _DOCKER_OPERATION_BEGIN_SCRIPT
+    assert "tonumber(ARGV[3]) + 30000" not in _DOCKER_OPERATION_BEGIN_SCRIPT
