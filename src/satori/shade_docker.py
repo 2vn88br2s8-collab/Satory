@@ -220,7 +220,7 @@ class ShadeDockerEngine:
                     "NetworkMode": egress_network, "ReadonlyRootfs": True,
                     "Privileged": False, "CapDrop": ["ALL"],
                     "SecurityOpt": ["no-new-privileges:true"],
-                    "Memory": memory_bytes, "PidsLimit": pids_limit, "Init": True,
+                    "Memory": memory_bytes, "MemorySwap": memory_bytes, "PidsLimit": pids_limit, "Init": True,
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
@@ -272,7 +272,7 @@ class ShadeDockerEngine:
                     "NetworkMode": network, "ReadonlyRootfs": True,
                     "Privileged": False, "CapDrop": ["ALL"],
                     "SecurityOpt": ["no-new-privileges:true"],
-                    "Memory": memory_bytes, "NanoCpus": nano_cpus,
+                    "Memory": memory_bytes, "MemorySwap": memory_bytes, "NanoCpus": nano_cpus,
                     "PidsLimit": pids_limit, "Init": True,
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
@@ -386,10 +386,10 @@ class ShadeDockerEngine:
         grouped: dict[str, dict[str, str | float | bool]] = {}
         for row in rows:
             if not isinstance(row, dict):
-                raise DockerEngineError("Docker Engine returned an invalid container inventory row")
+                continue
             labels, names = row.get("Labels"), row.get("Names")
             if not isinstance(labels, dict):
-                raise DockerEngineError("Docker Engine returned invalid container labels")
+                continue
             if labels.get("io.satori.shade.managed") != "true":
                 continue
             if (
@@ -446,6 +446,10 @@ class ShadeDockerEngine:
             if item[identity_key]:
                 raise DockerEngineError("Shade runtime inventory contains duplicate containers")
             item[identity_key] = name
+            container_id = row.get("Id")
+            if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+                continue
+            item["gateway_id" if kind == "gateway" else "browser_id"] = container_id
             state = row.get("State")
             status = row.get("Status")
             running = (
@@ -466,6 +470,8 @@ class ShadeDockerEngine:
                 expires_at=float(item["expires_at"]),
                 browser_running=bool(item["browser_running"]),
                 gateway_running=bool(item["gateway_running"]),
+                gateway_id=str(item.get("gateway_id", "")),
+                browser_id=str(item.get("browser_id", "")),
             )
             for digest, item in grouped.items()
         ]
@@ -487,10 +493,10 @@ class ShadeDockerEngine:
         identities: dict[str, tuple[float, set[str]]] = {}
         for row in rows:
             if not isinstance(row, dict):
-                raise DockerEngineError("Docker Engine returned an invalid network inventory row")
+                continue
             labels = row.get("Labels")
             if not isinstance(labels, dict):
-                raise DockerEngineError("Docker Engine returned invalid network labels")
+                continue
             if labels.get("io.satori.shade.managed") != "true":
                 continue
             digest = labels.get("io.satori.shade.session")
@@ -537,5 +543,8 @@ class ShadeDockerEngine:
                 previous_kinds.add(kind)
             else:
                 identities[digest] = (expires_at, {kind})
-            managed.append(ManagedNetwork(digest, name, kind, expires_at))
+            network_id = row.get("Id")
+            if not isinstance(network_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", network_id):
+                continue
+            managed.append(ManagedNetwork(digest, name, kind, expires_at, network_id))
         return managed
