@@ -45,6 +45,7 @@ class ShadeDockerEngine:
         )
 
     async def aclose(self) -> None:
+        self._pending_secrets.clear()
         await self._client.aclose()
 
     async def ping(self) -> bool:
@@ -268,6 +269,7 @@ class ShadeDockerEngine:
             )
 
     async def remove_container(self, name: str) -> None:
+        self._pending_secrets.pop(name, None)
         await self._request(
             "DELETE", f"/containers/{quote(name, safe='')}?force=true&v=false",
             expected={204, 404},
