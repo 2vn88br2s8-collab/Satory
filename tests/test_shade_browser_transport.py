@@ -218,6 +218,8 @@ async def test_browser_transport_rejects_non_object_exec_create_response(monkeyp
             self.calls.append((method, path))
             if method == "PUT":
                 return httpx.Response(200)
+            if method == "DELETE":
+                return httpx.Response(204)
             raise AssertionError("exec creation uses the bounded stream reader")
 
         from contextlib import asynccontextmanager
