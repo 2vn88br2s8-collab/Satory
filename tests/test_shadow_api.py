@@ -209,7 +209,7 @@ def test_identity_replacement_clears_cookie_when_controller_rejects_expired_capa
     class ExpiredController(FakeController):
         async def replace_identity(self, capability):
             raise ShadeControlClientError(
-                "invalid", status_code=401
+                "expired", status_code=410
             )
 
     client = make_client(controller=ExpiredController())
