@@ -7,6 +7,9 @@ container; no browser port is published or attached to the Tor egress network.
 from __future__ import annotations
 
 import base64
+import io
+import tarfile
+import uuid
 import json
 import re
 from typing import Any
@@ -20,10 +23,16 @@ class ShadeBrowserTransportError(RuntimeError):
 
 
 _RELAY = r"""
-import base64,json,sys,urllib.error,urllib.request
-method,path,payload=sys.argv[1],sys.argv[2],sys.argv[3]
+import base64,json,os,sys,urllib.error,urllib.request
+method,path,request_name=sys.argv[1],sys.argv[2],sys.argv[3]
 token=open('/run/shade/control.token',encoding='ascii').read().strip()
-data=None if payload == '-' else payload.encode()
+request_file='/run/shade/'+request_name
+try:
+ data=open(request_file,'rb').read() if request_name != '-' else None
+finally:
+ if request_name != '-':
+  try: os.unlink(request_file)
+  except OSError: pass
 request=urllib.request.Request('http://127.0.0.1:8765'+path,data=data,method=method,
  headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
 try:
@@ -110,18 +119,45 @@ class ShadeDockerBrowserTransport:
             r"(?:/navigate|/screenshot|/input)?)", path
         ):
             raise ValueError("browser endpoint is not allowlisted")
-        body = "-" if payload is None else json.dumps(
+        body = b"" if payload is None else json.dumps(
             payload, separators=(",", ":"), ensure_ascii=True
-        )
+        ).encode("utf-8")
         if len(body) > 8192:
             raise ValueError("browser request exceeds size limit")
+        request_name = "-"
+        if payload is not None:
+            request_name = "request-" + uuid.uuid4().hex + ".json"
+            archive = io.BytesIO()
+            info = tarfile.TarInfo(request_name)
+            info.size = len(body)
+            info.mode = 0o600
+            info.uid = 10001
+            info.gid = 10001
+            with tarfile.open(fileobj=archive, mode="w") as bundle:
+                bundle.addfile(info, io.BytesIO(body))
+            uploaded = await self._request(
+                "PUT",
+                f"containers/{quote(container_id, safe='')}/archive?path=%2Frun%2Fshade",
+                expected={200},
+            ) if False else None
+            try:
+                response = await self._client.request(
+                    "PUT",
+                    f"/{self._api_version}/containers/{quote(container_id, safe='')}/archive?path=%2Frun%2Fshade",
+                    content=archive.getvalue(),
+                    headers={"Content-Type": "application/x-tar"},
+                )
+            except httpx.HTTPError as exc:
+                raise ShadeBrowserTransportError("browser request staging failed") from exc
+            if response.status_code != 200:
+                raise ShadeBrowserTransportError("browser request staging failed")
         created = await self._request(
             "POST",
             f"containers/{quote(container_id, safe='')}/exec",
             expected={201},
             json_body={
                 "AttachStdout": True, "AttachStderr": True, "Tty": False,
-                "Cmd": ["python", "-c", _RELAY, method, path, body],
+                "Cmd": ["python", "-c", _RELAY, method, path, request_name],
                 "User": "10001:10001",
             },
         )
