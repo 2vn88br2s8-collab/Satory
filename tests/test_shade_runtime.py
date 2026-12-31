@@ -520,7 +520,7 @@ async def test_inactive_cleanup_propagates_controller_lease_loss_during_removal(
     async def assert_owned():
         nonlocal checks
         checks += 1
-        if checks == 9:
+        if checks == 10:
             raise ShadeRuntimeError("controller lease lost")
 
     with pytest.raises(ShadeRuntimeError, match="controller lease lost"):
