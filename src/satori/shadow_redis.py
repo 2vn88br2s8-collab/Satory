@@ -176,7 +176,7 @@ class RedisShadeControllerLease:
     ) -> None:
         if not 30_000 <= ttl_ms <= 900_000:
             raise ValueError("Shade controller lease TTL is outside the allowed range")
-        if not 0 <= acquire_timeout_ms <= 120_000:
+        if not 0 <= acquire_timeout_ms <= 180_000:
             raise ValueError("Shade lease acquisition wait is outside the allowed range")
         self._client = client
         self._key = key
@@ -446,7 +446,11 @@ class RedisShadowSessionBroker:
         """Return the process-pinned lease when running under the single controller."""
         if self._pinned_controller_lease is not None:
             return self._pinned_controller_lease
-        return RedisShadeControllerLease(self._client, self._key + ":controller-lease")
+        return RedisShadeControllerLease(
+            self._client,
+            self._key + ":controller-lease",
+            acquire_timeout_ms=130_000,
+        )
 
     def pin_controller_lease(self, lease: RedisShadeControllerLease) -> None:
         """Pin one already-acquired lease for this controller process lifetime."""
