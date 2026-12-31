@@ -48,7 +48,7 @@ docker compose \
   --profile shade up -d
 ```
 
-The gateway refuses to start in production without mTLS and SHA-256 digest-pinned browser/Tor images. Production Redis requires `SATORI_REDIS_PASSWORD`; the gateway and controller use authenticated Redis URLs, and Redis uses AOF `appendfsync always` plus `noeviction`. The controller uses HTTPS with a client certificate; the Docker socket remains mounted only in the gateway service. Keep exactly one Shade controller replica until durable fencing authority and failover have been independently verified.
+The gateway refuses to start in production without mTLS and SHA-256 digest-pinned browser/Tor images. Production Redis requires `SATORI_REDIS_PASSWORD`; the gateway and controller use authenticated Redis URLs, and Redis uses AOF `appendfsync always` plus `noeviction`. The API uses HTTPS with a client certificate to reach the controller through Caddy; the controller itself does not configure a self-referential control URL. The Docker socket remains mounted only in the gateway service. Keep exactly one Shade controller replica until durable fencing authority and failover have been independently verified.
 
 ## Verification limits
 
