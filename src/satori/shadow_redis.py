@@ -45,6 +45,29 @@ _REVOKE_SCRIPT = """
 return redis.call('ZREM', KEYS[1], ARGV[1])
 """
 
+_ROTATE_SCRIPT = """
+local key = KEYS[1]
+local old_digest = ARGV[1]
+local new_digest = ARGV[2]
+local expiry = redis.call('ZSCORE', key, old_digest)
+if not expiry then
+  return 0
+end
+local parts = redis.call('TIME')
+local now = tonumber(parts[1]) * 1000 + math.floor(tonumber(parts[2]) / 1000)
+if tonumber(expiry) <= now then
+  redis.call('ZREM', key, old_digest)
+  return 0
+end
+if redis.call('ZSCORE', key, new_digest) then
+  return -1
+end
+redis.call('ZADD', key, 'NX', expiry, new_digest)
+redis.call('ZREM', key, old_digest)
+return expiry
+"""
+
+
 
 @dataclass(frozen=True, slots=True)
 class ShadowSession:
@@ -144,6 +167,26 @@ class RedisShadowSessionBroker:
                 _REVOKE_SCRIPT, 1, self._key, self._digest(token)
             )
         )
+
+    def rotate(self, token: str) -> tuple[str, ShadowSession]:
+        """Atomically replace one capability while preserving its original expiry."""
+        old_digest = self._digest(token)
+        for _ in range(3):
+            new_token = secrets.token_urlsafe(self._token_bytes)
+            expiry = int(
+                self._client.eval(
+                    _ROTATE_SCRIPT,
+                    1,
+                    self._key,
+                    old_digest,
+                    self._digest(new_token),
+                )
+            )
+            if expiry == 0:
+                raise ShadowSessionError("Shadow session is invalid or expired")
+            if expiry > 0:
+                return new_token, ShadowSession(expires_at=expiry / 1000)
+        raise ShadowSessionError("Unable to allocate a unique replacement capability")
 
     def ping(self) -> bool:
         """Expose connectivity for readiness checks; never fall back locally."""
