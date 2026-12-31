@@ -122,6 +122,20 @@ class ShadeDockerBrowserTransport:
             offset += size
         return bytes(output)
 
+    async def _cleanup_staged_request(self, container_id: str, request_name: str) -> None:
+        """Best-effort removal when the in-container relay never reaches its unlink."""
+        try:
+            await self._client.request(
+                "DELETE",
+                (
+                    f"/{self._api_version}/containers/{quote(container_id, safe='')}"
+                    f"/archive?path={quote('/run/shade/' + request_name, safe='')}"
+                ),
+            )
+        except httpx.HTTPError:
+            # Container teardown or daemon disconnect makes the tmpfs disappear too.
+            return
+
     async def _call(self, container_id: str, method: str, path: str,
                     payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if not re.fullmatch(r"(?:[0-9a-f]{12,64}|satori-shade-browser-[0-9a-f]{24})", container_id):
@@ -205,16 +219,7 @@ class ShadeDockerBrowserTransport:
             if request_name != "-":
                 # The relay normally unlinks the file. Remove it from the controller
                 # side too when exec creation/start fails before the relay can run.
-                try:
-                    await self._client.request(
-                        "DELETE",
-                        (
-                            f"/{self._api_version}/containers/{quote(container_id, safe='')}"
-                            f"/archive?path={quote('/run/shade/' + request_name, safe='')}"
-                        ),
-                    )
-                except httpx.HTTPError:
-                    pass
+                await self._cleanup_staged_request(container_id, request_name)
 
     async def list_tabs(self, container_id: str) -> dict[str, Any]:
         return await self._call(container_id, "GET", "/internal/v1/browser/tabs")
