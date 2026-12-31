@@ -204,7 +204,7 @@ class ShadeSessionOrchestrator:
             _MANAGED: "true", _SESSION: digest, _EXPIRY: str(int(expires_at))
         }
         last_error: Exception | None = None
-        for attempt in range(4096):
+        for attempt in range(min(4096, max(64, self._max_sessions * 4))):
             subnet = self._subnet(digest, attempt)
             try:
                 if assert_owned is not None:
@@ -250,7 +250,7 @@ class ShadeSessionOrchestrator:
                 await self._engine.start_gateway(names["gateway"])
                 if assert_owned is not None:
                     await assert_owned()
-                await self._engine.wait_gateway_ready(names["gateway"])
+                await self._engine.wait_gateway_ready(names["gateway"], assert_owned=assert_owned)
                 if assert_owned is not None:
                     await assert_owned()
                 await self._engine.create_browser(
@@ -264,7 +264,7 @@ class ShadeSessionOrchestrator:
                 await self._engine.start_browser(names["browser"])
                 if assert_owned is not None:
                     await assert_owned()
-                await self._engine.wait_browser_ready(names["browser"])
+                await self._engine.wait_browser_ready(names["browser"], assert_owned=assert_owned)
                 if assert_owned is not None:
                     await assert_owned()
                 if not math.isfinite(expires_at) or expires_at <= self._clock():
