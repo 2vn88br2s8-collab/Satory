@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from stat import S_ISREG
 import tempfile
 from contextlib import asynccontextmanager
@@ -24,36 +25,42 @@ from websockets.exceptions import WebSocketException
 _DEBUG = "http://127.0.0.1:9222"
 _TOKEN_FILE = Path(os.getenv("SHADE_BROWSER_CONTROL_TOKEN_FILE", "/run/shade/control.token"))
 _TOKEN = ""
+_TOKEN_WAIT_SECONDS = 10.0
 _BROWSER: asyncio.subprocess.Process | None = None
 _TARGET_LOCK = asyncio.Lock()
 _ONION = re.compile(r"^[a-z2-7]{56}\.onion$", re.ASCII)
 
 
 def _read_token() -> str:
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        descriptor = os.open(_TOKEN_FILE, flags)
-        with os.fdopen(descriptor, "rb", closefd=True) as token_file:
-            metadata = os.fstat(token_file.fileno())
-            if not S_ISREG(metadata.st_mode):
-                raise RuntimeError("Shade browser control token file is not regular")
-            if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
-                raise RuntimeError("Shade browser control token permissions are invalid")
-            raw = token_file.read(66)
-    except RuntimeError:
-        raise
-    except OSError as exc:
-        if exc.errno == errno.ELOOP:
-            raise RuntimeError("Shade browser control token file is not regular") from exc
-        raise RuntimeError("Shade browser control token is unavailable") from exc
-    try:
-        token = raw.decode("ascii").strip()
-    except UnicodeDecodeError as exc:
-        raise RuntimeError("Shade browser control token is invalid") from exc
-    if not re.fullmatch(r"[0-9a-f]{64}", token):
-        raise RuntimeError("Shade browser control token is invalid")
-    return token
-
+    """Read the injected token from tmpfs, allowing Docker start then archive upload."""
+    deadline = time.monotonic() + _TOKEN_WAIT_SECONDS
+    while True:
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(_TOKEN_FILE, flags)
+            with os.fdopen(descriptor, "rb", closefd=True) as token_file:
+                metadata = os.fstat(token_file.fileno())
+                if not S_ISREG(metadata.st_mode):
+                    raise RuntimeError("Shade browser control token file is not regular")
+                if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+                    raise RuntimeError("Shade browser control token permissions are invalid")
+                raw = token_file.read(66)
+        except RuntimeError:
+            raise
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise RuntimeError("Shade browser control token file is not regular") from exc
+            if exc.errno != errno.ENOENT or time.monotonic() >= deadline:
+                raise RuntimeError("Shade browser control token is unavailable") from exc
+            time.sleep(0.05)
+            continue
+        try:
+            token = raw.decode("ascii").strip()
+        except UnicodeDecodeError as exc:
+            raise RuntimeError("Shade browser control token is invalid") from exc
+        if not re.fullmatch(r"[0-9a-f]{64}", token):
+            raise RuntimeError("Shade browser control token is invalid")
+        return token
 
 def _validate_onion_url(value: str) -> str:
     if not isinstance(value, str) or len(value) > 4096:
