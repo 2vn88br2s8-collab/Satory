@@ -62,3 +62,8 @@ def test_guard_validates_canonical_private_ipv4_session_subnets():
 
         with pytest.raises(ValueError):
             validate_session_cidr(cidr)
+
+
+
+def test_guard_rejects_ipv6_peer_on_ipv4_session_network():
+    assert not peer_allowed("2001:db8::1", "172.30.80.0/28")
