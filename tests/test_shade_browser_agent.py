@@ -132,3 +132,42 @@ async def test_browser_agent_marks_success_and_error_responses_no_store():
     assert response.status_code == 503
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["pragma"] == "no-cache"
+
+
+
+def test_browser_debug_websocket_requires_exact_local_devtools_origin():
+    from satori.shade_browser_agent import _valid_debug_websocket
+
+    assert _valid_debug_websocket(
+        "ws://127.0.0.1:9222/devtools/page/abc", path_prefix="/devtools/page/"
+    )
+    for value in (
+        "ws://127.0.0.2:9222/devtools/page/abc",
+        "ws://example.com:9222/devtools/page/abc",
+        "ws://127.0.0.1:9223/devtools/page/abc",
+        "ws://user@127.0.0.1:9222/devtools/page/abc",
+        "ws://127.0.0.1:9222/devtools/page/abc?token=secret",
+        "not a websocket url",
+        "ws://[invalid",
+    ):
+        assert not _valid_debug_websocket(value, path_prefix="/devtools/page/")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"kind": "click", "x": 10, "y": 20, "text": "unexpected"},
+        {"kind": "text", "text": "hello", "x": 10, "y": 20},
+        {"kind": "key", "key": "Enter", "delta_y": 100},
+        {"kind": "scroll", "x": 10, "y": 20, "key": "Escape"},
+        {"kind": "key", "key": "Enter\\nTarget.createTarget"},
+    ],
+)
+def test_browser_input_rejects_fields_outside_action_contract(payload):
+    with pytest.raises(ValidationError):
+        InputRequest(**payload)
+
+
+def test_browser_input_accepts_supported_key_and_scroll_payloads():
+    assert InputRequest(kind="key", key="ArrowDown").key == "ArrowDown"
+    assert InputRequest(kind="scroll", x=20, y=30, delta_y=450).delta_y == 450
