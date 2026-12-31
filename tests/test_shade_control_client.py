@@ -252,3 +252,12 @@ async def test_control_client_preserves_expired_browser_session_status():
         assert error.value.status_code == 410
     finally:
         await client.aclose()
+
+
+def test_control_client_rejects_unpaired_mtls_identity():
+    with pytest.raises(ValueError, match="must be paired"):
+        ShadeControlClient(
+            "https://shade-control.internal",
+            "s" * 48,
+            client_cert_file="/run/cert/client.crt",
+        )
