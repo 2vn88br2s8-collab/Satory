@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 
 import pytest
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
