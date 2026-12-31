@@ -3,7 +3,12 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from satori.shade_browser_agent import InputRequest, NavigateRequest, _validate_onion_url
+from satori.shade_browser_agent import (
+    InputRequest,
+    NavigateRequest,
+    _validate_onion_url,
+    chromium_arguments,
+)
 
 
 def test_browser_navigation_accepts_only_v3_onion_http_urls():
@@ -71,3 +76,12 @@ def test_browser_image_starts_the_agent_server_on_loopback():
     assert '"--host", "127.0.0.1"' in dockerfile
     assert '"--port", "8765"' in dockerfile
     assert "python /opt/shade/browser_agent.py" not in dockerfile
+
+
+
+def test_chromium_routes_remote_hosts_through_session_socks_guard():
+    args = chromium_arguments("/usr/bin/chromium", "/home/shade/profile")
+    assert "--proxy-server=socks5://shade-tor:9050" in args
+    assert "--proxy-bypass-list=<-loopback>" in args
+    assert "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor" in args
+    assert args[-1] == "about:blank"
