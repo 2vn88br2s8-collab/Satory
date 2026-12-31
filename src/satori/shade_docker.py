@@ -168,7 +168,7 @@ class ShadeDockerEngine:
             json={
                 "Image": image,
                 "Env": [
-                    f"SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
+                    "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
                     f"HTTP_PROXY={proxy}", f"HTTPS_PROXY={proxy}", f"ALL_PROXY={proxy}",
                     f"http_proxy={proxy}", f"https_proxy={proxy}", f"all_proxy={proxy}",
                     "NO_PROXY=127.0.0.1,localhost,shade-tor",
