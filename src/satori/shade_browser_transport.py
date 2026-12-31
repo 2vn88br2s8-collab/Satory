@@ -93,18 +93,30 @@ class ShadeDockerBrowserTransport:
     async def _request(self, method: str, path: str, *, expected: set[int],
                        json_body: dict[str, Any] | None = None) -> httpx.Response:
         try:
-            response = await self._client.request(
+            async with self._client.stream(
                 method, f"/{self._api_version}/{path.lstrip('/')}", json=json_body
-            )
+            ) as streamed:
+                if streamed.status_code not in expected:
+                    raise ShadeBrowserTransportError(
+                        "browser control transport rejected operation"
+                    )
+                # Enforce the cap while reading from Docker, before HTTPX can
+                # buffer an attacker-sized exec stream in memory.
+                body = bytearray()
+                async for chunk in streamed.aiter_bytes():
+                    if len(body) + len(chunk) > self._max_output + 65_536:
+                        raise ShadeBrowserTransportError(
+                            "browser control response exceeds size limit"
+                        )
+                    body.extend(chunk)
+                return httpx.Response(
+                    streamed.status_code,
+                    headers=streamed.headers,
+                    content=bytes(body),
+                    request=streamed.request,
+                )
         except httpx.HTTPError as exc:
             raise ShadeBrowserTransportError("browser control transport unavailable") from exc
-        if response.status_code not in expected:
-            raise ShadeBrowserTransportError("browser control transport rejected operation")
-        # Docker exec output is multiplexed and may include stderr frames. Bound
-        # the complete response, not only the stdout bytes retained by _demux.
-        if len(response.content) > self._max_output + 65_536:
-            raise ShadeBrowserTransportError("browser control response exceeds size limit")
-        return response
 
     @staticmethod
     def _demux(data: bytes, limit: int) -> bytes:
