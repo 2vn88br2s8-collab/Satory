@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_docker_gateway import shade_docker_fencing_context
 from satori.shade_runtime import ShadeSessionOrchestrator
 
 
@@ -13,6 +15,15 @@ class _Lease(Protocol):
     async def __aenter__(self) -> "_Lease": ...
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None: ...
     async def assert_owned(self) -> None: ...
+
+
+@asynccontextmanager
+async def _inventory_lease(provider):
+    if provider is None:
+        yield None
+        return
+    async with provider("0" * 64) as lease:
+        yield lease
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,32 +64,40 @@ class ShadeRuntimeJanitor:
         try:
             async with self._lease_provider() as lease:
                 await lease.assert_owned()
-                incomplete = await self._orchestrator.cleanup_incomplete(
-                    assert_owned=lease.assert_owned,
-                    session_lease_provider=self._session_lease_provider,
-                    controller_lease=lease,
-                )
-                await lease.assert_owned()
-                expired = await self._orchestrator.cleanup_expired(
-                    self._is_digest_active,
-                    assert_owned=lease.assert_owned,
-                    session_lease_provider=self._session_lease_provider,
-                    controller_lease=lease,
-                )
-                await lease.assert_owned()
-                inactive = await self._orchestrator.cleanup_inactive(
-                    self._is_digest_active,
-                    assert_owned=lease.assert_owned,
-                    session_lease_provider=self._session_lease_provider,
-                    controller_lease=lease,
-                )
-                await lease.assert_owned()
-                orphans = await self._orchestrator.cleanup_orphan_networks(
-                    assert_owned=lease.assert_owned,
-                    session_lease_provider=self._session_lease_provider,
-                    controller_lease=lease,
-                )
-                await lease.assert_owned()
+                async with _inventory_lease(self._session_lease_provider) as inventory_lease:
+                    context = (
+                        shade_docker_fencing_context(
+                            lease, inventory_lease, "0" * 64
+                        )
+                        if inventory_lease is not None else nullcontext()
+                    )
+                    with context:
+                        incomplete = await self._orchestrator.cleanup_incomplete(
+                            assert_owned=lease.assert_owned,
+                            session_lease_provider=self._session_lease_provider,
+                            controller_lease=lease,
+                        )
+                        await lease.assert_owned()
+                        expired = await self._orchestrator.cleanup_expired(
+                            self._is_digest_active,
+                            assert_owned=lease.assert_owned,
+                            session_lease_provider=self._session_lease_provider,
+                            controller_lease=lease,
+                        )
+                        await lease.assert_owned()
+                        inactive = await self._orchestrator.cleanup_inactive(
+                            self._is_digest_active,
+                            assert_owned=lease.assert_owned,
+                            session_lease_provider=self._session_lease_provider,
+                            controller_lease=lease,
+                        )
+                        await lease.assert_owned()
+                        orphans = await self._orchestrator.cleanup_orphan_networks(
+                            assert_owned=lease.assert_owned,
+                            session_lease_provider=self._session_lease_provider,
+                            controller_lease=lease,
+                        )
+                        await lease.assert_owned()
         except Exception:
             self.last_pass_failed = True
             raise
