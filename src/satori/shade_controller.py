@@ -5,12 +5,12 @@ import asyncio
 from dataclasses import dataclass
 from typing import Protocol
 
+from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
 from satori.shadow_redis import (
     RedisShadowSessionBroker,
     ShadowSession,
     ShadowSessionError,
 )
-from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
 from satori.shade_browser_transport import (
     ShadeBrowserTransportError,
     ShadeDockerBrowserTransport,
