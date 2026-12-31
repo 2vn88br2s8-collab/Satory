@@ -59,7 +59,9 @@ def test_private_controller_app_requires_redis_and_fixed_images():
     import pytest
 
     with pytest.raises(ValueError, match="shared Redis"):
-        create_shade_controller_app(settings(redis_url=None), broker=FakeBroker(), engine=FakeEngine())
+        create_shade_controller_app(
+            settings(redis_url=None), broker=FakeBroker(), engine=FakeEngine()
+        )
 
     with pytest.raises(ValueError, match="fixed browser"):
         create_shade_controller_app(
