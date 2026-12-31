@@ -203,8 +203,10 @@ def create_shade_docker_gateway_app(
     shared_secret: str | None = None,
 ) -> FastAPI:
     """Create the isolated gateway. Never mount this app into the public API."""
-    if (not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace)):\n        raise GatewayConfigError("gateway Redis configuration is invalid")\n    if not isinstance(shared_secret, str) or len(shared_secret) < 32:
+    if not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace):
         raise GatewayConfigError("gateway Redis configuration is invalid")
+    if not isinstance(shared_secret, str) or len(shared_secret) < 32:
+        raise GatewayConfigError("gateway shared secret is invalid")
     if not socket_path.startswith("/") or not re.fullmatch(r"v1\.\d+", api_version):
         raise GatewayConfigError("gateway Docker configuration is invalid")
     if not 1 <= max_operation_seconds <= 120:
@@ -254,7 +256,10 @@ def create_shade_docker_gateway_app(
         x_shade_controller_lease: str = Header(..., alias="X-Shade-Controller-Lease"),
         x_shade_session_lease: str = Header(..., alias="X-Shade-Session-Lease"),
         x_shade_session_digest: str = Header(..., alias="X-Shade-Session-Digest"),
+        x_shade_gateway_token: str = Header(..., alias="X-Shade-Gateway-Token"),
     ):
+        if not hmac.compare_digest(x_shade_gateway_token, shared_secret):
+            raise HTTPException(401, "Gateway authentication failed")
         if (
             not _TOKEN.fullmatch(x_shade_controller_lease)
             or not _TOKEN.fullmatch(x_shade_session_lease)
