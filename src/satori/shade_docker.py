@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import math
 import tarfile
 import time
 from typing import Any
@@ -278,24 +279,32 @@ class ShadeDockerEngine:
             if not isinstance(row, dict):
                 continue
             labels, names = row.get("Labels"), row.get("Names")
-            if not isinstance(labels, dict) or not isinstance(names, list):
+            if not isinstance(row, dict):
+                raise DockerEngineError("Docker Engine returned an invalid managed container")
+            labels, names = row.get("Labels"), row.get("Names")
+            if not isinstance(labels, dict):
                 continue
             if labels.get("io.satori.shade.managed") != "true":
                 continue
-            digest = labels.get("io.satori.shade.session", "")
-            expiry = labels.get("io.satori.shade.expires-at", "")
-            kind = labels.get("io.satori.shade.kind", "")
-            if not isinstance(digest, str) or len(digest) != 64:
-                continue
-            if any(char not in "0123456789abcdef" for char in digest):
-                continue
+            if not isinstance(names, list) or not names or not isinstance(names[0], str):
+                raise DockerEngineError("Shade container inventory has an invalid name")
+            digest = labels.get("io.satori.shade.session")
+            expiry = labels.get("io.satori.shade.expires-at")
+            kind = labels.get("io.satori.shade.kind")
+            if (
+                not isinstance(digest, str)
+                or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)
+            ):
+                raise DockerEngineError("Shade container inventory has an invalid session digest")
             if not isinstance(kind, str) or kind not in {"browser", "gateway"}:
-                continue
-            try:
-                expires_at = float(int(expiry))
-            except (TypeError, ValueError):
-                continue
-            name = str(names[0]).lstrip("/") if names else ""
+                raise DockerEngineError("Shade container inventory has an invalid kind")
+            if not isinstance(expiry, str) or not expiry.isdecimal():
+                raise DockerEngineError("Shade container inventory has an invalid expiry")
+            expires_at = float(int(expiry))
+            if not math.isfinite(expires_at) or expires_at <= 0:
+                raise DockerEngineError("Shade container inventory has an invalid expiry")
+            name = names[0].lstrip("/")
             suffix = digest[:24]
             expected_prefix = (
                 "satori-shade-browser-" if kind == "browser" else "satori-shade-tor-"
@@ -321,13 +330,11 @@ class ShadeDockerEngine:
                 raise DockerEngineError("Shade runtime inventory contains duplicate containers")
             item[identity_key] = name
             state = row.get("State")
-            status = row.get("Status", "")
+            status = row.get("Status")
             running = (
                 state == "running"
-                and not (
-                    isinstance(status, str)
-                    and "(unhealthy)" in status.lower()
-                )
+                and isinstance(status, str)
+                and "(unhealthy)" not in status.lower()
             )
             item["gateway_running" if kind == "gateway" else "browser_running"] = running
 
@@ -368,27 +375,32 @@ class ShadeDockerEngine:
                 continue
             if labels.get("io.satori.shade.managed") != "true":
                 continue
-            digest = labels.get("io.satori.shade.session", "")
-            kind = labels.get("io.satori.shade.kind", "")
-            name = row.get("Name", "")
-            expiry = labels.get("io.satori.shade.expires-at", "")
-            if not isinstance(digest, str) or len(digest) != 64:
-                continue
-            if any(char not in "0123456789abcdef" for char in digest):
-                continue
-            if not isinstance(kind, str):
-                continue
+            digest = labels.get("io.satori.shade.session")
+            kind = labels.get("io.satori.shade.kind")
+            name = row.get("Name")
+            expiry = labels.get("io.satori.shade.expires-at")
+            if (
+                not isinstance(digest, str)
+                or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)
+            ):
+                raise DockerEngineError("Shade network inventory has an invalid session digest")
+            if not isinstance(kind, str) or kind not in {"session", "egress"}:
+                raise DockerEngineError("Shade network inventory has an invalid kind")
+            if not isinstance(name, str):
+                raise DockerEngineError("Shade network inventory has an invalid name")
+            if not isinstance(expiry, str) or not expiry.isdecimal():
+                raise DockerEngineError("Shade network inventory has an invalid expiry")
             suffix = digest[:24]
             expected = {
                 "session": f"satori-shade-net-{suffix}",
                 "egress": f"satori-shade-egress-{suffix}",
             }
-            if kind not in expected or name != expected[kind]:
-                continue
-            try:
-                expires_at = float(int(expiry))
-            except (TypeError, ValueError):
-                continue
+            if name != expected[kind]:
+                raise DockerEngineError("Shade network inventory has an unexpected name")
+            expires_at = float(int(expiry))
+            if not math.isfinite(expires_at) or expires_at <= 0:
+                raise DockerEngineError("Shade network inventory has an invalid expiry")
             previous = identities.get(digest)
             if previous is not None:
                 previous_expiry, previous_kinds = previous
