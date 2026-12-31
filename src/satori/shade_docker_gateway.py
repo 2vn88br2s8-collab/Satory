@@ -331,105 +331,117 @@ def create_shade_docker_gateway_app(
         if not admitted:
             raise HTTPException(409, "Fencing lease is stale")
 
-        def owned_labels(labels: object) -> bool:
-            return (
-                isinstance(labels, dict)
-                and labels.get("io.satori.shade.managed") == "true"
-                and labels.get("io.satori.shade.session") == x_shade_session_digest
-            )
-
-        async def require_container(container_ref: str) -> None:
-            if not re.fullmatch(
-                r"(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})",
-                container_ref,
-            ):
-                raise HTTPException(403, "Container is outside this Shade session")
-            try:
-                inspected = await client.get(
-                    f"/{api_version}/containers/{quote(container_ref, safe='')}/json"
+        try:
+            def owned_labels(labels: object) -> bool:
+                return (
+                    isinstance(labels, dict)
+                    and labels.get("io.satori.shade.managed") == "true"
+                    and labels.get("io.satori.shade.session") == x_shade_session_digest
                 )
-                data = inspected.json() if inspected.status_code == 200 else None
-                labels = data.get("Config", {}).get("Labels") if isinstance(data, dict) else None
-            except Exception as exc:
-                raise HTTPException(503, "Docker resource ownership check failed") from exc
-            if not owned_labels(labels):
-                raise HTTPException(403, "Container is outside this Shade session")
-
-        async def require_network(network_ref: str) -> None:
-            if not re.fullmatch(
-                r"(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})",
-                network_ref,
-            ):
-                raise HTTPException(403, "Network is outside this Shade session")
-            try:
-                inspected = await client.get(
-                    f"/{api_version}/networks/{quote(network_ref, safe='')}"
-                )
-                data = inspected.json() if inspected.status_code == 200 else None
-                labels = data.get("Labels") if isinstance(data, dict) else None
-            except Exception as exc:
-                raise HTTPException(503, "Docker resource ownership check failed") from exc
-            if not owned_labels(labels):
-                raise HTTPException(403, "Network is outside this Shade session")
-
-        target_parts = urlsplit(target)
-        route_path = target_parts.path
-        route_query = parse_qs(target_parts.query, keep_blank_values=True)
-        if route_path == "/containers/create":
-            try:
-                payload = json.loads(body)
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise HTTPException(400, "Container creation payload is invalid") from exc
-            expected_names = [
-                f"satori-shade-browser-{x_shade_session_digest[:24]}",
-                f"satori-shade-tor-{x_shade_session_digest[:24]}",
-            ]
-            if (
-                not isinstance(payload, dict)
-                or route_query.get("name") not in ([expected_names[0]], [expected_names[1]])
-                or not owned_labels(payload.get("Labels"))
-            ):
-                raise HTTPException(403, "Container creation is outside this Shade session")
-        elif route_path == "/networks/create":
-            try:
-                payload = json.loads(body)
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise HTTPException(400, "Network creation payload is invalid") from exc
-            allowed_names = {
-                f"satori-shade-net-{x_shade_session_digest[:24]}",
-                f"satori-shade-egress-{x_shade_session_digest[:24]}",
-            }
-            if not isinstance(payload, dict) or payload.get("Name") not in allowed_names or not owned_labels(payload.get("Labels")):
-                raise HTTPException(403, "Network creation is outside this Shade session")
-        elif route_path == "/containers/json":
-            pass
-        elif route_path == "/networks":
-            pass
-        elif route_path.startswith("/containers/"):
-            await require_container(route_path.split("/")[2])
-        elif route_path.startswith("/networks/"):
-            network_ref = route_path.split("/")[2]
-            await require_network(network_ref)
-            if route_path.endswith("/connect"):
+    
+            async def require_container(container_ref: str) -> None:
+                if not re.fullmatch(
+                    r"(?:[0-9a-f]{12,64}|satori-shade-(?:browser|tor)-[0-9a-f]{24})",
+                    container_ref,
+                ):
+                    raise HTTPException(403, "Container is outside this Shade session")
                 try:
-                    connect_payload = json.loads(body)
+                    inspected = await client.get(
+                        f"/{api_version}/containers/{quote(container_ref, safe='')}/json"
+                    )
+                    data = inspected.json() if inspected.status_code == 200 else None
+                    labels = data.get("Config", {}).get("Labels") if isinstance(data, dict) else None
+                except Exception as exc:
+                    raise HTTPException(503, "Docker resource ownership check failed") from exc
+                if not owned_labels(labels):
+                    raise HTTPException(403, "Container is outside this Shade session")
+    
+            async def require_network(network_ref: str) -> None:
+                if not re.fullmatch(
+                    r"(?:[0-9a-f]{12,64}|satori-shade-(?:net|egress)-[0-9a-f]{24})",
+                    network_ref,
+                ):
+                    raise HTTPException(403, "Network is outside this Shade session")
+                try:
+                    inspected = await client.get(
+                        f"/{api_version}/networks/{quote(network_ref, safe='')}"
+                    )
+                    data = inspected.json() if inspected.status_code == 200 else None
+                    labels = data.get("Labels") if isinstance(data, dict) else None
+                except Exception as exc:
+                    raise HTTPException(503, "Docker resource ownership check failed") from exc
+                if not owned_labels(labels):
+                    raise HTTPException(403, "Network is outside this Shade session")
+    
+            target_parts = urlsplit(target)
+            route_path = target_parts.path
+            route_query = parse_qs(target_parts.query, keep_blank_values=True)
+            if route_path == "/containers/create":
+                try:
+                    payload = json.loads(body)
                 except (ValueError, UnicodeDecodeError) as exc:
-                    raise HTTPException(400, "Network connect payload is invalid") from exc
-                container_ref = connect_payload.get("Container") if isinstance(connect_payload, dict) else None
+                    raise HTTPException(400, "Container creation payload is invalid") from exc
+                expected_names = [
+                    f"satori-shade-browser-{x_shade_session_digest[:24]}",
+                    f"satori-shade-tor-{x_shade_session_digest[:24]}",
+                ]
+                if (
+                    not isinstance(payload, dict)
+                    or route_query.get("name") not in ([expected_names[0]], [expected_names[1]])
+                    or not owned_labels(payload.get("Labels"))
+                ):
+                    raise HTTPException(403, "Container creation is outside this Shade session")
+            elif route_path == "/networks/create":
+                try:
+                    payload = json.loads(body)
+                except (ValueError, UnicodeDecodeError) as exc:
+                    raise HTTPException(400, "Network creation payload is invalid") from exc
+                allowed_names = {
+                    f"satori-shade-net-{x_shade_session_digest[:24]}",
+                    f"satori-shade-egress-{x_shade_session_digest[:24]}",
+                }
+                if not isinstance(payload, dict) or payload.get("Name") not in allowed_names or not owned_labels(payload.get("Labels")):
+                    raise HTTPException(403, "Network creation is outside this Shade session")
+            elif route_path == "/containers/json":
+                pass
+            elif route_path == "/networks":
+                pass
+            elif route_path.startswith("/containers/"):
+                await require_container(route_path.split("/")[2])
+            elif route_path.startswith("/networks/"):
+                network_ref = route_path.split("/")[2]
+                await require_network(network_ref)
+                if route_path.endswith("/connect"):
+                    try:
+                        connect_payload = json.loads(body)
+                    except (ValueError, UnicodeDecodeError) as exc:
+                        raise HTTPException(400, "Network connect payload is invalid") from exc
+                    container_ref = connect_payload.get("Container") if isinstance(connect_payload, dict) else None
+                    if not isinstance(container_ref, str):
+                        raise HTTPException(400, "Network connect container is invalid")
+                    await require_container(container_ref)
+            elif route_path.startswith("/exec/"):
+                exec_id = route_path.split("/")[2]
+                try:
+                    inspected = await client.get(f"/{api_version}/exec/{quote(exec_id, safe='')}/json")
+                    data = inspected.json() if inspected.status_code == 200 else None
+                    container_ref = data.get("ContainerID") if isinstance(data, dict) else None
+                except Exception as exc:
+                    raise HTTPException(503, "Docker exec ownership check failed") from exc
                 if not isinstance(container_ref, str):
-                    raise HTTPException(400, "Network connect container is invalid")
+                    raise HTTPException(403, "Docker exec is outside this Shade session")
                 await require_container(container_ref)
-        elif route_path.startswith("/exec/"):
-            exec_id = route_path.split("/")[2]
+        except BaseException:
             try:
-                inspected = await client.get(f"/{api_version}/exec/{quote(exec_id, safe='')}/json")
-                data = inspected.json() if inspected.status_code == 200 else None
-                container_ref = data.get("ContainerID") if isinstance(data, dict) else None
-            except Exception as exc:
-                raise HTTPException(503, "Docker exec ownership check failed") from exc
-            if not isinstance(container_ref, str):
-                raise HTTPException(403, "Docker exec is outside this Shade session")
-            await require_container(container_ref)
+                await redis.eval(
+                    _OPERATION_END, 2,
+                    controller_key + ":docker-active",
+                    session_key + ":docker-active",
+                    operation_id,
+                )
+            except Exception:
+                pass
+            raise
 
         upstream_headers = {}
         content_type = request.headers.get("content-type")
