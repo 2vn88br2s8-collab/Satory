@@ -109,6 +109,10 @@ def create_shade_router(
         legacy = request.cookies.get(LEGACY_COOKIE_NAME)
         return legacy, bool(legacy)
 
+    def capability_is_well_formed(token: str) -> bool:
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
+        return 32 <= len(token) <= 256 and all(char in allowed for char in token)
+
     @router.post("/session", status_code=status.HTTP_201_CREATED)
     async def create_session(request: Request, response: Response) -> dict[str, object]:
         require_same_origin(request)
@@ -133,6 +137,14 @@ def create_shade_router(
                 detail="Shade session is missing or expired",
                 headers={"Cache-Control": "no-store"},
             )
+        if not capability_is_well_formed(token):
+            invalid = JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Shade session is missing or expired"},
+                headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+            )
+            clear_capability_cookie(invalid)
+            return invalid
         try:
             session = await controller.replace_identity(token)
         except ShadeControlClientError as exc:
@@ -187,7 +199,7 @@ def create_shade_router(
     async def revoke_session(request: Request, response: Response) -> Response:
         require_same_origin(request)
         token, _legacy = read_capability(request)
-        if token:
+        if token and capability_is_well_formed(token):
             try:
                 await controller.revoke(token)
             except ShadeControlClientError as exc:
