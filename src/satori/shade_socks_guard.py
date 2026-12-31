@@ -30,6 +30,17 @@ def valid_onion_target(host: str, port: int) -> bool:
     )
 
 
+def validate_session_cidr(cidr: str) -> ipaddress.IPv4Network:
+    """Require one canonical private IPv4 /28 for a disposable session."""
+    try:
+        network = ipaddress.ip_network(cidr, strict=True)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("SHADE_SESSION_CIDR must be a strict IPv4 network") from exc
+    if network.version != 4 or not network.is_private or network.prefixlen != 28:
+        raise ValueError("SHADE_SESSION_CIDR must be a private IPv4 /28 session network")
+    return network
+
+
 def peer_allowed(peer: str, cidr: str) -> bool:
     """Limit the public SOCKS guard to the current session network."""
     try:
@@ -185,11 +196,9 @@ async def handle_client(
 async def main() -> None:
     cidr = os.environ.get("SHADE_SESSION_CIDR", "")
     try:
-        network = ipaddress.ip_network(cidr, strict=True)
+        network = validate_session_cidr(cidr)
     except ValueError as exc:
-        raise SystemExit("SHADE_SESSION_CIDR must be a strict IPv4/IPv6 network") from exc
-    if network.version != 4 or not network.is_private or network.prefixlen != 28:
-        raise SystemExit("SHADE_SESSION_CIDR must be a private IPv4 /28 session network")
+        raise SystemExit(str(exc)) from exc
 
     torrc_path = os.environ.get("SHADE_TORRC_PATH", "/etc/tor/torrc")
     if not torrc_path.startswith("/"):
