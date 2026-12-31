@@ -26,7 +26,9 @@ class FakeOrchestrator:
         self.calls = []
         self.session_lease_provider = None
 
-    async def cleanup_incomplete(\n        self, *, assert_owned=None, session_lease_provider=None, controller_lease=None\n    ):
+    async def cleanup_incomplete(
+        self, *, assert_owned=None, session_lease_provider=None, controller_lease=None
+    ):
         self.session_lease_provider = session_lease_provider
         if assert_owned is not None:
             await assert_owned()
@@ -53,7 +55,9 @@ class FakeOrchestrator:
         self.calls.append("inactive")
         return 1
 
-    async def cleanup_orphan_networks(\n        self, *, assert_owned=None, session_lease_provider=None, controller_lease=None\n    ):
+    async def cleanup_orphan_networks(
+        self, *, assert_owned=None, session_lease_provider=None, controller_lease=None
+    ):
         if assert_owned is not None:
             await assert_owned()
         self.calls.append("orphans")
