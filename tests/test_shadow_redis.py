@@ -1,4 +1,6 @@
 from hashlib import sha256
+import asyncio
+import threading
 
 import pytest
 
@@ -227,3 +229,41 @@ def test_redis_shadow_session_lease_is_scoped_to_capability_digest(monkeypatch):
     )
     # Fencing generations use one shared counter; no permanent per-session key.
     assert lease._fence_key == "satory:shadow:test:sessions:v1:controller-lease:fence"
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_during", ["set", "incr"])
+async def test_controller_lease_cancellation_during_acquisition_releases_owned_key(
+    cancel_during,
+):
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    entered = threading.Event()
+    resume = threading.Event()
+
+    class BlockingRedis(FakeLeaseRedis):
+        def set(self, key, value, *, nx, px):
+            if cancel_during == "set":
+                entered.set()
+                assert resume.wait(timeout=2)
+            return super().set(key, value, nx=nx, px=px)
+
+        def incr(self, key):
+            if cancel_during == "incr":
+                entered.set()
+                assert resume.wait(timeout=2)
+            return super().incr(key)
+
+    client = BlockingRedis()
+    lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
+    task = asyncio.create_task(lease.__aenter__())
+
+    assert await asyncio.to_thread(entered.wait, 1)
+    task.cancel()
+    resume.set()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert "shade:controller" not in client.values
