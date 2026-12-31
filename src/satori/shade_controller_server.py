@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 from satori.core.config import Settings, get_settings
 from satori.shade_control_api import create_shade_control_router
 from satori.shade_controller import ShadeSessionController
+from satori.shade_browser_transport import ShadeDockerBrowserTransport
 from satori.shade_docker import ShadeDockerEngine
 from satori.shade_janitor import ShadeRuntimeJanitor
 from satori.shade_runtime import ShadeSessionOrchestrator
@@ -51,7 +52,8 @@ def create_shade_controller_app(
         gateway_image=config.shade_runtime_gateway_image,
         max_sessions=config.shade_runtime_max_sessions,
     )
-    controller = ShadeSessionController(session_broker, orchestrator)
+    browser_transport = ShadeDockerBrowserTransport(config.shade_docker_socket_path)
+    controller = ShadeSessionController(session_broker, orchestrator, browser_transport)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -68,6 +70,7 @@ def create_shade_controller_app(
         finally:
             stop_event.set()
             await janitor_task
+            await browser_transport.aclose()
             if engine is None:
                 await docker_engine.aclose()
             if broker is None:
