@@ -458,16 +458,16 @@ async def test_expired_cleanup_continues_after_one_runtime_fails():
             self.failed_digest = None
 
         async def remove_container(self, name):
-            self.container_remove_requests.append(name)
             resource = self.browsers.get(name) or self.gateways.get(name)
             if resource and resource["labels"]["io.satori.shade.session"] == self.failed_digest:
+                self.container_remove_requests.append(name)
                 raise RuntimeError("temporary Docker removal failure")
             await super().remove_container(name)
 
     engine = SelectiveFailureEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
-    failed = await orchestrator.start("first-expired", 900.0)
-    recovered = await orchestrator.start("second-expired", 900.0)
+    failed = await orchestrator.start("first-expired", 1900.0)
+    recovered = await orchestrator.start("second-expired", 1900.0)
     engine.failed_digest = failed.session_digest
 
     with pytest.raises(ShadeRuntimeError, match="expired-runtime cleanup incomplete"):
