@@ -14,9 +14,9 @@ from urllib.parse import urlsplit
 
 import httpx
 import websockets
-from websockets.exceptions import WebSocketException
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from websockets.exceptions import WebSocketException
 
 _DEBUG = "http://127.0.0.1:9222"
 _TOKEN_FILE = Path(os.getenv("SHADE_BROWSER_CONTROL_TOKEN_FILE", "/run/shade/control.token"))
