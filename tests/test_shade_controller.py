@@ -71,7 +71,10 @@ class FakeOrchestrator:
             await assert_owned()
         return runtime(token)
 
-    async def replace_identity(self, old_token, new_token, expires_at, *, assert_owned=None):
+    async def replace_identity(
+        self, old_token, new_token, expires_at, *, assert_owned=None,
+        operation_context_factory=None,
+    ):
         self.calls.append(("replace", old_token, new_token, expires_at))
         if assert_owned is not None:
             await assert_owned()
