@@ -687,3 +687,20 @@ def test_gateway_only_connects_session_tor_to_private_browser_network(
     assert _valid_network_attachment(
         network_ref, payload, session_digest="d" * 64
     ) is expected
+
+
+@pytest.mark.parametrize(
+    ("deadline", "now", "expected"),
+    [(12.5, 10.0, 2.5), (10.001, 10.0, 0.001)],
+)
+def test_gateway_operation_budget_uses_one_absolute_deadline(deadline, now, expected):
+    from satori.shade_docker_gateway import _remaining_operation_time
+
+    assert _remaining_operation_time(deadline, now=now) == pytest.approx(expected)
+
+
+def test_gateway_operation_budget_rejects_expired_deadline():
+    from satori.shade_docker_gateway import _remaining_operation_time
+
+    with pytest.raises(TimeoutError, match="deadline exceeded"):
+        _remaining_operation_time(10.0, now=10.0)
