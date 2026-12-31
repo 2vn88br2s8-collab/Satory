@@ -222,7 +222,8 @@ async def test_pinned_controller_lease_does_not_release_per_request():
         assert current.lease_value == "controller:7"
     assert lease.entered == 0
     assert lease.exited == 0
-    assert lease.checked == 1
+    # Entering the pinned view checks the process lease; the explicit call checks again.
+    assert lease.checked == 2
 
 
 @pytest.mark.parametrize(
@@ -807,6 +808,10 @@ def test_gateway_requires_tor_firewall_cidr_to_match_actual_session_network():
     }
     network = {
         "Name": f"satori-shade-net-{digest[:24]}",
+        "Driver": "bridge",
+        "Internal": True,
+        "Attachable": False,
+        "EnableIPv6": False,
         "Labels": labels,
         "IPAM": {"Config": [{"Subnet": "172.30.0.0/28", "Gateway": "172.30.0.1"}]},
     }
