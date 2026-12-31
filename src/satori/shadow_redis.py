@@ -286,3 +286,7 @@ class RedisShadowSessionBroker:
     def ping(self) -> bool:
         """Expose connectivity for readiness checks; never fall back locally."""
         return bool(self._client.ping())
+
+    def close(self) -> None:
+        """Close the underlying Redis connection pool during process shutdown."""
+        self._client.close()
