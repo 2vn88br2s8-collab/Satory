@@ -790,3 +790,44 @@ def test_production_gateway_rejects_whitespace_in_digest_pinned_image(monkeypatc
 
     with pytest.raises(gateway.GatewayConfigError, match="pinned by sha256 digest"):
         gateway.main()
+
+
+def test_gateway_requires_tor_firewall_cidr_to_match_actual_session_network():
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _gateway_cidr_matches_session_network
+
+    digest = "e" * 64
+    name, payload = _valid_shade_create_payload("gateway", digest)
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1798761600",
+        "io.satori.shade.kind": "session",
+    }
+    network = {
+        "Name": f"satori-shade-net-{digest[:24]}",
+        "Labels": labels,
+        "IPAM": {"Config": [{"Subnet": "172.30.0.0/28", "Gateway": "172.30.0.1"}]},
+    }
+    assert _gateway_cidr_matches_session_network(
+        payload, network, session_digest=digest
+    )
+
+    mismatched = deepcopy(payload)
+    mismatched["Env"][0] = "SHADE_SESSION_CIDR=172.30.0.16/28"
+    assert not _gateway_cidr_matches_session_network(
+        mismatched, network, session_digest=digest
+    )
+
+    wrong_network = deepcopy(network)
+    wrong_network["Name"] = f"satori-shade-net-{'f' * 24}"
+    assert not _gateway_cidr_matches_session_network(
+        payload, wrong_network, session_digest=digest
+    )
+
+    ambiguous_ipam = deepcopy(network)
+    ambiguous_ipam["IPAM"]["Config"].append({"Subnet": "172.30.0.16/28"})
+    assert not _gateway_cidr_matches_session_network(
+        payload, ambiguous_ipam, session_digest=digest
+    )
