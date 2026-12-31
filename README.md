@@ -327,7 +327,9 @@ The controller is started with satori-shade-controller and requires Redis, a
 fixed browser image reference, a fixed Tor gateway image reference, and access to
 the Docker Engine socket. Only the isolated controller may receive that socket;
 it is effectively host-administrative. Do not publish its port 8081 to the public
-internet. Configure SATORI_SHADE_CONTROL_URL to the private HTTPS endpoint and
+internet. The controller binds to 127.0.0.1:8081 by default; only change the bind
+host when a private TLS/mTLS ingress and network firewall are in place. Configure
+SATORI_SHADE_CONTROL_URL to the private HTTPS endpoint and
 generate a unique 256-bit bearer secret for SATORI_SHADE_CONTROL_SECRET, delivered
 through a secret manager. Do not put secrets in image layers or source control.
 
