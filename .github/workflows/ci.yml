@@ -34,6 +34,9 @@ jobs:
         run: ruff check --fix src tests
       - run: ruff check src tests
       - run: sh -n scripts/backup-db.sh scripts/restore-db.sh
+      - run: sh -n scripts/deploy-production.sh scripts/verify-production-compose.sh
+      - name: Validate production Compose overlay
+        run: sh scripts/verify-production-compose.sh
       - run: pytest
 
   frontend:
