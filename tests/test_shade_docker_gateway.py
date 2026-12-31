@@ -10,11 +10,14 @@ from satori.shade_docker_gateway import _safe_engine_target
     ("method", "path", "expected"),
     [
         ("POST", "/networks/create", "/networks/create"),
-        ("GET", "/containers/json?all=1", "/containers/json?all=1"),\n        ("GET", "/networks?filters=%7B%7D", "/networks?filters=%7B%7D"),
+        ("GET", "/containers/json?all=1", "/containers/json?all=1"),
+        ("GET", "/networks?filters=%7B%7D", "/networks?filters=%7B%7D"),
         ("POST", "/containers/create?name=satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa", "/containers/create?name=satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa"),
         ("POST", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/start", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/start"),
         ("PUT", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/archive?path=%2Frun%2Fshade", "/containers/aaaaaaaaaaaaaaaaaaaaaaaa/archive?path=%2Frun%2Fshade"),
-        ("DELETE", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa"),\n        ("DELETE", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa"),\n        ("DELETE", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa"),
+        ("DELETE", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/aaaaaaaaaaaaaaaaaaaaaaaa"),
+        ("DELETE", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa", "/networks/satori-shade-net-aaaaaaaaaaaaaaaaaaaaaaaa"),
+        ("DELETE", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa", "/containers/satori-shade-browser-aaaaaaaaaaaaaaaaaaaaaaaa"),
     ],
 )
 def test_shade_gateway_allows_required_engine_routes(method, path, expected):
