@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Protocol
 
-from satori.shade_docker_gateway import shade_docker_fencing_context
+from satori.shade_docker_gateway import (\n    shade_docker_fencing_context,\n    shade_docker_session_context,\n)
 from satori.shade_runtime import ShadeRuntime, ShadeRuntimeError, ShadeSessionOrchestrator
 from satori.shadow_redis import (
     RedisShadowSessionBroker,
