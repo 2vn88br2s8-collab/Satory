@@ -15,6 +15,10 @@ import httpx
 class ShadeControlClientError(RuntimeError):
     """The private Shade control plane is unavailable or rejected an operation."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 @dataclass(frozen=True, slots=True)
 class ShadeControlSession:
@@ -72,7 +76,10 @@ class ShadeControlClient:
             else 204
         )
         if response.status_code != expected_status:
-            raise ShadeControlClientError("Shade controller rejected the operation")
+            raise ShadeControlClientError(
+                "Shade controller rejected the operation",
+                status_code=response.status_code,
+            )
         return response
 
     @staticmethod
@@ -103,7 +110,9 @@ class ShadeControlClient:
         except httpx.HTTPError as exc:
             raise ShadeControlClientError("Shade controller is unavailable") from exc
         if response.status_code != 200:
-            raise ShadeControlClientError("Shade controller is not ready")
+            raise ShadeControlClientError(
+                "Shade controller is not ready", status_code=response.status_code
+            )
         return True
 
     async def create(self) -> ShadeControlSession:
