@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import io
 import math
+import re
 import tarfile
 import time
 from typing import Any
@@ -35,6 +36,7 @@ class ShadeDockerEngine:
         if not api_version.startswith("v1."):
             raise ValueError("unsupported Docker Engine API version")
         self._api_version = api_version
+        self._pending_secrets: dict[str, tuple[str, str, bytes, int, int, int]] = {}
         self._client = httpx.AsyncClient(
             base_url="http://docker/",
             transport=httpx.AsyncHTTPTransport(uds=socket_path),
@@ -74,7 +76,7 @@ class ShadeDockerEngine:
             container_id = response.json().get("Id")
         except (AttributeError, ValueError) as exc:
             raise DockerEngineError("Docker Engine returned an invalid container identity") from exc
-        if not isinstance(container_id, str) or not container_id:
+        if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
             raise DockerEngineError("Docker Engine returned an invalid container identity")
         return container_id
 
@@ -169,9 +171,10 @@ class ShadeDockerEngine:
         )
         if bridge_lines:
             container_id = self._container_id(response)
-            await self._upload_secret_file(
-                container_id, "bridges", ("\n".join(bridge_lines) + "\n").encode("ascii"),
-                mode=0o444, uid=0, gid=0,
+            self._pending_secrets[name] = (
+                container_id, "bridges",
+                ("\n".join(bridge_lines) + "\n").encode("ascii"),
+                0o444, 0, 0,
             )
 
     async def connect_gateway(self, name: str, session_network: str) -> None:
@@ -219,14 +222,21 @@ class ShadeDockerEngine:
                 },
             },
         )
-        await self._upload_secret_file(
-            self._container_id(response), "control.token", digest.encode("ascii")
+        self._pending_secrets[name] = (
+            self._container_id(response), "control.token", digest.encode("ascii"),
+            0o400, 10001, 10001,
         )
 
     async def start_gateway(self, name: str) -> None:
         await self._request(
             "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
         )
+        pending = self._pending_secrets.pop(name, None)
+        if pending is not None:
+            container_id, filename, secret, mode, uid, gid = pending
+            await self._upload_secret_file(
+                container_id, filename, secret, mode=mode, uid=uid, gid=gid
+            )
 
     async def wait_gateway_ready(self, name: str, *, timeout_seconds: float = 120.0) -> None:
         deadline = time.monotonic() + timeout_seconds
@@ -250,6 +260,12 @@ class ShadeDockerEngine:
         await self._request(
             "POST", f"/containers/{quote(name, safe='')}/start", expected={204, 304}
         )
+        pending = self._pending_secrets.pop(name, None)
+        if pending is not None:
+            container_id, filename, secret, mode, uid, gid = pending
+            await self._upload_secret_file(
+                container_id, filename, secret, mode=mode, uid=uid, gid=gid
+            )
 
     async def remove_container(self, name: str) -> None:
         await self._request(
