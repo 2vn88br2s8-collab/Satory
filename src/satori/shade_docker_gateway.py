@@ -274,6 +274,130 @@ def _browser_container_owned_by_session(
     )
 
 
+def _valid_container_create_payload(
+    payload: object,
+    *,
+    session_digest: str,
+    name: str,
+    browser_image: str | None,
+    gateway_image: str | None,
+) -> bool:
+    """Enforce the Shade container sandbox at the Docker socket boundary."""
+    if not isinstance(payload, dict):
+        return False
+    suffix = session_digest[:24]
+    is_browser = name == f"satori-shade-browser-{suffix}"
+    is_gateway = name == f"satori-shade-tor-{suffix}"
+    if not (is_browser or is_gateway):
+        return False
+    expected_image = browser_image if is_browser else gateway_image
+    if not expected_image or payload.get("Image") != expected_image:
+        return False
+    labels = payload.get("Labels")
+    if (
+        not isinstance(labels, dict)
+        or set(labels) != {
+            "io.satori.shade.managed", "io.satori.shade.session",
+            "io.satori.shade.expires_at", "io.satori.shade.kind",
+        }
+        or not _owned_session_labels(labels, session_digest)
+        or not re.fullmatch(r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires_at", "")))
+        or labels.get("io.satori.shade.kind") != ("browser" if is_browser else "gateway")
+    ):
+        return False
+    env = payload.get("Env")
+    if not isinstance(env, list) or any(not isinstance(item, str) for item in env):
+        return False
+    if is_browser:
+        expected_env = {
+            "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
+            "HTTP_PROXY=socks5h://shade-tor:9050",
+            "HTTPS_PROXY=socks5h://shade-tor:9050",
+            "ALL_PROXY=socks5h://shade-tor:9050",
+            "http_proxy=socks5h://shade-tor:9050",
+            "https_proxy=socks5h://shade-tor:9050",
+            "all_proxy=socks5h://shade-tor:9050",
+            "NO_PROXY=127.0.0.1,localhost,shade-tor",
+            "no_proxy=127.0.0.1,localhost,shade-tor",
+        }
+        if set(env) != expected_env or len(env) != len(expected_env):
+            return False
+    else:
+        if (
+            len(env) != 3
+            or not any(re.fullmatch(r"SHADE_SESSION_CIDR=\\d{1,3}(?:\\.\\d{1,3}){3}/28", x) for x in env)
+            or not any(re.fullmatch(r"SHADE_TOR_TRANSPORT=(?:direct|obfs4|snowflake|meek)", x) for x in env)
+            or "SHADE_BRIDGE_FILE=/run/shade/bridges" not in env
+        ):
+            return False
+    host = payload.get("HostConfig")
+    if not isinstance(host, dict):
+        return False
+    common = {
+        "NetworkMode", "ReadonlyRootfs", "Privileged", "CapDrop", "SecurityOpt",
+        "Memory", "MemorySwap", "PidsLimit", "Init", "RestartPolicy", "Tmpfs",
+        "Binds", "PortBindings", "PublishAllPorts",
+    }
+    if is_browser:
+        required = common | {"NanoCpus", "ReadonlyPaths", "MaskedPaths"}
+        expected_network = f"satori-shade-net-{suffix}"
+        expected_tmpfs = {
+            "/tmp": "rw,noexec,nosuid,size=128m,mode=1777",
+            "/run": "rw,noexec,nosuid,size=32m,mode=0755",
+            "/run/shade": "rw,noexec,nosuid,size=1m,mode=0700,uid=10001,gid=10001",
+            "/home/shade": "rw,noexec,nosuid,size=128m,mode=0700,uid=10001,gid=10001",
+        }
+        memory_min, memory_max = 256 * 1024**2, 4 * 1024**3
+        pids_min, pids_max = 64, 1024
+    else:
+        required = common
+        expected_network = f"satori-shade-egress-{suffix}"
+        expected_tmpfs = {
+            "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
+            "/run/shade": "rw,noexec,nosuid,size=1m,mode=0755",
+        }
+        memory_min, memory_max = 128 * 1024**2, 2 * 1024**3
+        pids_min, pids_max = 32, 512
+    if set(host) != required:
+        return False
+    memory, pids = host.get("Memory"), host.get("PidsLimit")
+    if (
+        host.get("NetworkMode") != expected_network
+        or host.get("ReadonlyRootfs") is not True
+        or host.get("Privileged") is not False
+        or host.get("CapDrop") != ["ALL"]
+        or host.get("SecurityOpt") != ["no-new-privileges:true"]
+        or not isinstance(memory, int) or isinstance(memory, bool)
+        or not memory_min <= memory <= memory_max
+        or host.get("MemorySwap") != memory
+        or not isinstance(pids, int) or isinstance(pids, bool)
+        or not pids_min <= pids <= pids_max
+        or host.get("Init") is not True
+        or host.get("RestartPolicy") != {"Name": "no"}
+        or host.get("Tmpfs") != expected_tmpfs
+        or host.get("Binds") != []
+        or host.get("PortBindings") != {}
+        or host.get("PublishAllPorts") is not False
+    ):
+        return False
+    if is_browser:
+        cpus = host.get("NanoCpus")
+        if (
+            not isinstance(cpus, int) or isinstance(cpus, bool)
+            or not 100_000_000 <= cpus <= 4_000_000_000
+            or host.get("ReadonlyPaths") != ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys"]
+            or host.get("MaskedPaths") != ["/proc/kcore", "/proc/keys", "/proc/timer_list"]
+            or set(payload) != {"Image", "Env", "Labels", "HostConfig"}
+        ):
+            return False
+    elif (
+        set(payload) != {"Image", "Env", "Labels", "ExposedPorts", "HostConfig"}
+        or payload.get("ExposedPorts") != {"9050/tcp": {}}
+    ):
+        return False
+    return True
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
@@ -357,6 +481,8 @@ def create_shade_docker_gateway_app(
     max_response_bytes: int = 16 * 1024 * 1024,
     max_operation_seconds: int = 120,
     shared_secret: str | None = None,
+    browser_image: str | None = None,
+    gateway_image: str | None = None,
 ) -> FastAPI:
     """Create the isolated gateway. Never mount this app into the public API."""
     if not redis_url or not namespace or not re.fullmatch(r"[a-z0-9_-]{1,48}", namespace):
@@ -523,9 +649,13 @@ def create_shade_docker_gateway_app(
                 if (
                     not isinstance(payload, dict)
                     or route_query.get("name") not in ([expected_names[0]], [expected_names[1]])
-                    or not owned_labels(payload.get("Labels"))
+                    or not _valid_container_create_payload(
+                        payload, session_digest=x_shade_session_digest,
+                        name=route_query.get("name", [""])[0],
+                        browser_image=browser_image, gateway_image=gateway_image,
+                    )
                 ):
-                    raise HTTPException(403, "Container creation is outside this Shade session")
+                    raise HTTPException(403, "Container creation violates the Shade sandbox policy")
             elif route_path == "/networks/create":
                 try:
                     payload = json.loads(body)
@@ -932,6 +1062,8 @@ def main() -> None:
         api_version=os.getenv("SATORI_SHADE_DOCKER_API_VERSION", "v1.45"),
         max_operation_seconds=int(os.getenv("SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS", "120")),
         shared_secret=os.environ["SATORI_SHADE_GATEWAY_SECRET"],
+        browser_image=os.environ.get("SATORI_SHADE_RUNTIME_BROWSER_IMAGE"),
+        gateway_image=os.environ.get("SATORI_SHADE_RUNTIME_GATEWAY_IMAGE"),
     )
     tls_cert = os.getenv("SATORI_SHADE_GATEWAY_TLS_CERT")
     tls_key = os.getenv("SATORI_SHADE_GATEWAY_TLS_KEY")
