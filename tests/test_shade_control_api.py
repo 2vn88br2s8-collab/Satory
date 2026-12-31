@@ -98,8 +98,6 @@ def test_private_control_api_rejects_malformed_capability_body():
 
 
 def test_private_control_api_marks_expired_capability_gone():
-    import pytest
-
     from satori.shade_controller import ShadeControllerSessionError
 
     class ExpiredController(FakeController):
