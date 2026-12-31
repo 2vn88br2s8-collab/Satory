@@ -346,18 +346,58 @@ def _browser_relay_method_allowed(method: object) -> bool:
     return isinstance(method, str) and method in {"GET", "POST", "DELETE"}
 
 
-def _browser_container_owned_by_session(
-    inspected: object, session_digest: str
+def _container_matches_session_policy(
+    inspected: object,
+    session_digest: str,
+    *,
+    browser_image: str | None = None,
+    gateway_image: str | None = None,
 ) -> bool:
+    """Require an inspected container's exact Shade role, name, labels and image."""
     if not isinstance(inspected, dict):
         return False
     config = inspected.get("Config")
-    labels = config.get("Labels") if isinstance(config, dict) else None
-    name = inspected.get("Name")
+    if not isinstance(config, dict):
+        return False
+    labels = config.get("Labels")
+    if (
+        not isinstance(labels, dict)
+        or set(labels) != {
+            "io.satori.shade.managed", "io.satori.shade.session",
+            "io.satori.shade.kind", "io.satori.shade.expires-at",
+        }
+        or not _owned_session_labels(labels, session_digest)
+        or not re.fullmatch(
+            r"[0-9]{1,12}", str(labels.get("io.satori.shade.expires-at", ""))
+        )
+    ):
+        return False
+    kind = labels.get("io.satori.shade.kind")
+    if kind == "browser":
+        expected_name, expected_image = (
+            f"/satori-shade-browser-{session_digest[:24]}", browser_image
+        )
+    elif kind == "gateway":
+        expected_name, expected_image = (
+            f"/satori-shade-tor-{session_digest[:24]}", gateway_image
+        )
+    else:
+        return False
     return (
-        _owned_session_labels(labels, session_digest)
-        and name == f"/satori-shade-browser-{session_digest[:24]}"
+        inspected.get("Name") == expected_name
+        and (expected_image is None or config.get("Image") == expected_image)
     )
+
+
+def _browser_container_owned_by_session(
+    inspected: object, session_digest: str
+) -> bool:
+    if not _container_matches_session_policy(inspected, session_digest):
+        return False
+    config = inspected.get("Config")
+    return isinstance(config, dict) and config.get("Labels", {}).get(
+        "io.satori.shade.kind"
+    ) == "browser"
 
 
 def _valid_network_attachment(
@@ -958,8 +998,13 @@ def create_shade_docker_gateway_app(
                     )
                 except Exception as exc:
                     raise HTTPException(503, "Docker resource ownership check failed") from exc
-                if not owned_labels(labels):
-                    raise HTTPException(403, "Container is outside this Shade session")
+                if not _container_matches_session_policy(
+                    data,
+                    x_shade_session_digest,
+                    browser_image=browser_image,
+                    gateway_image=gateway_image,
+                ):
+                    raise HTTPException(403, "Container inspection violates Shade policy")
     
             async def require_network(network_ref: str) -> object:
                 if not re.fullmatch(
