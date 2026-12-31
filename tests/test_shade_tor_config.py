@@ -81,6 +81,8 @@ def test_tor_entrypoint_starts_the_session_socks_guard_after_building_config():
         / "tor_entrypoint.py"
     ).read_text(encoding="utf-8")
 
+    assert 'data_directory = Path("/tmp/tor")' in entrypoint
+    assert "data_directory.mkdir(mode=0o700, parents=True, exist_ok=True)" in entrypoint
     assert 'os.environ["SHADE_TORRC_PATH"] = str(target)' in entrypoint
     assert 'os.execvp("python3", ["python3", "/opt/shade/socks_guard.py"])' in entrypoint
     assert 'os.execvp("tor", ["tor", "-f", str(target)])' not in entrypoint
