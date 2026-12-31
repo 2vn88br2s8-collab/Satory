@@ -78,7 +78,7 @@ async def test_guard_rejects_clearnet_without_opening_tor(monkeypatch):
     )
 
     assert bytes(writer.payload[:2]) == b"\x05\x00"
-    assert bytes(writer.payload[-10:-9]) == b"\x02"
+    assert bytes(writer.payload[-9:-8]) == b"\x02"
     assert writer.closed
 
 
