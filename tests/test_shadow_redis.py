@@ -208,3 +208,20 @@ def test_redis_shadow_rejects_malformed_runtime_digest(monkeypatch):
         broker.is_digest_active("not-a-digest")
 
     assert fake.calls == []
+
+
+
+def test_redis_shadow_session_lease_is_scoped_to_capability_digest(monkeypatch):
+    from satori.shadow_redis import RedisShadeControllerLease
+
+    fake = FakeRedis([])
+    monkeypatch.setattr("redis.Redis.from_url", lambda *args, **kwargs: fake)
+    broker = RedisShadowSessionBroker("redis://localhost:6379/0", namespace="test")
+
+    lease = broker.session_lease("opaque-session-capability")
+
+    assert isinstance(lease, RedisShadeControllerLease)
+    assert lease._key == (
+        "satory:shadow:test:sessions:v1:session:"
+        + sha256(b"opaque-session-capability").hexdigest()
+    )
