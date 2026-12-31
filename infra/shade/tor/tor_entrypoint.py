@@ -27,6 +27,10 @@ def main() -> int:
         except OSError:
             pass
 
+    data_directory = Path("/tmp/tor")
+    data_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    data_directory.chmod(0o700)
+
     target = Path("/tmp/torrc")
     target.write_text(
         base.rstrip() + ("\n" + "\n".join(directives) if directives else "") + "\n",
