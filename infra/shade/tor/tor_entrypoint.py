@@ -11,17 +11,27 @@ from shade_tor_config import TorTransportConfigError, build_tor_transport_direct
 def main() -> int:
     base = Path("/etc/tor/torrc").read_text(encoding="utf-8")
     transport = os.environ.get("SHADE_TOR_TRANSPORT", "direct")
-    raw_bridges = os.environ.get("SHADE_BRIDGE_LINES", "")
-    bridges = tuple(line.strip() for line in raw_bridges.splitlines() if line.strip())
+    bridge_file = Path(os.environ.get("SHADE_BRIDGE_FILE", "/run/shade/bridges"))
     try:
+        raw_bridges = bridge_file.read_text(encoding="ascii") if bridge_file.exists() else ""
+        bridges = tuple(line.strip() for line in raw_bridges.splitlines() if line.strip())
         directives = build_tor_transport_directives(transport, bridges)
-    except TorTransportConfigError:
+    except (OSError, UnicodeError, TorTransportConfigError):
         print("Shade Tor transport configuration rejected", file=sys.stderr)
         return 78
+    finally:
+        # The injected source file is no longer needed after parsing. The generated
+        # torrc remains on volatile /tmp with mode 0600 for the Tor process.
+        try:
+            bridge_file.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     target = Path("/tmp/torrc")
-    target.write_text(base.rstrip() + ("\n" + "\n".join(directives) if directives else "") + "\n",
-                      encoding="utf-8")
+    target.write_text(
+        base.rstrip() + ("\n" + "\n".join(directives) if directives else "") + "\n",
+        encoding="utf-8",
+    )
     target.chmod(0o600)
     os.execvp("tor", ["tor", "-f", str(target)])
     return 127
