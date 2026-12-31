@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       tor python3-minimal netcat-openbsd ca-certificates obfs4proxy snowflake-client \
+       tor python3 netcat-openbsd ca-certificates obfs4proxy snowflake-client \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o debian-tor -g debian-tor /opt/shade
 
