@@ -248,3 +248,15 @@ def test_production_shade_api_requires_controller_mtls_material():
         shade_control_client_key_file="/run/shade/api-client.key",
     )
     assert configured.shade_control_url == "https://caddy:8443"
+
+
+def test_production_shade_controller_does_not_require_self_control_url():
+    from pydantic import SecretStr
+
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        redis_url="redis://localhost:6379/0",
+        shade_control_secret=SecretStr("s" * 48),
+    )
+    assert settings.shade_control_url is None
