@@ -249,3 +249,14 @@ operations still do not enforce fencing tokens individually.
 - Added tests for one-attempt failure on generic Docker errors, actual subnet-overlap retry, and distinguishing duplicate-name conflicts from pool overlap.
 - Commits: a9c1527e5fb736141e1d7b18373dba6c7609ce8a, 6a9004f096b59b2342b224c09d56a54935c686d4, 264908a05455f9c21561a42eff59ec374d8fbc87, 4b6af4124e4538b11f990ac41c27c174980f7c77, 251c974fcd16352f8aaeade936e04c14c99425d7.
 - Exact-head CI is pending; no local test run is claimed.
+
+
+## Shade fail-closed Docker inventory validation — 31 December 2026
+
+- Docker inventory previously skipped malformed rows carrying the explicit Shade managed label. That could hide a damaged managed container/network from cleanup and capacity accounting.
+- Managed rows now require valid 64-character lowercase session digests, recognized resource kinds, exact deterministic resource names, positive decimal expiry metadata, and valid container identity fields. Malformed managed records fail the inventory operation instead of being silently ignored.
+- Container health is now fail-closed: a container is considered running only when Docker reports State=running and a valid Status string without the unhealthy marker.
+- Unmanaged Docker resources continue to be ignored. Duplicate identities and cross-resource expiry mismatches remain hard errors.
+- Added regressions for malformed digest/kind/expiry metadata and missing container status; updated malformed-label tests to assert fail-closed behavior.
+- Commits: ec54b88d835b45dd22801ce18c243069474ab9ff, 25b83b2621742495aa00e253f3b42ca2ade6a823, bd29eeb3c8d95b7085a1b69584d14a9bbfb472e6.
+- Exact-head CI is pending; no local test run is claimed.
