@@ -145,6 +145,8 @@ class ShadeDockerGatewayClient:
     def __init__(
         self, gateway_url: str, shared_secret: str, *, api_version: str = "v1.45",
         timeout_seconds: float = 15.0,
+        verify: bool | str = True,
+        client_cert: tuple[str, str] | None = None,
     ) -> None:
         from urllib.parse import urlsplit
         parsed = urlsplit(gateway_url)
@@ -162,6 +164,8 @@ class ShadeDockerGatewayClient:
             timeout=httpx.Timeout(timeout_seconds, connect=2.0),
             trust_env=False,
             follow_redirects=False,
+            verify=verify,
+            cert=client_cert,
         )
 
     def _gateway_args(self, path: str, **kwargs):
@@ -887,9 +891,22 @@ def main() -> None:
         max_operation_seconds=int(os.getenv("SATORI_SHADE_DOCKER_MAX_OPERATION_SECONDS", "120")),
         shared_secret=os.environ["SATORI_SHADE_GATEWAY_SECRET"],
     )
-    uvicorn.run(app, host=os.getenv("SATORI_SHADE_GATEWAY_HOST", "0.0.0.0"),
-                port=int(os.getenv("SATORI_SHADE_GATEWAY_PORT", "8765")),
-                proxy_headers=False, server_header=False, date_header=False)
+    tls_cert = os.environ["SATORI_SHADE_GATEWAY_TLS_CERT"]
+    tls_key = os.environ["SATORI_SHADE_GATEWAY_TLS_KEY"]
+    client_ca = os.environ["SATORI_SHADE_GATEWAY_CLIENT_CA"]
+    import ssl
+    uvicorn.run(
+        app,
+        host=os.getenv("SATORI_SHADE_GATEWAY_HOST", "0.0.0.0"),
+        port=int(os.getenv("SATORI_SHADE_GATEWAY_PORT", "8765")),
+        proxy_headers=False,
+        server_header=False,
+        date_header=False,
+        ssl_certfile=tls_cert,
+        ssl_keyfile=tls_key,
+        ssl_ca_certs=client_ca,
+        ssl_cert_reqs=ssl.CERT_REQUIRED,
+    )
 
 
 if __name__ == "__main__":
