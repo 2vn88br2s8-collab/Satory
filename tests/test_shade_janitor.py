@@ -197,3 +197,44 @@ async def test_session_cleanup_guard_binds_exact_controller_and_session_leases()
         )
 
     assert _FENCING_CONTEXT.get() is None
+
+
+@pytest.mark.asyncio
+async def test_janitor_uses_fenced_system_session_for_global_inventory_reads():
+    from satori.shade_docker_gateway import _FENCING_CONTEXT
+
+    class FencedLease(FakeLease):
+        def __init__(self, value):
+            self.lease_value = value
+
+    class ObservingOrchestrator(FakeOrchestrator):
+        def __init__(self):
+            super().__init__()
+            self.inventory_context = None
+
+        async def cleanup_incomplete(
+            self, *, assert_owned=None, session_lease_provider=None, controller_lease=None
+        ):
+            self.inventory_context = _FENCING_CONTEXT.get()
+            return await super().cleanup_incomplete(
+                assert_owned=assert_owned,
+                session_lease_provider=session_lease_provider,
+                controller_lease=controller_lease,
+            )
+
+    orchestrator = ObservingOrchestrator()
+    janitor = ShadeRuntimeJanitor(
+        orchestrator,
+        lambda: FencedLease("controller-epoch:7"),
+        is_digest_active,
+        session_lease_provider=lambda digest: FencedLease("inventory-lease:3"),
+        interval_seconds=10,
+    )
+
+    await janitor.run_once()
+
+    assert orchestrator.inventory_context == (
+        "controller-epoch:7",
+        "inventory-lease:3",
+        "0" * 64,
+    )
