@@ -335,6 +335,7 @@ class ShadeDockerEngine:
             raise DockerEngineError("Docker Engine returned invalid network inventory")
 
         managed: list[ManagedNetwork] = []
+        identities: dict[str, tuple[float, set[str]]] = {}
         for row in rows:
             if not isinstance(row, dict):
                 continue
@@ -364,5 +365,19 @@ class ShadeDockerEngine:
                 expires_at = float(int(expiry))
             except (TypeError, ValueError):
                 continue
+            previous = identities.get(digest)
+            if previous is not None:
+                previous_expiry, previous_kinds = previous
+                if previous_expiry != expires_at:
+                    raise DockerEngineError(
+                        "Shade network inventory has inconsistent expiry metadata"
+                    )
+                if kind in previous_kinds:
+                    raise DockerEngineError(
+                        "Shade network inventory contains duplicate networks"
+                    )
+                previous_kinds.add(kind)
+            else:
+                identities[digest] = (expires_at, {kind})
             managed.append(ManagedNetwork(digest, name, kind, expires_at))
         return managed
