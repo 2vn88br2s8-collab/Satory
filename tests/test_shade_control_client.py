@@ -160,3 +160,20 @@ async def test_control_client_readiness_fails_closed_on_unhealthy_controller():
             await client.ping()
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_control_client_preserves_unauthorized_status_for_invalid_capability():
+    client = ShadeControlClient(
+        "https://shade-control.internal",
+        "s" * 48,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(401, json={"detail": "invalid"})
+        ),
+    )
+    try:
+        with pytest.raises(ShadeControlClientError) as error:
+            await client.replace_identity("invalid-" + "x" * 32)
+        assert error.value.status_code == 401
+    finally:
+        await client.aclose()
