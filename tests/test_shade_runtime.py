@@ -7,6 +7,7 @@ from satori.shade_runtime import (
     ManagedRuntime,
     ShadeRuntimeCapacityError,
     ShadeRuntimeError,
+    ShadeSubnetConflictError,
     ShadeSessionOrchestrator,
 )
 
@@ -23,7 +24,7 @@ class FakeEngine:
     async def create_network(self, name, subnet, labels, *, internal):
         used = {item["subnet"] for item in self.networks.values() if item["subnet"]}
         if subnet and subnet in used:
-            raise RuntimeError("subnet conflict")
+            raise ShadeSubnetConflictError("subnet conflict")
         self.networks[name] = {"subnet": subnet, "labels": labels, "internal": internal}
 
     async def create_gateway(self, name, image, egress_network, subnet, labels, *,
@@ -421,3 +422,33 @@ async def test_runtime_cleanup_removes_dead_browser_even_with_active_gateway():
     assert engine.browsers == {}
     assert engine.gateways == {}
     assert engine.networks == {}
+
+
+@pytest.mark.asyncio
+async def test_runtime_does_not_retry_generic_network_creation_failure():
+    class FailingNetworkEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.attempts = 0
+
+        async def create_network(self, name, subnet, labels, *, internal):
+            self.attempts += 1
+            raise RuntimeError("Docker daemon unavailable")
+
+    engine = FailingNetworkEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+
+    with pytest.raises(ShadeRuntimeError, match="network provisioning failed"):
+        await orchestrator.start("network-error", 1900.0)
+
+    assert engine.attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_runtime_retries_only_actual_subnet_conflicts():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    await orchestrator.start("first-session", 1900.0)
+    second = await orchestrator.start("second-session", 1900.0)
+
+    assert second.subnet != next(iter(engine.gateways.values()))["subnet"]
