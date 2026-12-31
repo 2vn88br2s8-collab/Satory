@@ -179,7 +179,7 @@ class ShadeDockerEngine:
         with tarfile.open(fileobj=archive, mode="w", format=tarfile.USTAR_FORMAT) as bundle:
             bundle.addfile(info, io.BytesIO(secret))
         path = (
-            f"/{self._api_version}/containers/{quote(container_id, safe='')}"
+            f"/containers/{quote(container_id, safe='')}"
             "/archive?path=%2Frun%2Fshade"
         )
         try:
