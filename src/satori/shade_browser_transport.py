@@ -163,43 +163,58 @@ class ShadeDockerBrowserTransport:
                 raise ShadeBrowserTransportError("browser request staging failed") from exc
             if response.status_code != 200:
                 raise ShadeBrowserTransportError("browser request staging failed")
-        created = await self._request(
-            "POST",
-            f"containers/{quote(container_id, safe='')}/exec",
-            expected={201},
-            json_body={
-                "AttachStdout": True, "AttachStderr": True, "Tty": False,
-                "Cmd": ["python", "-c", _RELAY, method, path, request_name],
-                "User": "10001:10001",
-            },
-        )
         try:
-            exec_id = created.json().get("Id")
-        except (ValueError, AttributeError) as exc:
-            raise ShadeBrowserTransportError("Docker exec identity is invalid") from exc
-        if not isinstance(exec_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", exec_id):
-            raise ShadeBrowserTransportError("Docker exec identity is invalid")
-        started = await self._request(
-            "POST", f"exec/{quote(exec_id, safe='')}/start",
-            expected={200}, json_body={"Detach": False, "Tty": False},
-        )
-        output = self._demux(started.content, self._max_output)
-        inspected = await self._request(
-            "GET", f"exec/{quote(exec_id, safe='')}/json", expected={200}
-        )
-        try:
-            state = inspected.json()
-        except ValueError as exc:
-            raise ShadeBrowserTransportError("Docker exec status is invalid") from exc
-        if state.get("Running") or state.get("ExitCode") != 0:
-            raise ShadeBrowserTransportError("browser agent operation failed")
-        try:
-            result = json.loads(output)
-        except (ValueError, UnicodeDecodeError) as exc:
-            raise ShadeBrowserTransportError("browser agent returned invalid data") from exc
-        if not isinstance(result, dict) or "error" in result:
-            raise ShadeBrowserTransportError("browser agent rejected operation")
-        return result
+            created = await self._request(
+                "POST",
+                f"containers/{quote(container_id, safe='')}/exec",
+                expected={201},
+                json_body={
+                    "AttachStdout": True, "AttachStderr": True, "Tty": False,
+                    "Cmd": ["python", "-c", _RELAY, method, path, request_name],
+                    "User": "10001:10001",
+                },
+            )
+            try:
+                exec_id = created.json().get("Id")
+            except (ValueError, AttributeError) as exc:
+                raise ShadeBrowserTransportError("Docker exec identity is invalid") from exc
+            if not isinstance(exec_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", exec_id):
+                raise ShadeBrowserTransportError("Docker exec identity is invalid")
+            started = await self._request(
+                "POST", f"exec/{quote(exec_id, safe='')}/start",
+                expected={200}, json_body={"Detach": False, "Tty": False},
+            )
+            output = self._demux(started.content, self._max_output)
+            inspected = await self._request(
+                "GET", f"exec/{quote(exec_id, safe='')}/json", expected={200}
+            )
+            try:
+                state = inspected.json()
+            except ValueError as exc:
+                raise ShadeBrowserTransportError("Docker exec status is invalid") from exc
+            if state.get("Running") or state.get("ExitCode") != 0:
+                raise ShadeBrowserTransportError("browser agent operation failed")
+            try:
+                result = json.loads(output)
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise ShadeBrowserTransportError("browser agent returned invalid data") from exc
+            if not isinstance(result, dict) or "error" in result:
+                raise ShadeBrowserTransportError("browser agent rejected operation")
+            return result
+        finally:
+            if request_name != "-":
+                # The relay normally unlinks the file. Remove it from the controller
+                # side too when exec creation/start fails before the relay can run.
+                try:
+                    await self._client.request(
+                        "DELETE",
+                        (
+                            f"/{self._api_version}/containers/{quote(container_id, safe='')}"
+                            f"/archive?path={quote('/run/shade/' + request_name, safe='')}"
+                        ),
+                    )
+                except httpx.HTTPError:
+                    pass
 
     async def list_tabs(self, container_id: str) -> dict[str, Any]:
         return await self._call(container_id, "GET", "/internal/v1/browser/tabs")
