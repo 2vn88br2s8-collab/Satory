@@ -377,3 +377,10 @@ operations still do not enforce fencing tokens individually.
 - Added regressions for NaN/infinite expiry, expiry during startup with full rollback, and a stopped container reporting a stale healthy state.
 - Commits: `8effc37093e44f5b6d2b568483b5e1b90fd3efbb`, `95cf7e809d46b96f08b482b68b77ba4f639bda27`, `29ae42ec3bffb72416050c4619a9b05271b53cd2`, `46a09c912920fe405aeb40eb302d9d51a7cdac80`.
 - Exact-head CI has not yet produced a completed run; earlier runs were cancelled by subsequent pushes. No test pass is claimed.
+
+## Cancellation-safe provisioning and browser health gate — 31 December 2026
+
+- Provisioning rollback now catches task cancellation long enough to remove confirmed browser, gateway and network resources, then re-raises `asyncio.CancelledError` unchanged. This avoids converting shutdown/cancellation into an ordinary runtime error.
+- Browser readiness now requires both Docker container state `running` and health `healthy`; a stale healthy marker on an exited container cannot pass the gate.
+- Added a runtime cancellation rollback regression. Existing Docker coverage already exercises a stopped container with a stale healthy status.
+- Exact-head CI is required; no local test result is claimed.
