@@ -87,6 +87,7 @@ async def test_janitor_reconciles_expired_inactive_and_orphan_resources_under_le
     assert result.orphan_networks_removed == 3
     assert orchestrator.calls == ["incomplete", "expired", "inactive", "orphans"]
     assert janitor.last_pass_failed is False
+    assert orchestrator.controller_lease is not None
 
 
 @pytest.mark.asyncio
