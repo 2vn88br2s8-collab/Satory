@@ -1121,11 +1121,15 @@ def create_shade_docker_gateway_app(
                                 raise RuntimeError("Docker response exceeded configured limit")
                             yield chunk
             finally:
-                await upstream.aclose()
-                await redis.eval(
-                    _OPERATION_END, 2, controller_key + ":docker-active",
-                    session_key + ":docker-active", operation_id,
-                )
+                try:
+                    await upstream.aclose()
+                finally:
+                    # A failed upstream close must never skip admission release.
+                    # Redis expiry remains the crash-recovery backstop if release fails.
+                    await redis.eval(
+                        _OPERATION_END, 2, controller_key + ":docker-active",
+                        session_key + ":docker-active", operation_id,
+                    )
 
         response_headers = {}
         for name in ("content-type", "docker-experimental", "api-version"):
