@@ -226,7 +226,6 @@ class ShadeSessionController:
                 async with self._broker.session_lease(token) as lease:
                     await controller_lease.assert_owned()
                     await lease.assert_owned()
-                    await lease.assert_owned()
                     digest = hashlib.sha256(token.encode("ascii")).hexdigest()
                     with shade_docker_fencing_context(controller_lease, lease, digest):
                         with shade_docker_session_context(controller_lease, lease, digest):
