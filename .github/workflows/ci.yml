@@ -95,6 +95,7 @@ jobs:
         if: always()
         run: |
           docker rm -f shade-browser-ci 2>/dev/null || true
+          docker compose --profile shade-infra down --remove-orphans --timeout 10 2>/dev/null || true
           rm -rf /tmp/shade-ci-token
       - name: Build PostgreSQL 16 with PostGIS and pgvector
         run: docker compose build db
