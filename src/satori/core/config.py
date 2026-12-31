@@ -162,10 +162,8 @@ class Settings(BaseSettings):
             if self.shade_control_secret is not None
             else ""
         )
-        if bool(self.shade_control_url) != bool(secret):
-            raise ValueError(
-                "Shade controller URL and shared secret must be configured together"
-            )
+        if self.shade_control_url and not secret:
+            raise ValueError("Shade controller URL requires a shared bearer secret")
         if secret and len(secret) < 32:
             raise ValueError("Shade controller secret must contain at least 256 bits")
         if bool(self.shade_docker_gateway_url) != bool(self.shade_docker_gateway_secret):
