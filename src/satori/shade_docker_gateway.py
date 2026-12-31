@@ -770,26 +770,6 @@ def create_shade_docker_gateway_app(
             )
             return await client.send(built, stream=stream)
 
-        try:
-            inspected_container = await engine_request(
-                "GET", f"containers/{quote(container_id, safe='')}/json"
-            )
-            try:
-                container_data = inspected_container.json()
-            except ValueError as exc:
-                raise HTTPException(403, "Browser container ownership check failed") from exc
-            if (
-                inspected_container.status_code != 200
-                or not _browser_container_owned_by_session(
-                    container_data, x_shade_session_digest
-                )
-            ):
-                raise HTTPException(403, "Browser container is outside this Shade session")
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(503, "Browser container ownership check unavailable") from exc
-
         async def run_exec(command: list[str], *, max_output: int) -> bytes:
             created = await engine_request(
                 "POST", f"containers/{container_id}/exec",
@@ -858,21 +838,18 @@ def create_shade_docker_gateway_app(
         async def execute_browser_relay() -> dict:
             nonlocal request_name, staged
             # Bind the requested container to the digest before allowing exec.
-            inspected = await engine_request("GET", f"containers/{container_id}/json")
+            inspected = await engine_request(
+                "GET", f"containers/{quote(container_id, safe='')}/json"
+            )
             try:
                 container = inspected.json()
             except ValueError as exc:
                 raise RuntimeError("Browser container identity is invalid") from exc
-            labels = (
-                container.get("Config", {}).get("Labels", {})
-                if isinstance(container, dict) else {}
-            )
             if (
-                inspected.status_code != 200 or not isinstance(labels, dict)
-                or labels.get("io.satori.shade.managed") != "true"
-                or labels.get("io.satori.shade.session") != x_shade_session_digest
-                or not isinstance(container_name, str)
-                or container_name.lstrip("/") != f"satori-shade-browser-{x_shade_session_digest[:24]}"
+                inspected.status_code != 200
+                or not _browser_container_owned_by_session(
+                    container, x_shade_session_digest
+                )
             ):
                 raise RuntimeError("Browser container does not belong to this session")
             if payload is not None:
