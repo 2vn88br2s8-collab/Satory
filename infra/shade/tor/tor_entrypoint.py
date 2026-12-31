@@ -4,12 +4,14 @@ from __future__ import annotations
 import os
 import stat
 import sys
+import time
 from pathlib import Path
 
 from shade_tor_config import TorTransportConfigError, build_tor_transport_directives
 
 _BRIDGE_FILE = Path("/run/shade/bridges")
 _MAX_BRIDGE_BYTES = 8_192
+_BRIDGE_WAIT_SECONDS = 10.0
 
 
 def _read_bridge_lines(path: Path) -> tuple[str, ...]:
@@ -48,7 +50,15 @@ def main() -> int:
     try:
         if configured_bridge_file != _BRIDGE_FILE:
             raise OSError("unexpected Shade bridge file path")
-        bridges = _read_bridge_lines(_BRIDGE_FILE)
+        if transport in {"obfs4", "snowflake"}:
+            deadline = time.monotonic() + _BRIDGE_WAIT_SECONDS
+            bridges = ()
+            while not bridges and time.monotonic() < deadline:
+                bridges = _read_bridge_lines(_BRIDGE_FILE)
+                if not bridges:
+                    time.sleep(0.05)
+        else:
+            bridges = _read_bridge_lines(_BRIDGE_FILE)
         directives = build_tor_transport_directives(transport, bridges)
     except (OSError, UnicodeError, TorTransportConfigError):
         print("Shade Tor transport configuration rejected", file=sys.stderr)
