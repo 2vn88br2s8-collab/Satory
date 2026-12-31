@@ -167,6 +167,12 @@ class Settings(BaseSettings):
             self.shade_docker_gateway_secret.get_secret_value()
         ) < 32:
             raise ValueError("Shade Docker gateway secret must contain at least 256 bits")
+        if (
+            self.shade_docker_gateway_url
+            and self.environment.lower() == "production"
+            and urlsplit(self.shade_docker_gateway_url).scheme != "https"
+        ):
+            raise ValueError("production Shade Docker gateway must use HTTPS")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         if (
