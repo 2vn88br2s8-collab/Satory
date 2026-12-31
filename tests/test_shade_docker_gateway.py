@@ -418,3 +418,38 @@ def test_production_gateway_process_refuses_to_start_without_mtls(monkeypatch):
 
     with pytest.raises(gateway.GatewayConfigError, match="requires mutual TLS"):
         gateway.main()
+
+
+@pytest.mark.parametrize(
+    ("name", "labels", "expected"),
+    [
+        (
+            "/satori-shade-browser-" + "a" * 24,
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            True,
+        ),
+        (
+            "/satori-shade-browser-" + "b" * 24,
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            False,
+        ),
+        (
+            "/satori-shade-browser-" + "a" * 24,
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "b" * 64},
+            False,
+        ),
+        (
+            "/satori-shade-tor-" + "a" * 24,
+            {"io.satori.shade.managed": "true", "io.satori.shade.session": "a" * 64},
+            False,
+        ),
+    ],
+)
+def test_browser_container_ownership_requires_exact_name_and_session_labels(
+    name, labels, expected
+):
+    from satori.shade_docker_gateway import _browser_container_owned_by_session
+
+    assert _browser_container_owned_by_session(
+        {"Name": name, "Config": {"Labels": labels}}, "a" * 64
+    ) is expected
