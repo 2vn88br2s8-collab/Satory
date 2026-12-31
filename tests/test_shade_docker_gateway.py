@@ -461,3 +461,127 @@ def test_browser_container_ownership_requires_exact_name_and_session_labels(
     assert _browser_container_owned_by_session(
         {"Name": name, "Config": {"Labels": labels}}, "a" * 64
     ) is expected
+
+
+def _valid_shade_create_payload(role: str, digest: str) -> tuple[str, dict]:
+    suffix = digest[:24]
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1798761600",
+        "io.satori.shade.kind": role,
+    }
+    if role == "browser":
+        name = f"satori-shade-browser-{suffix}"
+        payload = {
+            "Image": "satori-shade-browser@sha256:" + "a" * 64,
+            "Env": [
+                "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token",
+                "HTTP_PROXY=socks5h://shade-tor:9050",
+                "HTTPS_PROXY=socks5h://shade-tor:9050",
+                "ALL_PROXY=socks5h://shade-tor:9050",
+                "http_proxy=socks5h://shade-tor:9050",
+                "https_proxy=socks5h://shade-tor:9050",
+                "all_proxy=socks5h://shade-tor:9050",
+                "NO_PROXY=127.0.0.1,localhost,shade-tor",
+                "no_proxy=127.0.0.1,localhost,shade-tor",
+            ],
+            "Labels": labels,
+            "HostConfig": {
+                "NetworkMode": f"satori-shade-net-{suffix}",
+                "ReadonlyRootfs": True, "Privileged": False, "CapDrop": ["ALL"],
+                "SecurityOpt": ["no-new-privileges:true"], "Memory": 1_073_741_824,
+                "MemorySwap": 1_073_741_824, "NanoCpus": 1_000_000_000,
+                "PidsLimit": 256, "Init": True, "RestartPolicy": {"Name": "no"},
+                "Tmpfs": {
+                    "/tmp": "rw,noexec,nosuid,size=128m,mode=1777",
+                    "/run": "rw,noexec,nosuid,size=32m,mode=0755",
+                    "/run/shade": "rw,noexec,nosuid,size=1m,mode=0700,uid=10001,gid=10001",
+                    "/home/shade": "rw,noexec,nosuid,size=128m,mode=0700,uid=10001,gid=10001",
+                },
+                "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
+                "ReadonlyPaths": ["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys"],
+                "MaskedPaths": ["/proc/kcore", "/proc/keys", "/proc/timer_list"],
+            },
+        }
+    else:
+        name = f"satori-shade-tor-{suffix}"
+        payload = {
+            "Image": "satori-shade-tor@sha256:" + "b" * 64,
+            "Env": [
+                "SHADE_SESSION_CIDR=172.30.0.0/28",
+                "SHADE_TOR_TRANSPORT=direct",
+                "SHADE_BRIDGE_FILE=/run/shade/bridges",
+            ],
+            "Labels": labels,
+            "ExposedPorts": {"9050/tcp": {}},
+            "HostConfig": {
+                "NetworkMode": f"satori-shade-egress-{suffix}",
+                "ReadonlyRootfs": True, "Privileged": False, "CapDrop": ["ALL"],
+                "SecurityOpt": ["no-new-privileges:true"], "Memory": 536_870_912,
+                "MemorySwap": 536_870_912, "PidsLimit": 128, "Init": True,
+                "RestartPolicy": {"Name": "no"},
+                "Tmpfs": {
+                    "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
+                    "/run/shade": "rw,noexec,nosuid,size=1m,mode=0755",
+                },
+                "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
+            },
+        }
+    return name, payload
+
+
+@pytest.mark.parametrize("role", ["browser", "gateway"])
+def test_gateway_accepts_only_the_pinned_shade_container_sandbox(role):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _valid_container_create_payload
+
+    digest = "c" * 64
+    name, payload = _valid_shade_create_payload(role, digest)
+    assert _valid_container_create_payload(
+        payload, session_digest=digest, name=name,
+        browser_image="satori-shade-browser@sha256:" + "a" * 64,
+        gateway_image="satori-shade-tor@sha256:" + "b" * 64,
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda p: p["HostConfig"].update({"Privileged": True}),
+        lambda p: p["HostConfig"].update({"Binds": ["/:/host:rw"]}),
+        lambda p: p["HostConfig"].update({"PidMode": "host"}),
+        lambda p: p["HostConfig"].update({"Devices": [{"PathOnHost": "/dev/kvm"}]}),
+        lambda p: p["HostConfig"].update({"NetworkMode": "host"}),
+        lambda p: p["HostConfig"].update({"SecurityOpt": []}),
+        lambda p: p.update({"Image": "attacker/image:latest"}),
+        lambda p: p.update({"Volumes": {"/host": {}}}),
+        lambda p: p["Labels"].update({"io.satori.shade.expires-at": "not-a-time"}),
+    ],
+)
+def test_gateway_rejects_container_sandbox_escape_payloads(mutate):
+    from copy import deepcopy
+
+    from satori.shade_docker_gateway import _valid_container_create_payload
+
+    digest = "c" * 64
+    name, payload = _valid_shade_create_payload("browser", digest)
+    payload = deepcopy(payload)
+    mutate(payload)
+    assert not _valid_container_create_payload(
+        payload, session_digest=digest, name=name,
+        browser_image="satori-shade-browser@sha256:" + "a" * 64,
+        gateway_image="satori-shade-tor@sha256:" + "b" * 64,
+    )
+
+
+def test_gateway_rejects_unconfigured_container_images():
+    from satori.shade_docker_gateway import _valid_container_create_payload
+
+    digest = "c" * 64
+    name, payload = _valid_shade_create_payload("browser", digest)
+    assert not _valid_container_create_payload(
+        payload, session_digest=digest, name=name,
+        browser_image=None, gateway_image=None,
+    )
