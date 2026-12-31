@@ -507,6 +507,27 @@ async def test_inactive_cleanup_propagates_controller_lease_loss_during_removal(
 
 
 @pytest.mark.asyncio
+async def test_inactive_cleanup_propagates_docker_gateway_fencing_rejection():
+    class FencedEngine(FakeEngine):
+        async def remove_container(self, name):
+            self.container_remove_requests.append(name)
+            raise ShadeRuntimeLeaseError("gateway fencing lease rejected")
+
+    engine = FencedEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    first = await orchestrator.start("gateway-fence-first", 1900.0)
+    second = await orchestrator.start("gateway-fence-second", 1900.0)
+
+    with pytest.raises(ShadeRuntimeLeaseError, match="gateway fencing lease rejected"):
+        await orchestrator.cleanup_inactive(lambda _digest: False)
+
+    assert first.browser_name in engine.browsers
+    assert second.browser_name in engine.browsers
+    assert first.gateway_name in engine.gateways
+    assert second.gateway_name in engine.gateways
+
+
+@pytest.mark.asyncio
 async def test_inactive_cleanup_propagates_session_lease_loss():
     class LostSessionLease:
         async def __aenter__(self):
