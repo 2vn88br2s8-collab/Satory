@@ -7,6 +7,7 @@ from satori.shade_browser_agent import (
     InputRequest,
     NavigateRequest,
     _validate_onion_url,
+    _chromium_stderr_tail,
     chromium_arguments,
 )
 
@@ -86,3 +87,14 @@ def test_chromium_routes_remote_hosts_through_session_socks_guard():
     assert "--no-sandbox" in args
     assert "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE shade-tor" in args
     assert args[-1] == "about:blank"
+
+
+
+def test_chromium_startup_diagnostics_are_bounded_and_safe_for_empty_logs():
+    import io
+
+    assert _chromium_stderr_tail(io.BytesIO(b"")) == ""
+    content = b"x" * 10000 + b"\nChromium failed to start"
+    detail = _chromium_stderr_tail(io.BytesIO(content), limit=128)
+    assert len(detail) <= 128
+    assert detail.endswith("Chromium failed to start")
