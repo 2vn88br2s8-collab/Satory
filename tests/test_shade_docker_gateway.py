@@ -339,8 +339,9 @@ def test_gateway_inventory_filters_other_sessions_and_malformed_entries():
         _filter_owned_listing({"Id": "unexpected"}, "a" * 64)
 
 
-@pytest.mark.parametrize("method", [None, [], {}, 123])
-def test_browser_gateway_rejects_non_string_method_types(method):
-    # The request model validates before dispatch; the route must not crash
-    # with an unhandled TypeError when a hostile JSON value is unhashable.
-    assert not isinstance(method, str)
+@pytest.mark.parametrize("method", [None, [], {}, 123, "PATCH", "GET"])
+def test_browser_gateway_method_validation_is_type_safe(method):
+    from satori.shade_docker_gateway import _browser_relay_method_allowed
+
+    assert _browser_relay_method_allowed(method) is (method in {"GET", "POST", "DELETE"}
+        if isinstance(method, str) else False)
