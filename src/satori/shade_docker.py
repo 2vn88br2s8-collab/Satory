@@ -163,14 +163,11 @@ class ShadeDockerEngine:
             f"/{self._api_version}/containers/{quote(container_id, safe='')}"
             "/archive?path=%2Frun%2Fshade"
         )
-        try:
-            response = await self._mutating_request(
-                "PUT", path, expected={200}, content=archive.getvalue(),
-                headers={"Content-Type": "application/x-tar"},
-            )
-        except httpx.HTTPError as exc:
-            raise DockerEngineError("Docker Engine secret injection failed") from exc
-        
+        await self._mutating_request(
+            "PUT", path, expected={200}, content=archive.getvalue(),
+            headers={"Content-Type": "application/x-tar"},
+        )
+
     async def create_network(self, name: str, subnet: str | None,
                              labels: dict[str, str], *, internal: bool) -> None:
         payload: dict[str, Any] = {
@@ -180,12 +177,9 @@ class ShadeDockerEngine:
         }
         if subnet:
             payload["IPAM"] = {"Driver": "default", "Config": [{"Subnet": subnet}]}
-        try:
-            response = await self._mutating_request(
-                "POST", "/networks/create", expected={201, 409}, json=payload
-            )
-        except httpx.HTTPError as exc:
-            raise DockerEngineError("Docker Engine is unavailable") from exc
+        response = await self._mutating_request(
+            "POST", "/networks/create", expected={201, 409}, json=payload
+        )
         if response.status_code == 409:
             try:
                 detail = response.json().get("message", "")
