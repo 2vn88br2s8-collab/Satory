@@ -22,6 +22,20 @@ class ShadeBrowserTransportError(RuntimeError):
     """The isolated browser agent could not complete a bounded operation."""
 
 
+def _decode_jpeg_screenshot(encoded: object) -> bytes:
+    if not isinstance(encoded, str) or len(encoded) > 5_600_000:
+        raise ShadeBrowserTransportError("browser screenshot is invalid")
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ShadeBrowserTransportError("browser screenshot is invalid") from exc
+    if len(image) > 4 * 1024 * 1024:
+        raise ShadeBrowserTransportError("browser screenshot exceeds size limit")
+    if not image.startswith(b"\\xff\\xd8\\xff") or not image.endswith(b"\\xff\\xd9"):
+        raise ShadeBrowserTransportError("browser screenshot is not a valid JPEG")
+    return image
+
+
 _RELAY = r"""
 import base64,json,os,sys,urllib.error,urllib.request
 method,path,request_name=sys.argv[1],sys.argv[2],sys.argv[3]
@@ -203,16 +217,7 @@ class ShadeDockerBrowserTransport:
         result = await self._call(
             container_id, "GET", f"/internal/v1/browser/tabs/{target_id}/screenshot"
         )
-        encoded = result.get("image")
-        if not isinstance(encoded, str) or len(encoded) > 5_500_000:
-            raise ShadeBrowserTransportError("browser screenshot is invalid")
-        try:
-            image = base64.b64decode(encoded, validate=True)
-        except ValueError as exc:
-            raise ShadeBrowserTransportError("browser screenshot is invalid") from exc
-        if len(image) > 4 * 1024 * 1024:
-            raise ShadeBrowserTransportError("browser screenshot exceeds size limit")
-        return image
+        return _decode_jpeg_screenshot(result.get("image"))
 
     async def send_input(self, container_id: str, target_id: str,
                          action: dict[str, Any]) -> dict[str, Any]:
