@@ -25,21 +25,29 @@ class FakeOrchestrator:
         self.fail = fail
         self.calls = []
 
-    async def cleanup_incomplete(self):
+    async def cleanup_incomplete(self, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         self.calls.append("incomplete")
         return 1
 
-    async def cleanup_expired(self):
+    async def cleanup_expired(self, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         self.calls.append("expired")
         if self.fail:
             raise RuntimeError("docker unavailable")
         return 2
 
-    async def cleanup_inactive(self, is_digest_active):
+    async def cleanup_inactive(self, is_digest_active, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         self.calls.append("inactive")
         return 1
 
-    async def cleanup_orphan_networks(self):
+    async def cleanup_orphan_networks(self, *, assert_owned=None):
+        if assert_owned is not None:
+            await assert_owned()
         self.calls.append("orphans")
         return 3
 
