@@ -353,6 +353,10 @@ def create_shade_docker_gateway_app(
         raise GatewayConfigError("gateway Docker configuration is invalid")
     if not 1 <= max_operation_seconds <= 120:
         raise GatewayConfigError("gateway operation deadline is invalid")
+    if not 1_024 <= max_request_bytes <= 16 * 1024 * 1024:
+        raise GatewayConfigError("gateway request size limit is invalid")
+    if not 1_024 <= max_response_bytes <= 64 * 1024 * 1024:
+        raise GatewayConfigError("gateway response size limit is invalid")
 
     redis = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=2,
                            socket_timeout=2)
@@ -428,14 +432,16 @@ def create_shade_docker_gateway_app(
                 raise HTTPException(413, "Docker request body too large")
             body_parts.append(part)
         body = b"".join(body_parts)
-        if (
-            request.headers.get("upgrade")
-            or request.headers.get("connection", "").lower() == "upgrade"
-        ):
+        connection_tokens = {
+            token.strip().lower()
+            for token in request.headers.get("connection", "").split(",")
+            if token.strip()
+        }
+        if request.headers.get("upgrade") or "upgrade" in connection_tokens:
             raise HTTPException(501, "Docker protocol upgrades are not supported")
         session_key = f"{key_root}:session:{x_shade_session_digest}"
         operation_id = secrets.token_urlsafe(24)
-        active_ms = (max_operation_seconds + 5) * 1000
+        active_ms = (max_operation_seconds + 15) * 1000
         try:
             admitted = await redis.eval(
                 _OPERATION_BEGIN, 4, controller_key, session_key,
@@ -831,8 +837,8 @@ def create_shade_docker_gateway_app(
                 inspected.status_code != 200 or not isinstance(labels, dict)
                 or labels.get("io.satori.shade.managed") != "true"
                 or labels.get("io.satori.shade.session") != x_shade_session_digest
-                or container.get("Name", "").lstrip("/")
-                != f"satori-shade-browser-{x_shade_session_digest[:24]}"
+                or not isinstance(container_name, str)
+                or container_name.lstrip("/") != f"satori-shade-browser-{x_shade_session_digest[:24]}"
             ):
                 raise RuntimeError("Browser container does not belong to this session")
             if payload is not None:
