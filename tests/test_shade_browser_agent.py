@@ -171,3 +171,14 @@ def test_browser_input_rejects_fields_outside_action_contract(payload):
 def test_browser_input_accepts_supported_key_and_scroll_payloads():
     assert InputRequest(kind="key", key="ArrowDown").key == "ArrowDown"
     assert InputRequest(kind="scroll", x=20, y=30, delta_y=450).delta_y == 450
+
+
+
+def test_ci_runs_shade_egress_smoke_without_writing_to_read_only_container():
+    from pathlib import Path
+
+    workflow = (
+        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
+    ).read_text(encoding="utf-8")
+    assert "docker exec -i shade-browser-ci python - < scripts/verify-shade-egress.py" in workflow
+    assert "docker cp scripts/verify-shade-egress.py" not in workflow
