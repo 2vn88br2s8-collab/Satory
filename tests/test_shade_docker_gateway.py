@@ -533,8 +533,6 @@ def _valid_shade_create_payload(role: str, digest: str) -> tuple[str, dict]:
 
 @pytest.mark.parametrize("role", ["browser", "gateway"])
 def test_gateway_accepts_only_the_pinned_shade_container_sandbox(role):
-    from copy import deepcopy
-
     from satori.shade_docker_gateway import _valid_container_create_payload
 
     digest = "c" * 64
