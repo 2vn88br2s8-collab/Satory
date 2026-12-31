@@ -228,15 +228,26 @@ class RedisShadeControllerLease:
             raise ShadeControllerLeaseError("Shade controller lease was lost")
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
-        if self._heartbeat is not None:
-            self._heartbeat.cancel()
+        try:
+            if self._heartbeat is not None:
+                self._heartbeat.cancel()
+                try:
+                    await self._heartbeat
+                except asyncio.CancelledError:
+                    pass
+        finally:
+            # A cancelled Redis worker thread can still finish its mutation.
+            # Shield release and wait for its result before propagating cancellation.
+            release_task = asyncio.create_task(asyncio.to_thread(
+                self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
+            ))
             try:
-                await self._heartbeat
+                await asyncio.shield(release_task)
             except asyncio.CancelledError:
-                pass
-        await asyncio.to_thread(
-            self._client.eval, _LEASE_RELEASE_SCRIPT, 1, self._key, self._token
-        )
+                try:
+                    await release_task
+                finally:
+                    raise
 
 
 class RedisShadowSessionBroker:
