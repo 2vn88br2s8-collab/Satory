@@ -23,3 +23,23 @@ services:
       SATORI_SHADE_RUNTIME_GATEWAY_IMAGE: ${SATORI_SHADE_RUNTIME_GATEWAY_IMAGE:?Set a digest-pinned Tor image}
     volumes:
       - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-tls:ro
+
+  api:
+    environment:
+      SATORI_SHADE_CONTROL_URL: https://caddy:8443
+      SATORI_SHADE_CONTROL_CA_FILE: /run/shade-control-tls/api-server-ca.crt
+      SATORI_SHADE_CONTROL_CLIENT_CERT_FILE: /run/shade-control-tls/api-client.crt
+      SATORI_SHADE_CONTROL_CLIENT_KEY_FILE: /run/shade-control-tls/api-client.key
+    volumes:
+      - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-control-tls:ro
+
+  caddy:
+    environment:
+      SATORI_SHADE_CONTROL_TLS_CERT: /run/shade-control-tls/controller-ingress-server.crt
+      SATORI_SHADE_CONTROL_TLS_KEY: /run/shade-control-tls/controller-ingress-server.key
+      SATORI_SHADE_CONTROL_CLIENT_CA: /run/shade-control-tls/api-client-ca.crt
+    volumes:
+      - ${SATORI_SHADE_TLS_DIR:?Set SATORI_SHADE_TLS_DIR}:/run/shade-control-tls:ro
+    networks:
+      - default
+      - shade_control
