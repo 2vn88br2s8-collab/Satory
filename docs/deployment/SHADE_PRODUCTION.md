@@ -66,4 +66,4 @@ Provision the following files in `SATORI_SHADE_TLS_DIR` using an internal PKI. D
 - `api-client.crt` and `api-client.key`: API client identity.
 - `api-server-ca.crt`: CA used by the API to verify Caddy's ingress server certificate.
 
-Use distinct server and client trust purposes, rotate certificates before expiry, and keep the directory read-only in containers. Compose rendering verifies wiring only; it does not validate certificate issuance, chain correctness, revocation, or live TLS negotiation.
+The ingress server certificate must include the DNS SAN `caddy`, which is the API's configured TLS hostname. Use distinct server and client trust purposes, rotate certificates before expiry, and keep the directory read-only in containers. Caddy starts once the API process has started (not after its readiness probe), because API readiness itself verifies the controller through this ingress. Compose rendering verifies wiring only; it does not validate certificate issuance, chain correctness, revocation, or live TLS negotiation.
