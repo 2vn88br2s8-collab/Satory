@@ -1,0 +1,11 @@
+[Unit]
+Description=Satori production health check
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=satori
+WorkingDirectory=/opt/satori
+EnvironmentFile=/opt/satori/.env
+ExecStart=/bin/sh /opt/satori/scripts/monitor-production.sh
