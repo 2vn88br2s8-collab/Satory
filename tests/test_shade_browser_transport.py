@@ -173,12 +173,14 @@ async def test_browser_transport_bounds_complete_docker_response(monkeypatch) ->
 
     class LargeResponseClient:
         def __init__(self, **kwargs):
-            pass
+            self.finished = False
 
         from contextlib import asynccontextmanager
 
         @asynccontextmanager
         async def stream(self, *args, **kwargs):
+            client = self
+
             class Streamed:
                 status_code = 200
                 headers = {}
@@ -186,6 +188,7 @@ async def test_browser_transport_bounds_complete_docker_response(monkeypatch) ->
 
                 async def aiter_bytes(self):
                     yield b"x" * (1024 * 1024)
+                    client.finished = True
 
             yield Streamed()
 
@@ -197,6 +200,7 @@ async def test_browser_transport_bounds_complete_docker_response(monkeypatch) ->
     try:
         with pytest.raises(ShadeBrowserTransportError, match="exceeds size limit"):
             await transport._request("GET", "exec/test/json", expected={200})
+        assert transport._client.finished is False
     finally:
         await transport.aclose()
 
