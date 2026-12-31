@@ -105,8 +105,8 @@ assert services["redis"]["command"][-1] == "ci-only-redis-password-0123456789abc
 assert services["shade-docker-gateway"]["environment"]["SATORI_SHADE_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
 assert services["shade-controller"]["environment"]["SATORI_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
 assert "SATORI_SHADE_CONTROL_URL" not in services["shade-controller"]["environment"], "controller must not call itself through the API client"
+assert services["api"]["environment"]["SATORI_SHADE_CONTROL_URL"] == "http://shade-controller:8081"
 assert api["environment"]["SATORI_SHADE_CONTROL_URL"] == "https://caddy:8443"
-assert "SATORI_SHADE_CONTROL_URL" not in services["shade-controller"]["environment"]
 assert api["environment"]["SATORI_SHADE_CONTROL_CA_FILE"] == "/run/shade-control-tls/api-server-ca.crt"
 assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_CERT_FILE"] == "/run/shade-control-tls/api-client.crt"
 assert api["environment"]["SATORI_SHADE_CONTROL_CLIENT_KEY_FILE"] == "/run/shade-control-tls/api-client.key"
