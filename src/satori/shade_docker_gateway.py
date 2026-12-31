@@ -590,6 +590,15 @@ def _valid_container_create_payload(
     return True
 
 
+def _response_content_length_exceeds_limit(value: object, maximum: int) -> bool:
+    """Parse an upstream length strictly before accepting a streamed response."""
+    if value is None:
+        return False
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,20}", value):
+        raise ValueError("Docker response content length is invalid")
+    return int(value) > maximum
+
+
 def _remaining_operation_time(deadline: float, *, now: float | None = None) -> float:
     """Return remaining wall-clock budget or fail once the operation deadline expires."""
     remaining = deadline - (time.monotonic() if now is None else now)
@@ -977,7 +986,14 @@ def create_shade_docker_gateway_app(
                 await upstream.aclose()
                 raise HTTPException(502, "Docker redirect rejected")
             content_length = upstream.headers.get("content-length")
-            if content_length and int(content_length) > max_response_bytes:
+            try:
+                too_large = _response_content_length_exceeds_limit(
+                    content_length, max_response_bytes
+                )
+            except ValueError as exc:
+                await upstream.aclose()
+                raise HTTPException(502, "Docker response length is invalid") from exc
+            if too_large:
                 await upstream.aclose()
                 raise HTTPException(502, "Docker response too large")
         except HTTPException:
