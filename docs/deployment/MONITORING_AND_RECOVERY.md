@@ -41,3 +41,12 @@ Restore only after a deliberate maintenance window:
 `SATORI_CONFIRM_RESTORE=YES make restore BACKUP=/secure/path/file.dump`.
 A matching `.sha256` sidecar is checked when present. Restore rehearsal must be performed
 on a separate disposable environment; this script does not certify recovery of raw objects.
+
+
+## Satori Shade service monitoring
+
+When Shade is enabled (`SATORI_SHADE_CONTROL_SECRET` is present in the monitor's protected environment), `scripts/monitor-production.sh` also checks the Compose containers for Redis, `shade-docker-gateway`, and `shade-controller`. Each must be running and report Docker health status `healthy`; a missing container, missing healthcheck, unhealthy state, or failed Docker query makes the monitor exit non-zero. The check uses the same Compose file list supplied through `SATORI_COMPOSE_FILES`, so include the Shade and production overlays in that setting for a production Shade deployment.
+
+The gateway readiness probe checks both Redis and the Docker Engine socket. The controller readiness probe checks its Redis lease and gateway dependency. These checks detect dependency outages but do not prove live Tor egress isolation, failover-safe fencing, certificate rotation, or user-visible browser operation. Keep one controller replica and use the separate release-gate rehearsals above.
+
+After deploying the updated monitor, run `sh scripts/monitor-production.sh` manually and inspect `journalctl -u satori-monitor.service` after the next timer execution. The monitor does not restart or mutate services automatically.
