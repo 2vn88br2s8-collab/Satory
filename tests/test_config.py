@@ -104,7 +104,7 @@ def test_satori_environment_prefix_takes_precedence(monkeypatch):
     assert settings.redis_url == "redis://new:6379/0"
 
 
-def test_shade_controller_settings_require_url_secret_and_shared_redis_together():
+def test_shade_controller_settings_require_url_secret_and_shared_redis_for_api():
     from pydantic import SecretStr
 
     with pytest.raises(ValidationError):
@@ -116,6 +116,17 @@ def test_shade_controller_settings_require_url_secret_and_shared_redis_together(
             shade_control_url="https://shade.internal",
             shade_control_secret=SecretStr("s" * 48),
         )
+
+    # The standalone controller needs the shared bearer secret but does not
+    # call itself; only the public API needs a controller URL.
+    controller_only = Settings(
+        _env_file=None,
+        redis_url="redis://localhost:6379/0",
+        environment="production",
+        shade_control_secret=SecretStr("s" * 48),
+    )
+    assert controller_only.shade_control_url is None
+    assert controller_only.shade_control_secret.get_secret_value() == "s" * 48
 
     configured = Settings(
         _env_file=None,
