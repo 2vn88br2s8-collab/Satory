@@ -263,7 +263,8 @@ async def test_docker_inventory_rejects_duplicate_gateway_containers_for_one_cap
     }
     engine._client.response = FakeResponse(200, [row, dict(row)])
 
-    assert await engine.list_managed() == []
+    with pytest.raises(DockerEngineError):
+        await engine.list_managed()
 
 
 @pytest.mark.asyncio
@@ -294,7 +295,8 @@ async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
         ],
     )
 
-    assert await engine.list_managed() == []
+    with pytest.raises(DockerEngineError):
+        await engine.list_managed()
 
 
 
@@ -392,7 +394,8 @@ async def test_docker_network_inventory_rejects_duplicate_managed_network_kind(e
     }
     engine._client.response = FakeResponse(200, [row, dict(row)])
 
-    assert await engine.list_managed_networks() == []
+    with pytest.raises(DockerEngineError):
+        await engine.list_managed_networks()
 
 
 @pytest.mark.asyncio
@@ -423,7 +426,8 @@ async def test_docker_network_inventory_rejects_inconsistent_expiry(engine):
         ],
     )
 
-    assert await engine.list_managed_networks() == []
+    with pytest.raises(DockerEngineError):
+        await engine.list_managed_networks()
 
 
 @pytest.mark.asyncio
