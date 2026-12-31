@@ -8,6 +8,7 @@ export SATORI_DOMAIN=production.example.invalid
 export SATORI_POSTGRES_ADMIN_USER=satori_admin
 export SATORI_POSTGRES_ADMIN_PASSWORD=ci-admin-password-not-for-deployment
 export SATORI_POSTGRES_DB=satory
+export SATORI_REDIS_PASSWORD=ci-redis-password-not-for-deployment
 export SATORI_APP_DB_PASSWORD=ci-app-password-not-for-deployment
 export SATORI_WORKER_DB_PASSWORD=ci-worker-password-not-for-deployment
 export SATORI_DATABASE_URL=postgresql+psycopg://satory_app:ci-app-password-not-for-deployment@db:5432/satory
