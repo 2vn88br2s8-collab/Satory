@@ -279,14 +279,15 @@ class ShadeDockerEngine:
             if not isinstance(row, dict):
                 continue
             labels, names = row.get("Labels"), row.get("Names")
-            if not isinstance(row, dict):
-                raise DockerEngineError("Docker Engine returned an invalid managed container")
-            labels, names = row.get("Labels"), row.get("Names")
             if not isinstance(labels, dict):
                 continue
             if labels.get("io.satori.shade.managed") != "true":
                 continue
-            if not isinstance(names, list) or not names or not isinstance(names[0], str):
+            if (
+                not isinstance(names, list)
+                or len(names) != 1
+                or not isinstance(names[0], str)
+            ):
                 raise DockerEngineError("Shade container inventory has an invalid name")
             digest = labels.get("io.satori.shade.session")
             expiry = labels.get("io.satori.shade.expires-at")
@@ -299,7 +300,11 @@ class ShadeDockerEngine:
                 raise DockerEngineError("Shade container inventory has an invalid session digest")
             if not isinstance(kind, str) or kind not in {"browser", "gateway"}:
                 raise DockerEngineError("Shade container inventory has an invalid kind")
-            if not isinstance(expiry, str) or not expiry.isdecimal():
+            if (
+                not isinstance(expiry, str)
+                or not expiry.isdecimal()
+                or not 1 <= len(expiry) <= 12
+            ):
                 raise DockerEngineError("Shade container inventory has an invalid expiry")
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
@@ -310,7 +315,7 @@ class ShadeDockerEngine:
                 "satori-shade-browser-" if kind == "browser" else "satori-shade-tor-"
             )
             if name != expected_prefix + suffix:
-                continue
+                raise DockerEngineError("Shade container inventory has an unexpected name")
             item = grouped.get(digest)
             if item is None:
                 item = {
@@ -389,7 +394,11 @@ class ShadeDockerEngine:
                 raise DockerEngineError("Shade network inventory has an invalid kind")
             if not isinstance(name, str):
                 raise DockerEngineError("Shade network inventory has an invalid name")
-            if not isinstance(expiry, str) or not expiry.isdecimal():
+            if (
+                not isinstance(expiry, str)
+                or not expiry.isdecimal()
+                or not 1 <= len(expiry) <= 12
+            ):
                 raise DockerEngineError("Shade network inventory has an invalid expiry")
             suffix = digest[:24]
             expected = {
