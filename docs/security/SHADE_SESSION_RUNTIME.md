@@ -347,3 +347,14 @@ operations still do not enforce fencing tokens individually.
 - Regression assertions cover no-follow loading, descriptor validation, the size cap, fixed-path cleanup and tmpfs mode.
 - Commits: 7d88baa552c6c565fbe8c42f78080a96ecd6ccf8, c7d8a3ef6f1f0771ba8e11c575c6b24d238e1756, c03a00be659693f6d727c53bde68bcfad065a5bd, 751f7f1276bb5e8bdd44c5cb4bc8fe66471d84f7, 1ccf4de10628d32ddc87f5646e04f11d09ef65e4, 9dbf9ad80ffd93c307022c188fd399dcb26b07e8.
 - CI run #1250 was pending at the latest check; no test pass is claimed.
+
+
+## Post-start ephemeral secret delivery — 31 December 2026
+
+- Docker creates a container before its tmpfs mounts exist. Copying bridge or browser-control secret files into a stopped container can therefore place them in its writable layer, where the later tmpfs mount hides them. The earlier create-then-copy order was unsafe and could leave bridge transports or browser control unable to start.
+- The controller now creates the container, starts it so /run/shade is mounted, and only then uses Docker's archive endpoint to inject the secret into that volatile mount. Bridge lines and control-token bytes remain only in controller process memory until the start step; they are never placed in container environment variables.
+- Tor bridge startup waits a bounded 10 seconds for the injected file and does not parse a bridge file until its final newline is visible. The browser agent waits a bounded 10 seconds for the exact 64-byte control token and retries a short/partial archive write.
+- Container IDs are validated as lowercase hexadecimal Docker IDs before archive upload. Failed or ambiguous start attempts, failed uploads, container removal and engine shutdown discard pending secret references. Runtime provisioning fails closed and its existing rollback/janitor path removes the started container.
+- Regression coverage now checks that neither secret is uploaded before container start, that upload follows start, that failed upload/start drops pending secret state, and that Tor/browser entrypoints wait for complete file delivery.
+- Commits: 1943db4e88a0097404723d4a55072ec15d967f82, 7a22084d067ce7c60c2d394371d91fb70221bdf0, 35d27a5dfdb84dc983d319f0de712c326becbc29, 65e39c9bd749ee1a34b86b789d80de81b3fff99f, e57060be9837a60075221004051e84e738547268, 6195cf4f96aeab5ade25ef4496900bc275522951, 6326414271f2054789dc357a689cb7abdb4eddb4, 066e026ac1505309d7c27b39ff1110b12a0cdd50, d78f9c26f8fe6f15a6844fd4034eb25b736a5fc5, 69227157c2b28394d7c3b1fef958a4f30a6acd6e, 3f0074e0db7c22b789dc754911c897f245d281b8, 37a2d42dd1b382713771a029ccd2f9129ac4355b, c4c59ce00786e640b91f95ce69b3d35737c31e5a, e2a0c6a7edfa07636f4a97f772341814d6cb4209.
+- Validation: regression tests committed; no local execution or passing CI result is claimed.
