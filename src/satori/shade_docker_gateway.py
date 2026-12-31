@@ -1091,7 +1091,9 @@ def create_shade_docker_gateway_app(
                                 visible = _filter_managed_listing(
                                     resources,
                                     resource_kind=(
-                                        "container" if route_path == "/containers/json" else "network"
+                                        "container"
+                                        if route_path == "/containers/json"
+                                        else "network"
                                     ),
                                 )
                             else:
