@@ -64,7 +64,7 @@ def test_private_control_api_returns_capability_only_over_no_store_channel():
 def test_private_control_api_rotates_identity():
     response = make_client().post(
         "/internal/v1/shade/sessions/identity",
-        params={"capability": "old-capability"},
+        json={"capability": "old-capability"},
         headers={"Authorization": "Bearer " + "x" * 48},
     )
     assert response.status_code == 200
