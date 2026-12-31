@@ -12,7 +12,8 @@ from redis.exceptions import RedisError
 from satori.shade_control_client import ShadeControlClientError
 from satori.shadow_redis import RedisShadowSessionBroker, ShadowSessionError
 
-COOKIE_NAME = "satory_shade"
+COOKIE_NAME = "satori_shade"
+LEGACY_COOKIE_NAME = "satory_shade"
 COOKIE_PATH = "/api/v1/shade"
 SESSION_TTL_SECONDS = 900
 
@@ -79,12 +80,8 @@ def create_shade_router(
             httponly=True,
             samesite="strict",
         )
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Pragma"] = "no-cache"
-
-    def clear_capability_cookie(response: Response) -> None:
         response.delete_cookie(
-            COOKIE_NAME,
+            LEGACY_COOKIE_NAME,
             path=COOKIE_PATH,
             secure=secure_cookie,
             httponly=True,
@@ -92,6 +89,25 @@ def create_shade_router(
         )
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
+
+    def clear_capability_cookie(response: Response) -> None:
+        for name in (COOKIE_NAME, LEGACY_COOKIE_NAME):
+            response.delete_cookie(
+                name,
+                path=COOKIE_PATH,
+                secure=secure_cookie,
+                httponly=True,
+                samesite="strict",
+            )
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+
+    def read_capability(request: Request) -> tuple[str | None, bool]:
+        current = request.cookies.get(COOKIE_NAME)
+        if current:
+            return current, False
+        legacy = request.cookies.get(LEGACY_COOKIE_NAME)
+        return legacy, bool(legacy)
 
     @router.post("/session", status_code=status.HTTP_201_CREATED)
     async def create_session(request: Request, response: Response) -> dict[str, object]:
@@ -110,7 +126,7 @@ def create_shade_router(
     @router.post("/session/identity")
     async def replace_identity(request: Request, response: Response) -> dict[str, object]:
         require_same_origin(request)
-        token = request.cookies.get(COOKIE_NAME)
+        token, _legacy = read_capability(request)
         if not token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -138,7 +154,7 @@ def create_shade_router(
 
     @router.get("/session")
     async def inspect_session(request: Request, response: Response) -> dict[str, object]:
-        token = request.cookies.get(COOKIE_NAME)
+        token, legacy = read_capability(request)
         if not token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -161,6 +177,8 @@ def create_shade_router(
                 detail="Shade session service unavailable",
                 headers={"Cache-Control": "no-store"},
             ) from exc
+        if legacy:
+            set_capability_cookie(response, token)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
         return {"status": "active", "expires_at": session.expires_at}
@@ -168,7 +186,7 @@ def create_shade_router(
     @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
     async def revoke_session(request: Request, response: Response) -> Response:
         require_same_origin(request)
-        token = request.cookies.get(COOKIE_NAME)
+        token, _legacy = read_capability(request)
         if token:
             try:
                 await controller.revoke(token)
