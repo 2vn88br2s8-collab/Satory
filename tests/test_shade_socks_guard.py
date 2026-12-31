@@ -32,3 +32,12 @@ def test_guard_accepts_only_clients_in_the_session_subnet() -> None:
 def test_guard_rejects_invalid_session_networks() -> None:
     assert not peer_allowed("172.30.80.3", "172.30.80.1/28")
     assert not peer_allowed("172.30.80.3", "invalid")
+
+
+def test_guard_uses_the_generated_volatile_tor_configuration():
+    import inspect
+    import satori.shade_socks_guard as guard
+
+    source = inspect.getsource(guard.main)
+    assert 'os.environ.get("SHADE_TORRC_PATH", "/etc/tor/torrc")' in source
+    assert '"tor", "-f", torrc_path' in source
