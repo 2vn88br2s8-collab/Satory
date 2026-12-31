@@ -12,9 +12,9 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 
 from satori.core.config import Settings, get_settings
+from satori.shade_browser_transport import ShadeDockerBrowserTransport
 from satori.shade_control_api import create_shade_control_router
 from satori.shade_controller import ShadeSessionController
-from satori.shade_browser_transport import ShadeDockerBrowserTransport
 from satori.shade_docker import ShadeDockerEngine
 from satori.shade_janitor import ShadeRuntimeJanitor
 from satori.shade_runtime import ShadeSessionOrchestrator
@@ -53,7 +53,9 @@ def create_shade_controller_app(
         gateway_image=config.shade_runtime_gateway_image,
         max_sessions=config.shade_runtime_max_sessions,
     )
-    browser_client = browser_transport or ShadeDockerBrowserTransport(config.shade_docker_socket_path)
+    browser_client = browser_transport or ShadeDockerBrowserTransport(
+        config.shade_docker_socket_path
+    )
     controller = ShadeSessionController(session_broker, orchestrator, browser_client)
 
     @asynccontextmanager
