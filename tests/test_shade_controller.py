@@ -32,6 +32,10 @@ class FakeBroker:
     def controller_lease(self):
         return FakeLease()
 
+    def session_lease(self, token):
+        assert token
+        return FakeLease()
+
     def create(self):
         return self.token, ShadowSession(1900.0)
 
@@ -240,3 +244,52 @@ async def test_controller_runtime_adapter_receives_lease_guard_on_revoke():
     broker, orchestrator = FakeBroker(), FakeOrchestrator()
     await ShadeSessionController(broker, orchestrator).revoke("old-token")
     assert orchestrator.calls == [("stop", "old-token")]
+
+
+
+@pytest.mark.asyncio
+async def test_controller_browser_calls_use_session_scoped_lease():
+    class RecordingLease(FakeLease):
+        def __init__(self, events):
+            self.events = events
+
+        async def __aenter__(self):
+            self.events.append("lease-enter")
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            self.events.append("lease-exit")
+
+        async def assert_owned(self):
+            self.events.append("lease-check")
+
+    class Broker(FakeBroker):
+        def __init__(self):
+            super().__init__()
+            self.events = []
+
+        def session_lease(self, token):
+            self.events.append(("session", token))
+            return RecordingLease(self.events)
+
+        def validate(self, token):
+            self.events.append(("validate", token))
+            return ShadowSession(1900.0)
+
+    class Orchestrator:
+        async def browser_container(self, token):
+            broker.events.append(("container", token))
+            return "browser"
+
+    class Transport:
+        async def list_tabs(self, container):
+            broker.events.append(("tabs", container))
+            return {"tabs": []}
+
+    broker = Broker()
+    controller = ShadeSessionController(broker, Orchestrator(), Transport())
+
+    assert await controller.browser_tabs("active-token") == {"tabs": []}
+    assert broker.events[0] == ("session", "active-token")
+    assert broker.events.index(("validate", "active-token")) < broker.events.index(("tabs", "browser"))
+    assert broker.events[-1] == "lease-exit"
