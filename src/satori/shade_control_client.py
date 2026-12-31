@@ -52,9 +52,9 @@ class ShadeControlClient:
             raise ValueError("Shade controller secret must contain at least 256 bits")
         if not 1 <= timeout_seconds <= 30:
             raise ValueError("Shade controller timeout is outside the allowed range")
+        self._shared_secret = shared_secret
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/") + "/",
-            headers={"Authorization": "Bearer " + shared_secret},
             timeout=httpx.Timeout(timeout_seconds, connect=min(2.0, timeout_seconds)),
             follow_redirects=False,
             trust_env=False,
@@ -67,7 +67,12 @@ class ShadeControlClient:
     async def _request(self, method: str, path: str, *, capability: str | None = None):
         payload = {"capability": capability} if capability is not None else None
         try:
-            response = await self._client.request(method, path, json=payload)
+            response = await self._client.request(
+                method,
+                path,
+                json=payload,
+                headers={"Authorization": "Bearer " + self._shared_secret},
+            )
         except httpx.HTTPError as exc:
             raise ShadeControlClientError("Shade controller is unavailable") from exc
         expected_status = (
