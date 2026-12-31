@@ -51,7 +51,7 @@ def create_shade_controller_app(
             config.shade_docker_gateway_client_cert_file,
             config.shade_docker_gateway_client_key_file,
         )):
-            raise ValueError("production Shade controller requires gateway mTLS client identity and CA")
+            raise ValueError(\n                "production Shade controller requires gateway mTLS client identity and CA"\n            )
 
     session_broker = broker or RedisShadowSessionBroker(
         config.redis_url, namespace=config.shade_namespace
