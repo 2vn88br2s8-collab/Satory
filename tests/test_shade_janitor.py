@@ -31,49 +31,64 @@ class FakeOrchestrator:
             raise RuntimeError("docker unavailable")
         return 2
 
+    async def cleanup_inactive(self, is_digest_active):
+        self.calls.append("inactive")
+        return 1
+
     async def cleanup_orphan_networks(self):
         self.calls.append("orphans")
         return 3
+
+
+def is_digest_active(_digest):
+    return True
 
 
 @pytest.mark.asyncio
 async def test_janitor_runs_expired_and_orphan_cleanup_under_lease():
     orchestrator = FakeOrchestrator()
     janitor = ShadeRuntimeJanitor(
-        orchestrator, lease_provider, interval_seconds=10
+        orchestrator, lease_provider, is_digest_active, interval_seconds=10
     )
 
     result = await janitor.run_once()
 
     assert result.expired_runtimes_removed == 2
+    assert result.inactive_runtimes_removed == 1
     assert result.orphan_networks_removed == 3
-    assert orchestrator.calls == ["expired", "orphans"]
+    assert orchestrator.calls == ["expired", "inactive", "orphans"]
     assert janitor.last_pass_failed is False
 
 
 @pytest.mark.asyncio
 async def test_janitor_requires_distributed_lease_provider():
     with pytest.raises(ValueError):
-        ShadeRuntimeJanitor(FakeOrchestrator(), None, interval_seconds=10)
+        ShadeRuntimeJanitor(
+            FakeOrchestrator(), None, is_digest_active, interval_seconds=10
+        )
 
 
 @pytest.mark.asyncio
 async def test_janitor_rejects_unbounded_poll_interval():
     with pytest.raises(ValueError):
-        ShadeRuntimeJanitor(FakeOrchestrator(), lease_provider, interval_seconds=1)
+        ShadeRuntimeJanitor(
+            FakeOrchestrator(), lease_provider, is_digest_active, interval_seconds=1
+        )
 
 
 @pytest.mark.asyncio
 async def test_janitor_stops_cleanly_when_signalled():
     orchestrator = FakeOrchestrator()
-    janitor = ShadeRuntimeJanitor(orchestrator, lease_provider, interval_seconds=10)
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, lease_provider, is_digest_active, interval_seconds=10
+    )
     stop = asyncio.Event()
     task = asyncio.create_task(janitor.run(stop))
     await asyncio.sleep(0)
     stop.set()
     await asyncio.wait_for(task, timeout=1)
 
-    assert orchestrator.calls == ["expired", "orphans"]
+    assert orchestrator.calls == ["expired", "inactive", "orphans"]
 
 
 @pytest.mark.asyncio
