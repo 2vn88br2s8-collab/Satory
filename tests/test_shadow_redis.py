@@ -225,3 +225,5 @@ def test_redis_shadow_session_lease_is_scoped_to_capability_digest(monkeypatch):
         "satory:shadow:test:sessions:v1:session:"
         + sha256(b"opaque-session-capability").hexdigest()
     )
+    # Fencing generations use one shared counter; no permanent per-session key.
+    assert lease._fence_key == "satory:shadow:test:sessions:v1:controller-lease:fence"
