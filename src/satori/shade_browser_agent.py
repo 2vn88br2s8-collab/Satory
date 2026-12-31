@@ -374,7 +374,7 @@ async def screenshot(target_id: str):
         raise HTTPException(502, "browser screenshot is invalid") from exc
     if len(image) > 4 * 1024 * 1024:
         raise HTTPException(413, "browser screenshot exceeds the size limit")
-    if not image.startswith(b"\\xff\\xd8\\xff") or not image.endswith(b"\\xff\\xd9"):
+    if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
         raise HTTPException(502, "browser screenshot is not a valid JPEG")
     return Response(content=image, media_type="image/jpeg",
                     headers={"Cache-Control": "no-store"})
