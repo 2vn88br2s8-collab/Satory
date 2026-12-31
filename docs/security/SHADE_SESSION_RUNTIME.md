@@ -401,3 +401,13 @@ operations still do not enforce fencing tokens individually.
 - Added regressions proving that cancellation does not escape while the first mutation remains in flight, and that a second mutation cannot overlap it.
 - Commits: 0d0b204235270745086200ccf61016b753cfa01c, 35cdd47b5f10323fb5c9418bca1433a8a7535787, e7cb78960045d4b5e4818821df349086e67c8f16, f02f04035d625bdf6cc1c73f6f1fc5caceaadcf2.
 - This is process-local cancellation and serialization hardening, not a Docker-daemon fencing mechanism. An old controller in a separate process can still have a request already accepted by Docker; Redis generations are not checked by the daemon. Keep one controller replica until a true boundary-enforced fencing design is implemented. CI on the latest exact head is pending.
+
+
+## CI regression follow-up — 31 December 2026
+
+- CI run #1365 on `ada68a2c1617334ceff19da5e9e39a17aff41d72` passed frontend and browser jobs; Python reported 16 failures (713 passed). The failures exposed stale test doubles after broker validation/session-lease additions, outdated readiness fake signatures, and partial Docker inventory acceptance of duplicate managed identities.
+- Updated controller test brokers with capability validation and digest-scoped leases; aligned runtime readiness fakes and lease-loss expectations with the current callback contract.
+- Docker inventory now raises on duplicate container identities, duplicate network kinds, and inconsistent expiry metadata instead of returning a partial inventory that could conceal resources.
+- Regression expectations were updated to require fail-closed inventory errors.
+- Commits: `85df549cc8dfc451da33bfbc33d90f63675b1514`, `b1a56c5ea788f0749ad70faea9abbe890395c22c`, `efd47b506142f6707922be94855dc9be58f149fb`, `76c65a20af736ca72b3a2eb4cb6ca6eaa677861c`, `46e43601120dc9c49fe3a7797351696f26c5351c`.
+- A new exact-head CI run has not yet appeared. No passing test result is claimed. PR #2 remains Draft and unmerged.
