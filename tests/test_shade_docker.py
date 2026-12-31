@@ -113,6 +113,9 @@ async def test_gateway_bridge_secret_is_injected_into_tmpfs_not_environment(engi
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
         member = bundle.getmember("bridges")
         assert member.mode == 0o444
+        assert member.uid == member.gid == 0
+        assert member.type == tarfile.REGTYPE
+        assert member.mtime == 0
         assert bundle.extractfile(member).read().decode() == bridge + "\n"
 
 
@@ -141,6 +144,9 @@ async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engi
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
         member = bundle.getmember("control.token")
         assert member.mode == 0o400
+        assert member.uid == member.gid == 10001
+        assert member.type == tarfile.REGTYPE
+        assert member.mtime == 0
         assert bundle.extractfile(member).read() == digest.encode()
 
 
@@ -766,3 +772,48 @@ async def test_tmpfs_secret_upload_rejects_noncanonical_metadata(
             "a" * 64, filename, b"secret", mode=mode, uid=uid, gid=gid
         )
     assert engine._client.uploads == []
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "container_id",
+    [
+        "",
+        "short",
+        "A" * 64,
+        "a" * 65,
+        "../" + "a" * 64,
+        "a" * 12 + "/../../etc",
+        [],
+    ],
+)
+async def test_tmpfs_secret_upload_rejects_noncanonical_container_ids(
+    engine, container_id
+):
+    with pytest.raises(DockerEngineError, match="payload is invalid"):
+        await engine._upload_secret_file(
+            container_id, "control.token", b"secret",
+            mode=0o400, uid=10001, gid=10001,
+        )
+    assert engine._client.uploads == []
+
+
+@pytest.mark.asyncio
+async def test_tmpfs_secret_archive_is_deterministic_and_ustar_only(engine):
+    kwargs = {
+        "mode": 0o400,
+        "uid": 10001,
+        "gid": 10001,
+    }
+    await engine._upload_secret_file("a" * 64, "control.token", b"secret", **kwargs)
+    first = engine._client.uploads[-1][1]
+    await engine._upload_secret_file("a" * 64, "control.token", b"secret", **kwargs)
+    second = engine._client.uploads[-1][1]
+    assert first == second
+    with tarfile.open(fileobj=io.BytesIO(first), mode="r:") as bundle:
+        assert bundle.format == tarfile.USTAR_FORMAT
+        member = bundle.getmember("control.token")
+        assert member.name == "control.token"
+        assert member.linkname == ""
+        assert member.pax_headers == {}
