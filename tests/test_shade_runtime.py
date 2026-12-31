@@ -350,3 +350,42 @@ async def test_runtime_cleanup_removes_active_but_incomplete_gateway_after_crash
     assert await orchestrator.cleanup_incomplete() == 1
     assert engine.gateways == {}
     assert engine.networks == {}
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_cleanup_removes_active_but_incomplete_browser_after_crash():
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digest = "e" * 64
+    suffix = digest[:24]
+    network_name = f"satori-shade-net-{suffix}"
+    egress_name = f"satori-shade-egress-{suffix}"
+    browser_name = f"satori-shade-browser-{suffix}"
+    labels = {
+        "io.satori.shade.managed": "true",
+        "io.satori.shade.session": digest,
+        "io.satori.shade.expires-at": "1900",
+        "io.satori.shade.kind": "browser",
+    }
+    engine.networks[network_name] = {
+        "subnet": "172.30.30.0/28",
+        "labels": {**labels, "io.satori.shade.kind": "session"},
+        "internal": True,
+    }
+    engine.networks[egress_name] = {
+        "subnet": None,
+        "labels": {**labels, "io.satori.shade.kind": "egress"},
+        "internal": False,
+    }
+    engine.browsers[browser_name] = {
+        "network": network_name,
+        "labels": labels,
+        "mounts": [],
+        "ports": [],
+    }
+
+    assert await orchestrator.cleanup_incomplete() == 1
+    assert engine.browsers == {}
+    assert engine.gateways == {}
+    assert engine.networks == {}
