@@ -77,6 +77,7 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
     assert payload["HostConfig"]["Binds"] == []
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
     assert payload["HostConfig"]["CapDrop"] == ["ALL"]
+    assert "mode=0777" in payload["HostConfig"]["Tmpfs"]["/run/shade"]
 
 
 @pytest.mark.asyncio
@@ -114,6 +115,7 @@ async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engi
     )
     _, _, payload = engine._client.calls[-2]
     assert "ALL_PROXY=socks5h://shade-tor:9050" in payload["Env"]
+    assert "NO_PROXY=127.0.0.1,localhost,shade-tor" in payload["Env"]
     assert "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token" in payload["Env"]
     assert digest not in "\n".join(payload["Env"])
     assert payload["HostConfig"]["NetworkMode"] == "shade-session"
