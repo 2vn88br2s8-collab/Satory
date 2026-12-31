@@ -439,7 +439,7 @@ def test_controller_lease_waits_for_bounded_prior_operation_drain(monkeypatch):
     lease = broker.controller_lease()
 
     assert lease._acquire_timeout_ms == 130_000
-    assert lease._key == "satory:shadow:default:sessions:v1:controller-lease"
+    assert lease._key == "satory:shadow:test:sessions:v1:controller-lease"
 
 
 def test_redis_docker_operation_registration_rejects_duplicate_and_preserves_latest_ttl():
