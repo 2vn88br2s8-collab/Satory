@@ -707,6 +707,9 @@ def create_shade_docker_gateway_app(
             or (
                 method in {"GET", "DELETE"} and payload is not None
             )
+            or (
+                method == "POST" and payload is None
+            )
         ):
             raise HTTPException(400, "Browser relay operation is not allowed")
         body = b"" if payload is None else json.dumps(
