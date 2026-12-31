@@ -97,6 +97,11 @@ assert controller["environment"]["SATORI_ENVIRONMENT"] == "production"
 assert controller["environment"]["SATORI_SHADE_DOCKER_GATEWAY_URL"].startswith("https://")
 assert gateway["environment"]["SATORI_SHADE_RUNTIME_BROWSER_IMAGE"].endswith("@sha256:" + "a" * 64)
 assert gateway["environment"]["SATORI_SHADE_RUNTIME_GATEWAY_IMAGE"].endswith("@sha256:" + "b" * 64)
+assert "SATORI_REDIS_PASSWORD" in services["redis"]["environment"]
+assert "--requirepass" in services["redis"]["command"]
+assert services["redis"]["command"][-1] == "ci-only-redis-password-0123456789abcdef"
+assert services["shade-docker-gateway"]["environment"]["SATORI_SHADE_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
+assert services["shade-controller"]["environment"]["SATORI_REDIS_URL"].startswith("redis://:ci-only-redis-password-0123456789abcdef@")
 assert "shade_gateway" not in set(api.get("networks", {}))
 assert set(gateway.get("networks", {})) == {"shade_gateway"}
 print("Shade production mTLS/image pinning and Docker socket boundary rendered correctly")
