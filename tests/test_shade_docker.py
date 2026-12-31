@@ -28,15 +28,22 @@ class FakeClient:
         self.calls = []
         self.uploads = []
         self.response = None
+        self.upload_response = None
 
     async def request(self, method, path, json=None, content=None, headers=None):
         self.calls.append((method, path, json))
-        if self.response is not None:
-            return self.response
         if method == "PUT":
+            if self.upload_response is not None:
+                return self.upload_response
             self.uploads.append((path, content, headers))
             return FakeResponse(200, {})
-        return FakeResponse(201, {"Id": "container-id"})
+        if self.response is not None:
+            return self.response
+        if method == "POST" and path.endswith("/start"):
+            return FakeResponse(204, {})
+        if method == "POST" and "/containers/create?" in path:
+            return FakeResponse(201, {"Id": "a" * 64})
+        return FakeResponse(200, {})
 
     async def aclose(self):
         return None
@@ -92,7 +99,9 @@ async def test_gateway_bridge_secret_is_injected_into_tmpfs_not_environment(engi
         "172.30.1.0/28", {}, memory_bytes=536_870_912, pids_limit=128,
         transport="obfs4", bridge_lines=(bridge,),
     )
-    _, _, payload = engine._client.calls[-2]
+    assert engine._client.uploads == []
+    await engine.start_gateway("shade-tor-bridge")
+    _, _, payload = next(call for call in engine._client.calls if "/containers/create?" in call[1])
     assert "SHADE_TOR_TRANSPORT=obfs4" in payload["Env"]
     assert "SHADE_BRIDGE_FILE=/run/shade/bridges" in payload["Env"]
     assert all(bridge not in value for value in payload["Env"])
@@ -113,7 +122,9 @@ async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engi
         {"io.satori.shade.session": digest},
         memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
     )
-    _, _, payload = engine._client.calls[-2]
+    assert engine._client.uploads == []
+    await engine.start_browser("shade-browser")
+    _, _, payload = next(call for call in engine._client.calls if "/containers/create?" in call[1])
     assert "ALL_PROXY=socks5h://shade-tor:9050" in payload["Env"]
     assert "NO_PROXY=127.0.0.1,localhost,shade-tor" in payload["Env"]
     assert "SHADE_BROWSER_CONTROL_TOKEN_FILE=/run/shade/control.token" in payload["Env"]
@@ -634,3 +645,45 @@ async def test_docker_network_inventory_rejects_non_object_labels(engine):
     engine._client.response = FakeResponse(200, [{"Labels": None}])
     with pytest.raises(DockerEngineError, match="invalid network labels"):
         await engine.list_managed_networks()
+
+
+@pytest.mark.asyncio
+async def test_gateway_bridge_secret_is_uploaded_after_tmpfs_mount_is_started(engine):
+    bridge = "Bridge snowflake 198.51.100.11:443"
+    await engine.create_gateway(
+        "shade-tor-delayed", "satori-shade-tor:test", "shade-egress",
+        "172.30.1.0/28", {}, memory_bytes=536_870_912, pids_limit=128,
+        transport="snowflake", bridge_lines=(bridge,),
+    )
+    assert engine._client.uploads == []
+    await engine.start_gateway("shade-tor-delayed")
+    assert len(engine._client.uploads) == 1
+    assert "shade-tor-delayed" not in engine._pending_secrets
+
+
+@pytest.mark.asyncio
+async def test_browser_control_token_is_uploaded_after_tmpfs_mount_is_started(engine):
+    digest = "b" * 64
+    await engine.create_browser(
+        "shade-browser-delayed", "satori-shade-browser:test", "shade-session",
+        {"io.satori.shade.session": digest},
+        memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
+    )
+    assert engine._client.uploads == []
+    await engine.start_browser("shade-browser-delayed")
+    assert len(engine._client.uploads) == 1
+    assert "shade-browser-delayed" not in engine._pending_secrets
+
+
+@pytest.mark.asyncio
+async def test_secret_upload_failure_after_container_start_fails_closed(engine):
+    digest = "c" * 64
+    await engine.create_browser(
+        "shade-browser-fail", "satori-shade-browser:test", "shade-session",
+        {"io.satori.shade.session": digest},
+        memory_bytes=1_073_741_824, nano_cpus=1_000_000_000, pids_limit=256,
+    )
+    engine._client.upload_response = FakeResponse(500, {"message": "private secret path"})
+    with pytest.raises(DockerEngineError, match="secret injection failed"):
+        await engine.start_browser("shade-browser-fail")
+    assert "shade-browser-fail" not in engine._pending_secrets
