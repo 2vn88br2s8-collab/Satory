@@ -755,6 +755,7 @@ async def test_browser_readiness_does_not_accept_healthy_status_for_stopped_cont
         ("bridges", 0o444, 10001, 10001),
         ("control.token", 0o400, 10001, 10001 + 1),
         ("unknown", 0o400, 10001, 10001),
+        ([], 0o400, 10001, 10001),
     ],
 )
 async def test_tmpfs_secret_upload_rejects_noncanonical_metadata(
