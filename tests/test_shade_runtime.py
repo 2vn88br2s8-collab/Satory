@@ -405,6 +405,52 @@ async def test_runtime_cleanup_removes_resources_with_revoked_capabilities():
 
 
 @pytest.mark.asyncio
+async def test_inactive_cleanup_reports_partial_resource_removal_failures():
+    class FailingRemovalEngine(FakeEngine):
+        async def remove_container(self, name):
+            self.container_remove_requests.append(name)
+            raise RuntimeError("Docker daemon rejected container removal")
+
+    engine = FailingRemovalEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    runtime = await orchestrator.start("stuck-capability", 1900.0)
+
+    with pytest.raises(ShadeRuntimeError, match="inactive-runtime cleanup incomplete"):
+        await orchestrator.cleanup_inactive(lambda _digest: False)
+
+    assert runtime.browser_name in engine.browsers
+    assert runtime.gateway_name in engine.gateways
+
+
+@pytest.mark.asyncio
+async def test_orphan_network_cleanup_reports_failed_network_removal():
+    class FailingNetworkEngine(FakeEngine):
+        async def remove_network(self, name):
+            self.network_remove_requests.append(name)
+            raise RuntimeError("Docker daemon unavailable")
+
+    engine = FailingNetworkEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    digest = "f" * 64
+    name = "satori-shade-net-" + digest[:24]
+    engine.networks[name] = {
+        "subnet": "172.30.50.0/28",
+        "labels": {
+            "io.satori.shade.managed": "true",
+            "io.satori.shade.session": digest,
+            "io.satori.shade.expires-at": "1900",
+            "io.satori.shade.kind": "session",
+        },
+        "internal": True,
+    }
+
+    with pytest.raises(ShadeRuntimeError, match="orphan-network cleanup incomplete"):
+        await orchestrator.cleanup_orphan_networks()
+
+    assert name in engine.networks
+
+
+@pytest.mark.asyncio
 async def test_runtime_cleanup_keeps_resources_with_active_capabilities():
     engine = FakeEngine()
     orchestrator = make_orchestrator(engine, lambda: 1000.0)
