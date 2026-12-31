@@ -40,7 +40,7 @@ assert redis_command[redis_command.index("--maxmemory-policy") + 1] == "noevicti
 assert redis_command[redis_command.index("--requirepass") + 1] == "ci-redis-password-not-for-deployment"
 assert redis["environment"]["REDIS_PASSWORD"] == "ci-redis-password-not-for-deployment"
 redis_healthcheck = redis["healthcheck"]["test"][1]
-assert "REDISCLI_AUTH=\"$REDIS_PASSWORD\"" in redis_healthcheck
+assert "REDISCLI_AUTH=\"$$REDIS_PASSWORD\"" in redis_healthcheck
 assert "redis-cli ping" in redis_healthcheck
 assert "-a " not in redis_healthcheck
 print("production Compose model validated")
