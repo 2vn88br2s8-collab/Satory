@@ -6,10 +6,10 @@ services:
       POSTGRES_DB: ${SATORI_POSTGRES_DB:?Set SATORI_POSTGRES_DB}
       SATORY_APP_DB_PASSWORD: ${SATORI_APP_DB_PASSWORD:?Set SATORI_APP_DB_PASSWORD}
       SATORY_WORKER_DB_PASSWORD: ${SATORI_WORKER_DB_PASSWORD:?Set SATORI_WORKER_DB_PASSWORD}
-    ports: []
+    ports: !reset []
 
   redis:
-    ports: []
+    ports: !reset []
 
   api:
     environment:
@@ -22,7 +22,7 @@ services:
       SATORI_OIDC_JWKS_URL: ${SATORI_OIDC_JWKS_URL:?Set SATORI_OIDC_JWKS_URL}
       SATORI_CORS_ALLOWED_ORIGINS: ${SATORI_CORS_ALLOWED_ORIGINS:-[]}
       SATORI_AI_CREDENTIALS_ENCRYPTION_KEY: ${SATORI_AI_CREDENTIALS_ENCRYPTION_KEY:?Set SATORI_AI_CREDENTIALS_ENCRYPTION_KEY}
-    ports: []
+    ports: !reset []
     expose:
       - "8000"
     healthcheck:
