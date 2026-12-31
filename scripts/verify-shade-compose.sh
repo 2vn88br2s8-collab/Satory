@@ -44,7 +44,12 @@ assert "shade_gateway" in redis_networks, "gateway must reach Redis on its priva
 assert "shade_control" in redis_networks, "controller must reach Redis on its private network"
 assert services["shade-controller"]["environment"]["SATORI_SHADE_DOCKER_GATEWAY_URL"] == "http://shade-docker-gateway:8765"
 assert services["api"]["environment"]["SATORI_SHADE_CONTROL_URL"] == "http://shade-controller:8081"
-print("Shade Compose socket ownership and network isolation validated")
+for name in ("redis", "shade-controller", "shade-docker-gateway"):
+    service = services[name]
+    assert service.get("healthcheck", {}).get("test"), f"{name} requires a healthcheck"
+    assert service.get("restart") == "unless-stopped", f"{name} requires restart policy"
+assert services["shade-controller"]["depends_on"]["shade-docker-gateway"]["condition"] == "service_healthy"
+print("Shade Compose socket ownership, network isolation and health supervision validated")
 '
 
 
