@@ -36,8 +36,13 @@ class ShadeDockerEngine:
         await self._client.aclose()
 
     async def ping(self) -> bool:
-        """Check the local Docker Engine without exposing daemon response details."""
-        response = await self._request("GET", "/_ping", expected={200})
+        """Check the unversioned Docker ping endpoint without exposing response details."""
+        try:
+            response = await self._client.get("/_ping")
+        except httpx.HTTPError as exc:
+            raise DockerEngineError("Docker Engine is unavailable") from exc
+        if response.status_code != 200:
+            raise DockerEngineError("Docker Engine readiness check failed")
         return response.text.strip().upper() == "OK"
 
     async def _request(self, method: str, path: str, *, expected: set[int],
