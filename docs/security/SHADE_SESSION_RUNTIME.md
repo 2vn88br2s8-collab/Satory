@@ -276,3 +276,12 @@ operations still do not enforce fencing tokens individually.
 - Added regressions for oversized expiry labels, unexpected managed container names and ambiguous multiple names.
 - Commits: 66eb93e36479ade7f00fd1a995ca308c32f83490, e88e26226788948c3cc0c97e9988cbb6b45d6d69.
 - CI for the corrected increment is pending; no local test run is claimed.
+
+
+## Satori Shade — canonical Docker inventory response validation (31 December 2026)
+- Container and network inventory now reject malformed response rows and non-object label maps rather than silently skipping them. Explicitly unmanaged resources with a valid label map remain ignored.
+- Container names must use Docker's canonical single-leading-slash form and exactly match the deterministic resource name for the session digest and resource kind.
+- A container is considered running only when Docker reports State=running and a canonical "Up " status without an unhealthy marker.
+- Added regression coverage for malformed row shapes, malformed labels, non-canonical name paths and non-canonical running status.
+- Commits: b56ffbd8fd39f64f11b02698092d6a0fa943d2c4, d7e2c4b9d6cbeb6812e55035455abec1e1de98fc, fb5a2c3b23dc9fbb5b2a44f8f0e7b2fa5e6e0ead, efc1f862e0b5ec07fb77f8c2471df82507607540.
+- CI for the newest head has not yet returned a workflow run; no test pass is claimed.
