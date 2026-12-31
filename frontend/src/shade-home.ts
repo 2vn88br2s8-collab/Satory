@@ -1,76 +1,356 @@
-import "./style.css";
+import "./shade-home.css";
+
+type ShadeTab = { id: string; title: string; url: string };
+
+const API = "/api/v1/shade";
+const ONION_HOST = /^[a-z2-7]{56}\.onion$/;
+
+function normalizeOnionUrl(value: string): string {
+  const candidate = value.includes("://") ? value.trim() : "http://" + value.trim();
+  const url = new URL(candidate);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    !ONION_HOST.test(url.hostname.toLowerCase()) ||
+    url.username || url.password ||
+    (url.port && url.port !== "80" && url.port !== "443")
+  ) {
+    throw new Error("Нужен корректный v3 .onion адрес (порт 80 или 443).");
+  }
+  return url.toString();
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(API + path, {
+    ...init,
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const payload = await response.json() as { detail?: unknown };
+      if (typeof payload.detail === "string") detail = payload.detail;
+    } catch {
+      // Keep the status-only message when the response is not JSON.
+    }
+    if (response.status === 401 || response.status === 410) {
+      throw new Error("Сессия Shade истекла. Создайте новую сессию.");
+    }
+    throw new Error(detail || "Shade API: HTTP " + response.status);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
 
 export function mountShadeLanding(root: HTMLElement): void {
-  root.innerHTML = String.raw`
-    <main class="shade-page">
-      <div class="shade-stars" aria-hidden="true"></div>
-      <section class="shade-hero" aria-labelledby="shade-title">
-        <div class="shade-earth" aria-hidden="true">
-          <div class="shade-halo"></div>
-          <div class="shade-atmosphere"></div>
-          <div class="shade-planet">
-            <div class="shade-land shade-land-one"></div>
-            <div class="shade-land shade-land-two"></div>
-            <div class="shade-city-lights"></div>
+  root.innerHTML = `
+    <main class="shade-app">
+      <div class="shade-space" aria-hidden="true"><div class="shade-orbit"></div><div class="shade-world"></div></div>
+      <header class="shade-header">
+        <a class="shade-brand" href="/shade" aria-label="Satori Shade home"><span class="shade-brand-orbit"></span><span><b>SATORI <i>SHADE</i></b><small>BEYOND THE EVENT HORIZON</small></span></a>
+        <div class="shade-header-actions"><span class="shade-privacy"><i></i> PRIVATE SESSION</span><button id="shade-new-identity" class="shade-quiet" type="button" disabled>New identity</button></div>
+      </header>
+      <section class="shade-main">
+        <div class="shade-intro"><p class="shade-kicker">A PRIVATE WINDOW INTO THE DEEP WEB</p><h1>Beyond the<br><em>event horizon.</em></h1><p class="shade-copy">Открывайте onion-сайты в изолированном браузере. Без аккаунта и локальной установки Tor.</p></div>
+        <section class="shade-browser" aria-label="Satori Shade browser">
+          <div class="shade-browser-top">
+            <div class="shade-window-dots"><i></i><i></i><i></i></div>
+            <div class="shade-tabbar" id="shade-tabs" aria-label="Browser tabs"></div>
+            <button id="shade-add-tab" class="shade-add-tab" type="button" aria-label="New tab" disabled>+</button>
           </div>
-          <div class="shade-horizon"></div>
-          <div class="shade-logo-mark"><span></span></div>
-        </div>
-        <header class="shade-brand">
-          <p class="shade-eyebrow">A PRIVATE WINDOW INTO THE DEEP WEB</p>
-          <h1 id="shade-title">Satori <span>Shade</span></h1>
-          <p class="shade-tagline">Beyond the Event Horizon</p>
-        </header>
-        <form class="shade-search" id="shade-search" novalidate>
-          <label class="shade-sr-only" for="shade-query">Адрес onion-сайта</label>
-          <input id="shade-query" name="query" type="text" inputmode="url"
-            autocomplete="off" autocapitalize="none" spellcheck="false"
-            placeholder="Search onion sites" aria-describedby="shade-help shade-status" />
-          <button type="submit">Search <span aria-hidden="true">↗</span></button>
-        </form>
-        <p class="shade-help" id="shade-help">Введите адрес .onion, чтобы начать.</p>
-        <p class="shade-status" id="shade-status" role="status" aria-live="polite">
-          <span class="shade-status-dot"></span>
-          Demo · Tor connection is not enabled yet
-        </p>
+          <form id="shade-navigation" class="shade-navigation">
+            <span class="shade-lock" aria-hidden="true">◈</span>
+            <label class="shade-sr-only" for="shade-url">Onion address</label>
+            <input id="shade-url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter a v3 .onion address" />
+            <button type="submit" id="shade-go" disabled>GO <span aria-hidden="true">↗</span></button>
+          </form>
+          <div class="shade-viewport" id="shade-viewport">
+            <div class="shade-empty" id="shade-empty"><div class="shade-empty-symbol">◉</div><h2>Your private window</h2><p>Введите v3 .onion адрес, чтобы начать защищённый сеанс.</p><button id="shade-start" type="button">Start private session</button></div>
+            <img id="shade-screen" alt="Remote onion browser viewport" draggable="false" hidden />
+            <div class="shade-loading" id="shade-loading" hidden><span></span> CONNECTING THROUGH TOR</div>
+          </div>
+          <div class="shade-browser-bottom">
+            <span id="shade-status" role="status" aria-live="polite">SESSION NOT STARTED</span>
+            <form id="shade-text-input" class="shade-text-input"><label class="shade-sr-only" for="shade-type">Type into page</label><input id="shade-type" type="text" autocomplete="off" placeholder="Type into page…" disabled /><button type="submit" disabled aria-label="Send text">↵</button></form>
+            <button id="shade-close" class="shade-close" type="button" disabled>End session</button>
+          </div>
+        </section>
+        <p class="shade-disclaimer">Shade is a remote browser service, not a guarantee of absolute anonymity. Do not use it as a substitute for Tor Browser when stronger user-controlled anonymity is required.</p>
       </section>
-      <footer class="shade-footer">
-        <span>NO ACCOUNT REQUIRED</span>
-        <span>PRIVACY BY DEFAULT</span>
-        <span>TOR RUNTIME · IN DEVELOPMENT</span>
-      </footer>
+      <footer class="shade-footer"><span>NO ACCOUNT REQUIRED</span><span>DISPOSABLE BROWSER RUNTIME</span><span>PRIVACY BY DEFAULT</span></footer>
     </main>`;
 
-  const form = root.querySelector<HTMLFormElement>("#shade-search");
-  const input = root.querySelector<HTMLInputElement>("#shade-query");
-  const status = root.querySelector<HTMLParagraphElement>("#shade-status");
-  if (!form || !input || !status) return;
+  const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector);
+  const status = $("#shade-status");
+  const tabsNode = $("#shade-tabs");
+  const viewport = $("#shade-viewport");
+  const empty = $("#shade-empty");
+  const screen = $("#shade-screen") as HTMLImageElement | null;
+  const loading = $("#shade-loading");
+  const navigation = $("#shade-navigation") as HTMLFormElement | null;
+  const urlInput = $("#shade-url") as HTMLInputElement | null;
+  const startButton = $("#shade-start") as HTMLButtonElement | null;
+  const addButton = $("#shade-add-tab") as HTMLButtonElement | null;
+  const identityButton = $("#shade-new-identity") as HTMLButtonElement | null;
+  const closeButton = $("#shade-close") as HTMLButtonElement | null;
+  const typeForm = $("#shade-text-input") as HTMLFormElement | null;
+  const typeInput = $("#shade-type") as HTMLInputElement | null;
+  const goButton = $("#shade-go") as HTMLButtonElement | null;
+  if (!status || !tabsNode || !viewport || !empty || !screen || !loading ||
+      !navigation || !urlInput || !startButton || !addButton || !identityButton ||
+      !closeButton || !typeForm || !typeInput || !goButton) return;
 
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const value = input.value.trim();
-    if (!value) {
-      status.textContent = "Введите адрес .onion-сайта.";
-      input.focus();
-      return;
+  let sessionActive = false;
+  let tabs: ShadeTab[] = [];
+  let activeTarget = "";
+  let screenshotBusy = false;
+  let pollHandle = 0;
+  let screenshotUrl = "";
+
+  const setStatus = (message: string, error = false) => {
+    status.textContent = message;
+    status.dataset.state = error ? "error" : "ready";
+  };
+  const setControls = (active: boolean) => {
+    sessionActive = active;
+    addButton.disabled = !active;
+    identityButton.disabled = !active;
+    closeButton.disabled = !active;
+    goButton.disabled = !active;
+    typeInput.disabled = !active;
+    const send = typeForm.querySelector<HTMLButtonElement>("button");
+    if (send) send.disabled = !active;
+  };
+  const releaseScreenshot = () => {
+    if (screenshotUrl) URL.revokeObjectURL(screenshotUrl);
+    screenshotUrl = "";
+    screen.removeAttribute("src");
+  };
+  const showEmpty = (message?: string) => {
+    releaseScreenshot();
+    screen.hidden = true;
+    empty.hidden = false;
+    if (message) {
+      const paragraph = empty.querySelector("p");
+      if (paragraph) paragraph.textContent = message;
     }
-    const candidate = value.includes("://") ? value : "http://" + value;
-    let url: URL;
+  };
+  const renderTabs = () => {
+    tabsNode.replaceChildren();
+    for (const tab of tabs) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "shade-tab" + (tab.id === activeTarget ? " is-active" : "");
+      button.textContent = tab.title || "New tab";
+      button.title = tab.url || "Blank tab";
+      button.addEventListener("click", () => {
+        activeTarget = tab.id;
+        urlInput.value = tab.url.startsWith("http") ? tab.url : "";
+        renderTabs();
+        void refreshScreenshot();
+      });
+      tabsNode.append(button);
+    }
+  };
+  const loadTabs = async () => {
+    const payload = await request<{ tabs: ShadeTab[] }>("/browser/tabs");
+    tabs = Array.isArray(payload.tabs) ? payload.tabs : [];
+    if (!tabs.some(tab => tab.id === activeTarget)) activeTarget = tabs[0]?.id ?? "";
+    if (!activeTarget) {
+      const created = await request<{ id?: string }>("/browser/tabs", { method: "POST" });
+      if (created.id) {
+        activeTarget = created.id;
+        const next = await request<{ tabs: ShadeTab[] }>("/browser/tabs");
+        tabs = Array.isArray(next.tabs) ? next.tabs : [];
+      }
+    }
+    renderTabs();
+    const active = tabs.find(tab => tab.id === activeTarget);
+    if (active?.url?.startsWith("http")) urlInput.value = active.url;
+  };
+  const refreshScreenshot = async () => {
+    if (!sessionActive || !activeTarget || screenshotBusy) return;
+    screenshotBusy = true;
     try {
-      url = new URL(candidate);
-    } catch {
-      status.textContent = "Проверьте адрес. Нужен корректный v3 .onion URL.";
-      input.focus();
+      const response = await fetch(API + "/browser/screenshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_id: activeTarget }),
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 410) throw new Error("Сессия Shade истекла. Создайте новую сессию.");
+        throw new Error("Не удалось обновить экран браузера (HTTP " + response.status + ").");
+      }
+      const blob = await response.blob();
+      if (blob.size > 4 * 1024 * 1024) throw new Error("Снимок страницы слишком большой.");
+      const nextUrl = URL.createObjectURL(blob);
+      const previous = screenshotUrl;
+      screenshotUrl = nextUrl;
+      screen.src = nextUrl;
+      screen.hidden = false;
+      empty.hidden = true;
+      if (previous) URL.revokeObjectURL(previous);
+      setStatus("TOR BROWSER · CONNECTED");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Shade browser unavailable", true);
+    } finally {
+      screenshotBusy = false;
+    }
+  };
+  const ensureSession = async () => {
+    if (sessionActive) return;
+    loading.hidden = false;
+    startButton.disabled = true;
+    setStatus("STARTING ISOLATED TOR SESSION…");
+    try {
+      await request("/session", { method: "POST" });
+      setControls(true);
+      await loadTabs();
+      await refreshScreenshot();
+      if (pollHandle) window.clearInterval(pollHandle);
+      pollHandle = window.setInterval(() => void refreshScreenshot(), 1800);
+      setStatus("TOR BROWSER · CONNECTED");
+    } catch (error) {
+      setControls(false);
+      setStatus(error instanceof Error ? error.message : "Shade session unavailable", true);
+    } finally {
+      loading.hidden = true;
+      startButton.disabled = false;
+    }
+  };
+  const navigate = async (raw: string) => {
+    let target: string;
+    try {
+      target = normalizeOnionUrl(raw);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Invalid onion address", true);
+      urlInput.focus();
       return;
     }
-    const hostname = url.hostname.toLowerCase();
-    const onion = /^[a-z2-7]{56}\.onion$/.test(hostname);
-    if (!onion || (url.protocol !== "http:" && url.protocol !== "https:") ||
-        url.username || url.password) {
-      status.textContent = "Нужен корректный адрес v3 .onion без данных входа в URL.";
-      input.focus();
+    await ensureSession();
+    if (!sessionActive) return;
+    if (!activeTarget) {
+      setStatus("Не удалось создать вкладку браузера.", true);
       return;
     }
-    status.textContent = "Адрес принят. Анонимный Tor-браузерный runtime ещё не подключён — переход пока недоступен.";
+    setStatus("LOADING ONION DESTINATION…");
+    try {
+      await request("/browser/navigate", {
+        method: "POST",
+        body: JSON.stringify({ target_id: activeTarget, url: target }),
+      });
+      urlInput.value = target;
+      await refreshScreenshot();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Navigation failed", true);
+    }
+  };
+
+  navigation.addEventListener("submit", event => {
+    event.preventDefault();
+    void navigate(urlInput.value);
   });
+  startButton.addEventListener("click", () => void ensureSession());
+  addButton.addEventListener("click", async () => {
+    try {
+      const result = await request<{ id?: string }>("/browser/tabs", { method: "POST" });
+      if (result.id) activeTarget = result.id;
+      await loadTabs();
+      await refreshScreenshot();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not create tab", true);
+    }
+  });
+  identityButton.addEventListener("click", async () => {
+    identityButton.disabled = true;
+    try {
+      await request("/session/identity", { method: "POST" });
+      tabs = [];
+      activeTarget = "";
+      await loadTabs();
+      await refreshScreenshot();
+      setStatus("NEW IDENTITY · FRESH BROWSER SESSION");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Identity reset failed", true);
+    } finally {
+      identityButton.disabled = !sessionActive;
+    }
+  });
+  closeButton.addEventListener("click", async () => {
+    closeButton.disabled = true;
+    try {
+      await request("/session", { method: "DELETE" });
+      if (pollHandle) window.clearInterval(pollHandle);
+      pollHandle = 0;
+      tabs = [];
+      activeTarget = "";
+      renderTabs();
+      setControls(false);
+      showEmpty("Сессия завершена. Данные временного браузера удалены контроллером.");
+      setStatus("SESSION ENDED");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not end session", true);
+      closeButton.disabled = false;
+    }
+  });
+  typeForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!typeInput.value || !activeTarget) return;
+    const text = typeInput.value;
+    try {
+      await request("/browser/input", {
+        method: "POST",
+        body: JSON.stringify({ target_id: activeTarget, action: { kind: "text", text } }),
+      });
+      typeInput.value = "";
+      await refreshScreenshot();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Input failed", true);
+    }
+  });
+  typeInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      typeForm.requestSubmit();
+    }
+  });
+  screen.addEventListener("click", event => {
+    if (!sessionActive || !activeTarget) return;
+    const rect = screen.getBoundingClientRect();
+    const ratio = Math.min(rect.width / 1280, rect.height / 800);
+    const renderedWidth = 1280 * ratio;
+    const renderedHeight = 800 * ratio;
+    const left = rect.left + (rect.width - renderedWidth) / 2;
+    const top = rect.top + (rect.height - renderedHeight) / 2;
+    const x = Math.max(0, Math.min(1279, (event.clientX - left) / ratio));
+    const y = Math.max(0, Math.min(799, (event.clientY - top) / ratio));
+    void request("/browser/input", {
+      method: "POST",
+      body: JSON.stringify({ target_id: activeTarget, action: { kind: "click", x, y } }),
+    }).then(() => refreshScreenshot()).catch(error => {
+      setStatus(error instanceof Error ? error.message : "Click failed", true);
+    });
+  });
+  viewport.addEventListener("wheel", event => {
+    if (!sessionActive || !activeTarget) return;
+    event.preventDefault();
+    void request("/browser/input", {
+      method: "POST",
+      body: JSON.stringify({
+        target_id: activeTarget,
+        action: { kind: "scroll", x: 640, y: 400, delta_y: Math.max(-5000, Math.min(5000, event.deltaY * 2)) },
+      }),
+    }).then(() => refreshScreenshot()).catch(error => {
+      setStatus(error instanceof Error ? error.message : "Scroll failed", true);
+    });
+  }, { passive: false });
+
+  setControls(false);
 }
