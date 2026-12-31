@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -27,8 +28,8 @@ class ShadeRuntimeJanitor:
     def __init__(
         self,
         orchestrator: ShadeSessionOrchestrator,
-        lease_provider,
-        is_digest_active,
+        lease_provider: Callable[[], _Lease],
+        is_digest_active: Callable[[str], bool],
         *,
         interval_seconds: float = 60.0,
     ) -> None:
