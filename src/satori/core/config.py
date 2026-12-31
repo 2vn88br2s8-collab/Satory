@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     shade_control_url: str | None = None
     shade_control_secret: SecretStr | None = None
     shade_control_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
+    shade_control_ca_file: str | None = None
+    shade_control_client_cert_file: str | None = None
+    shade_control_client_key_file: str | None = None
     shade_runtime_browser_image: str | None = None
     shade_runtime_gateway_image: str | None = None
     shade_runtime_max_sessions: int = Field(default=64, ge=1, le=4096)
@@ -186,6 +189,13 @@ class Settings(BaseSettings):
                 raise ValueError("production Shade Docker gateway requires a trusted CA")
             if not self.shade_docker_gateway_client_cert_file:
                 raise ValueError("production Shade Docker gateway requires mTLS client identity")
+        if bool(self.shade_control_client_cert_file) != bool(self.shade_control_client_key_file):
+            raise ValueError("Shade controller client certificate and key must be paired")
+        if self.shade_control_url and self.environment.lower() == "production":
+            if urlsplit(self.shade_control_url).scheme != "https":
+                raise ValueError("production Shade controller URL must use HTTPS")
+            if not self.shade_control_ca_file or not self.shade_control_client_cert_file:
+                raise ValueError("production Shade controller requires trusted CA and mTLS client identity")
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         if (
