@@ -275,6 +275,23 @@ def _browser_container_owned_by_session(
     )
 
 
+def _valid_network_attachment(
+    network_ref: str,
+    payload: object,
+    *,
+    session_digest: str,
+) -> bool:
+    """Only attach the session Tor gateway to its private browser network."""
+    if not isinstance(payload, dict):
+        return False
+    return (
+        network_ref == f"satori-shade-net-{session_digest[:24]}"
+        and payload.get("Container") == f"satori-shade-tor-{session_digest[:24]}"
+        and payload.get("EndpointConfig") == {"Aliases": ["shade-tor"]}
+        and set(payload) == {"Container", "EndpointConfig"}
+    )
+
+
 def _valid_network_create_payload(payload: object, *, session_digest: str) -> bool:
     """Permit only isolated Shade bridge networks with the expected IPAM policy."""
     if not isinstance(payload, dict):
@@ -751,13 +768,9 @@ def create_shade_docker_gateway_app(
                         connect_payload.get("Container")
                         if isinstance(connect_payload, dict) else None
                     )
-                    expected_gateway = f"satori-shade-tor-{x_shade_session_digest[:24]}"
-                    expected_network = f"satori-shade-net-{x_shade_session_digest[:24]}"
-                    endpoint = connect_payload.get("EndpointConfig") if isinstance(connect_payload, dict) else None
-                    if (
-                        container_ref != expected_gateway
-                        or network_ref != expected_network
-                        or endpoint != {"Aliases": ["shade-tor"]}
+                    if not _valid_network_attachment(
+                        network_ref, connect_payload,
+                        session_digest=x_shade_session_digest,
                     ):
                         raise HTTPException(403, "Network attachment is outside the Shade topology")
                     await require_container(container_ref)
