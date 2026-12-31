@@ -48,9 +48,21 @@ if [ -n "${SATORI_BACKUP_S3_URI:-${SATORY_BACKUP_S3_URI:-}}" ]; then
     aws s3 cp "$target" "$remote_uri" --sse AES256 --checksum-algorithm SHA256
     aws s3 cp "$manifest" "$remote_uri.sha256" --sse AES256
   fi
-  remote_size="$(aws s3api head-object --bucket "${remote_uri#s3://}" 2>/dev/null || true)"
-  echo "Uploaded backup and checksum manifest to $remote_uri"
-  echo "Verify remote object and checksum with the configured S3 provider before relying on it."
+  remote_bucket="${remote_uri#s3://}"
+  remote_bucket="${remote_bucket%%/*}"
+  remote_key="${remote_uri#s3://$remote_bucket/}"
+  local_size="$(wc -c < "$target" | tr -d ' ')"
+  remote_size="$(aws s3api head-object --bucket "$remote_bucket" --key "$remote_key" --query ContentLength --output text)"
+  [ "$remote_size" = "$local_size" ] || {
+    echo "Remote backup size does not match the local dump." >&2; exit 1;
+  }
+  local_manifest_size="$(wc -c < "$manifest" | tr -d ' ')"
+  remote_manifest_size="$(aws s3api head-object --bucket "$remote_bucket" --key "$remote_key.sha256" --query ContentLength --output text)"
+  [ "$remote_manifest_size" = "$local_manifest_size" ] || {
+    echo "Remote checksum manifest size does not match." >&2; exit 1;
+  }
+  echo "Uploaded and size-verified backup plus checksum manifest: $remote_uri"
+  echo "S3 server-side encryption was requested; configure immutable retention/versioning separately."
 fi
 
 if [ "$keep_count" -gt 0 ]; then
