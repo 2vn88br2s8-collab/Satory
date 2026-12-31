@@ -384,3 +384,11 @@ operations still do not enforce fencing tokens individually.
 - Browser readiness now requires both Docker container state `running` and health `healthy`; a stale healthy marker on an exited container cannot pass the gate.
 - Added a runtime cancellation rollback regression. Existing Docker coverage already exercises a stopped container with a stale healthy status.
 - Exact-head CI is required; no local test result is claimed.
+
+## Controller cancellation and unreturned capabilities — 31 December 2026
+
+- Redis create/rotate calls run in worker threads and cannot be cancelled directly. The controller now shields those operations, waits for the result after task cancellation, and revokes the newly created capability while it still owns the controller lease.
+- Cancellation after capability creation or identity rotation revokes the unreturned new capability; cancellation is re-raised rather than converted into a controller error.
+- Added regressions for cancellation during session creation and identity replacement.
+- If controller lease ownership is lost, cleanup remains fail-closed and is left to the leased reconciliation path; the single-controller production restriction remains.
+- Exact-head CI is pending; no local test result is claimed.
