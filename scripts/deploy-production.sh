@@ -5,6 +5,10 @@ ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT_DIR"
 
 COMPOSE="docker compose -f compose.yaml -f compose.production.yaml"
+
+redis_ping() {
+  $COMPOSE exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping' 2>/dev/null
+}
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-satori}"
 
 if [ ! -f .env ]; then
@@ -25,14 +29,14 @@ echo "Waiting for database and Redis health..."
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   if $COMPOSE exec -T db pg_isready >/dev/null 2>&1 &&
-     [ "$($COMPOSE exec -T redis redis-cli ping 2>/dev/null || true)" = "PONG" ]; then
+     [ "$(redis_ping || true)" = "PONG" ]; then
     break
   fi
   attempt=$((attempt + 1))
   sleep 2
 done
 if ! $COMPOSE exec -T db pg_isready >/dev/null 2>&1 ||
-   [ "$($COMPOSE exec -T redis redis-cli ping 2>/dev/null || true)" != "PONG" ]; then
+   [ "$(redis_ping || true)" != "PONG" ]; then
   $COMPOSE ps
   $COMPOSE logs --tail=100 db redis
   echo "Database or Redis did not become healthy." >&2
