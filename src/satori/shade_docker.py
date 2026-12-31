@@ -452,9 +452,9 @@ class ShadeDockerEngine:
                 not isinstance(container_id, str)
                 or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
             ):
-                raise DockerEngineError(
-                    "Docker Engine inventory contains an invalid managed container ID"
-                )
+                # Ignore a malformed row without poisoning otherwise valid inventory.
+                # Duplicate valid identities remain a hard failure below.
+                continue
             item = grouped.get(digest)
             if item is None:
                 item = {
