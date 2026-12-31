@@ -45,7 +45,7 @@ def peer_allowed(peer: str, cidr: str) -> bool:
     """Limit the public SOCKS guard to the current session network."""
     try:
         return ipaddress.ip_address(peer) in ipaddress.ip_network(cidr, strict=True)
-    except ValueError:
+    except (TypeError, ValueError):
         return False
 
 
@@ -111,7 +111,10 @@ async def handle_client(
     peer_ip = str(peer_info[0]) if peer_info else ""
     if not peer_allowed(peer_ip, allowed_cidr):
         writer.close()
-        await writer.wait_closed()
+        try:
+            await writer.wait_closed()
+        except OSError:
+            pass
         return
 
     tor_writer: asyncio.StreamWriter | None = None
