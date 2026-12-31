@@ -56,6 +56,9 @@ def settings(**overrides):
         "shade_runtime_gateway_image": "satori-shade-tor:test",
         "shade_runtime_max_sessions": 64,
         "shade_docker_socket_path": "/var/run/docker.sock",
+        "shade_docker_gateway_url": None,
+        "shade_docker_gateway_secret": None,
+        "shade_namespace": "default",
     }
     values.update(overrides)
     return SimpleNamespace(**values)
