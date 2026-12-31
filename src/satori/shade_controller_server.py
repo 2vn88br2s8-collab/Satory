@@ -5,6 +5,7 @@ Docker socket; the public Satori API must never import or mount it.
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -75,7 +76,7 @@ def create_shade_controller_app(
     @app.get("/health/ready", include_in_schema=False)
     async def ready() -> dict[str, str]:
         try:
-            await __import__("asyncio").to_thread(session_broker.ping)
+            await asyncio.to_thread(session_broker.ping)
         except RedisError as exc:
             raise HTTPException(status_code=503, detail="controller dependency unavailable") from exc
         return {"status": "ready"}
