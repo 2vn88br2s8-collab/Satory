@@ -15,7 +15,6 @@ services:
         condition: service_healthy
     networks:
       - default
-      - shade_control
 
   shade-docker-gateway:
     profiles: ["shade"]
