@@ -1083,6 +1083,7 @@ def test_gateway_system_inventory_exposes_only_strictly_owned_shade_resources(re
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
                 "io.satori.shade.kind": "browser",
+                "io.satori.shade.expires-at": "1798761600",
             },
         }
         wrong_name = {"Names": ["/unrelated-container"], "Labels": valid["Labels"]}
@@ -1093,6 +1094,7 @@ def test_gateway_system_inventory_exposes_only_strictly_owned_shade_resources(re
                 "io.satori.shade.managed": "true",
                 "io.satori.shade.session": digest,
                 "io.satori.shade.kind": "session",
+                "io.satori.shade.expires-at": "1798761600",
             },
         }
         wrong_name = {"Name": "unrelated-network", "Labels": valid["Labels"]}
@@ -1152,7 +1154,8 @@ def test_gateway_system_inventory_filter_rejects_unhashable_resource_kind_label(
             "io.satori.shade.kind": ["browser"],
         },
     }
-    assert _filter_managed_listing([item], resource_kind="container") == []
+    with pytest.raises(ValueError, match="malformed Shade labels"):
+        _filter_managed_listing([item], resource_kind="container")
 
 
 def test_gateway_operation_active_key_ttl_covers_latest_registered_operation():
