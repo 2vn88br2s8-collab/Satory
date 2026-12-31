@@ -177,3 +177,15 @@ against a real Docker environment.
   starts with the private controller process and performs leased recovery passes.
 - Production controller startup rejects mutable image tags; both browser and
   gateway image references must include immutable `@sha256:` digests.
+
+
+### Revoked-session reconciliation
+
+- Redis now exposes a digest-only active-capability check; it accepts only a strict
+  64-character lowercase SHA-256 digest and never receives a raw capability.
+- The orchestrator can remove any managed runtime whose digest is no longer present
+  and unexpired in Redis. The leased janitor now runs three passes: expiry cleanup,
+  inactive/revoked capability cleanup, then orphan-network cleanup.
+- This recovers containers left behind when the controller crashes after capability
+  revocation or when Docker teardown partially fails. Redis unavailability fails the
+  reconciliation pass closed; it never interprets all sessions as inactive.
