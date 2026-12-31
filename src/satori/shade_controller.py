@@ -175,8 +175,12 @@ class ShadeSessionController:
                 result = await operation(container, transport)
                 await lease.assert_owned()
                 return result
+        except ShadeControllerError:
+            raise
         except ShadeBrowserTransportError as exc:
             raise ShadeControllerError("Shade browser operation failed") from exc
+        except Exception as exc:
+            raise ShadeControllerError("Shade browser operation unavailable") from exc
 
     async def browser_tabs(self, token: str) -> dict:
         return await self._browser_call(
