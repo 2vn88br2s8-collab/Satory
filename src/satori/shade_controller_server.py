@@ -65,6 +65,7 @@ def create_shade_controller_app(
             orchestrator,
             session_broker.controller_lease,
             session_broker.is_digest_active,
+            session_lease_provider=session_broker.session_lease_for_digest,
             interval_seconds=60,
         )
         janitor_task = asyncio.create_task(janitor.run(stop_event))
