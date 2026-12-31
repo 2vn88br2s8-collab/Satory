@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from satori.shade_browser_agent import InputRequest, NavigateRequest, _validate_onion_url
+
+
+def test_browser_navigation_accepts_only_v3_onion_http_urls():
+    url = "http://" + "a" * 56 + ".onion/path?q=1"
+    assert _validate_onion_url(url) == url
+    assert _validate_onion_url("https://" + "b" * 56 + ".onion:443/") .startswith("https://")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/",
+        "http://127.0.0.1/",
+        "http://localhost/",
+        "http://" + "a" * 16 + ".onion/",
+        "http://" + "a" * 56 + ".onion:8080/",
+        "http://user:pass@" + "a" * 56 + ".onion/",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+    ],
+)
+def test_browser_navigation_rejects_non_onion_or_unsafe_urls(url):
+    with pytest.raises(ValueError):
+        _validate_onion_url(url)
+
+
+def test_navigate_request_validates_destination():
+    request = NavigateRequest(url="http://" + "c" * 56 + ".onion/")
+    assert request.url.endswith(".onion/")
+    with pytest.raises(ValidationError):
+        NavigateRequest(url="https://example.com/")
+
+
+def test_browser_input_actions_require_their_coordinates_or_payload():
+    with pytest.raises(ValidationError):
+        InputRequest(kind="click")
+    with pytest.raises(ValidationError):
+        InputRequest(kind="text")
+    with pytest.raises(ValidationError):
+        InputRequest(kind="key")
+    assert InputRequest(kind="click", x=20, y=40).kind == "click"
+    assert InputRequest(kind="text", text="hello").text == "hello"
+    assert InputRequest(kind="scroll", x=10, y=10, delta_y=500).delta_y == 500
+
+
+def test_browser_input_rejects_extra_fields_and_unbounded_coordinates():
+    with pytest.raises(ValidationError):
+        InputRequest(kind="click", x=20, y=40, arbitrary="value")
+    with pytest.raises(ValidationError):
+        InputRequest(kind="click", x=20_000, y=40)
