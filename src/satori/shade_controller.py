@@ -56,10 +56,10 @@ class ShadeControlledSession:
 class ShadeSessionController:
     """Coordinates Redis capabilities and Docker runtimes in a private controller.
 
-    Mutations are serialized across controller replicas by a renewable Redis lease.
-    The lease generation is monotonic; Docker does not yet validate it per Engine
-    call, so production must retain a single controller replica until that final
-    fencing boundary is implemented.
+    Mutations are serialized by a process-pinned Redis controller lease and
+    per-session leases. The Docker gateway validates both exact lease values for
+    every Engine operation; retain one controller and one gateway replica until
+    distributed failover and real-engine chaos tests are complete.
     """
 
     def __init__(
