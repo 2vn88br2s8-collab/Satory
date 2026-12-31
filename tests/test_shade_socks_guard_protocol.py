@@ -105,7 +105,7 @@ async def test_guard_rejects_unsupported_socks_commands_addresses_and_ports(
         allowed_cidr="172.30.80.0/28",
     )
 
-    assert bytes(writer.payload[-10:-9]) == bytes((expected_reply,))
+    assert bytes(writer.payload[-9:-8]) == bytes((expected_reply,))
     assert writer.closed
 
 
