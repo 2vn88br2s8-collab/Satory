@@ -85,6 +85,7 @@ async def test_gateway_is_unpublished_and_receives_only_session_cidr(engine):
     assert payload["HostConfig"]["PortBindings"] == {}
     assert payload["HostConfig"]["Binds"] == []
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
+    assert payload["HostConfig"]["MemorySwap"] == 536_870_912
     assert payload["HostConfig"]["CapDrop"] == ["ALL"]
     assert "mode=0755" in payload["HostConfig"]["Tmpfs"]["/run/shade"]
 
@@ -139,6 +140,7 @@ async def test_browser_is_restricted_to_tor_and_control_token_is_tmpfs_only(engi
     assert payload["HostConfig"]["PortBindings"] == {}
     assert payload["HostConfig"]["PublishAllPorts"] is False
     assert payload["HostConfig"]["ReadonlyRootfs"] is True
+    assert payload["HostConfig"]["MemorySwap"] == 1_073_741_824
     assert payload["HostConfig"]["CapDrop"] == ["ALL"]
     _, archive, _ = engine._client.uploads[-1]
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
