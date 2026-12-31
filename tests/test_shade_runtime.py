@@ -186,6 +186,33 @@ async def test_replace_identity_destroys_old_runtime_and_creates_fresh_tor_gatew
 
 
 @pytest.mark.asyncio
+async def test_replace_identity_switches_gateway_context_from_old_to_new_session():
+    import hashlib
+    from contextlib import contextmanager
+
+    engine = FakeEngine()
+    orchestrator = runtime(engine)
+    await orchestrator.start("old-capability", 1900.0)
+    seen = []
+
+    @contextmanager
+    def operation_context(digest):
+        seen.append(digest)
+        yield
+
+    await orchestrator.replace_identity(
+        "old-capability",
+        "new-capability",
+        1900.0,
+        operation_context_factory=operation_context,
+    )
+
+    old_digest = hashlib.sha256(b"old-capability").hexdigest()
+    new_digest = hashlib.sha256(b"new-capability").hexdigest()
+    assert seen == [old_digest, old_digest, new_digest]
+
+
+@pytest.mark.asyncio
 async def test_obfs4_transport_is_applied_to_the_dedicated_gateway():
     bridge = (
         "Bridge obfs4 198.51.100.10:443 "
