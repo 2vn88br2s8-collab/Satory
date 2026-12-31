@@ -118,7 +118,7 @@ def test_session_status_uses_redis_validation_and_does_not_cache():
 
 def test_invalid_session_cookie_is_cleared():
     client = make_client()
-    client.cookies.set(COOKIE_NAME, "invalid-capability", path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "invalid-capability", path=COOKIE_PATH)
 
     response = client.get("/api/v1/shade/session")
 
@@ -130,7 +130,7 @@ def test_invalid_session_cookie_is_cleared():
 def test_identity_replacement_rotates_cookie_only_after_controller_success():
     controller = FakeController()
     client = make_client(controller=controller)
-    client.cookies.set(COOKIE_NAME, "old-capability-" + "a" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "old-capability-" + "a" * 32, path=COOKIE_PATH)
 
     response = client.post(
         "/api/v1/shade/session/identity",
@@ -148,7 +148,7 @@ def test_identity_replacement_fails_without_changing_cookie():
     controller = FakeController(fail=True)
     client = make_client(controller=controller)
     old = "old-capability-" + "a" * 32
-    client.cookies.set(COOKIE_NAME, old, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, old, path=COOKIE_PATH)
 
     response = client.post(
         "/api/v1/shade/session/identity",
@@ -163,7 +163,7 @@ def test_session_revoke_calls_private_controller_and_clears_cookie():
     controller = FakeController()
     client = make_client(controller=controller)
     token = "opaque-shade-capability-" + "x" * 32
-    client.cookies.set(COOKIE_NAME, token, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, token, path=COOKIE_PATH)
 
     response = client.delete(
         "/api/v1/shade/session",
@@ -179,7 +179,7 @@ def test_session_revoke_preserves_cookie_when_controller_is_unavailable():
     client = make_client(controller=controller)
     client.cookies.set(
         COOKIE_NAME, "opaque-shade-capability-" + "x" * 32,
-        path=COOKIE_PATH, secure=True,
+        path=COOKIE_PATH,
     )
 
     response = client.delete(
@@ -204,7 +204,7 @@ def test_mutating_session_routes_reject_missing_or_untrusted_origin(headers):
 def test_browser_tabs_requires_valid_session_and_returns_no_store():
     broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
     client = make_client(broker=broker)
-    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH)
     response = client.get("/api/v1/shade/browser/tabs", headers={"Origin": "https://satori.example"})
     assert response.status_code == 200
     assert response.json()["tabs"][0]["id"] == "tab-12345678"
@@ -214,7 +214,7 @@ def test_browser_tabs_requires_valid_session_and_returns_no_store():
 def test_browser_screenshot_is_binary_and_not_cached():
     broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
     client = make_client(broker=broker)
-    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH)
     response = client.post(
         "/api/v1/shade/browser/screenshot",
         json={"target_id": "tab-12345678"},
@@ -229,7 +229,7 @@ def test_browser_screenshot_is_binary_and_not_cached():
 def test_browser_input_rejects_untrusted_origin():
     broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
     client = make_client(broker=broker)
-    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH)
     response = client.post(
         "/api/v1/shade/browser/input",
         json={"target_id": "tab-12345678", "action": {"kind": "scroll"}},
@@ -257,7 +257,7 @@ def test_session_creation_fails_closed_when_controller_is_unavailable():
 
 def test_session_status_fails_closed_when_redis_is_unavailable():
     client = make_client(broker=FakeBroker(available=False))
-    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH)
 
     response = client.get("/api/v1/shade/session")
 
@@ -274,7 +274,7 @@ def test_identity_replacement_clears_cookie_when_controller_rejects_expired_capa
     client = make_client(controller=ExpiredController())
     client.cookies.set(
         COOKIE_NAME, "expired-capability-" + "a" * 32,
-        path=COOKIE_PATH, secure=True,
+        path=COOKIE_PATH,
     )
 
     response = client.post(
@@ -292,7 +292,7 @@ def test_legacy_satory_cookie_is_migrated_to_satori_cookie():
     broker = FakeBroker(valid_tokens={token})
     client = make_client(broker=broker)
     client.cookies.set(
-        LEGACY_COOKIE_NAME, token, path=COOKIE_PATH, secure=True
+        LEGACY_COOKIE_NAME, token, path=COOKIE_PATH
     )
 
     response = client.get("/api/v1/shade/session")
@@ -306,7 +306,7 @@ def test_legacy_satory_cookie_is_migrated_to_satori_cookie():
 def test_identity_rejects_malformed_cookie_without_contacting_controller():
     controller = FakeController()
     client = make_client(controller=controller)
-    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH)
 
     response = client.post(
         "/api/v1/shade/session/identity",
@@ -321,7 +321,7 @@ def test_identity_rejects_malformed_cookie_without_contacting_controller():
 def test_revoke_clears_malformed_cookie_without_contacting_controller():
     controller = FakeController()
     client = make_client(controller=controller)
-    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "short", path=COOKIE_PATH)
 
     response = client.delete(
         "/api/v1/shade/session",
