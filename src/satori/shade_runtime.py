@@ -320,6 +320,27 @@ class ShadeSessionOrchestrator:
                 removed += 1
             return removed
 
+    async def cleanup_incomplete(self) -> int:
+        """Remove partially provisioned runtimes left by a controller crash.
+
+        A complete session always has exactly one browser and one Tor gateway.
+        The janitor holds the distributed controller lease before calling this,
+        so no live provisioning operation can be mistaken for an orphan.
+        """
+        async with self._start_lock:
+            incomplete = [
+                item for item in await self._engine.list_managed()
+                if not item.browser_name or not item.gateway_name
+            ]
+            removed = 0
+            for runtime in incomplete:
+                try:
+                    await self._remove(runtime)
+                except ShadeRuntimeError:
+                    continue
+                removed += 1
+            return removed
+
     async def cleanup_orphan_networks(self) -> int:
         """Remove managed session networks left behind before any container existed."""
         async with self._start_lock:
