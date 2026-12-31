@@ -260,6 +260,10 @@ def _filter_owned_listing(payload: object, session_digest: str) -> list[dict]:
     ]
 
 
+def _browser_relay_method_allowed(method: object) -> bool:
+    return isinstance(method, str) and method in {"GET", "POST", "DELETE"}
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
