@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 import io
 import math
 import re
@@ -307,9 +308,14 @@ class ShadeDockerEngine:
                 container_id, filename, secret, mode=mode, uid=uid, gid=gid
             )
 
-    async def wait_gateway_ready(self, name: str, *, timeout_seconds: float = 120.0) -> None:
+    async def wait_gateway_ready(
+        self, name: str, *, timeout_seconds: float = 120.0,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
+            if assert_owned is not None:
+                await assert_owned()
             response = await self._request(
                 "GET", f"/containers/{quote(name, safe='')}/json", expected={200}
             )
@@ -323,6 +329,8 @@ class ShadeDockerEngine:
             if state.get("Status") in {"exited", "dead"} or health == "unhealthy":
                 raise DockerEngineError("Shade Tor gateway failed its health check")
             await asyncio.sleep(1)
+            if assert_owned is not None:
+                await assert_owned()
         raise DockerEngineError("Shade Tor gateway readiness timed out")
 
     async def start_browser(self, name: str) -> None:
@@ -340,10 +348,15 @@ class ShadeDockerEngine:
                 container_id, filename, secret, mode=mode, uid=uid, gid=gid
             )
 
-    async def wait_browser_ready(self, name: str, *, timeout_seconds: float = 120.0) -> None:
+    async def wait_browser_ready(
+        self, name: str, *, timeout_seconds: float = 120.0,
+        assert_owned: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         """Wait until the injected control token is accepted and the agent is healthy."""
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
+            if assert_owned is not None:
+                await assert_owned()
             response = await self._request(
                 "GET", f"/containers/{quote(name, safe='')}/json", expected={200}
             )
@@ -357,6 +370,8 @@ class ShadeDockerEngine:
             if state.get("Status") in {"exited", "dead"} or health == "unhealthy":
                 raise DockerEngineError("Shade browser agent failed its health check")
             await asyncio.sleep(1)
+            if assert_owned is not None:
+                await assert_owned()
         raise DockerEngineError("Shade browser agent readiness timed out")
 
     async def remove_container(self, name: str) -> None:
@@ -417,7 +432,7 @@ class ShadeDockerEngine:
                 continue
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
-                raise DockerEngineError("Shade container inventory has an invalid expiry")
+                continue
             raw_name = names[0]
             if not raw_name.startswith("/") or raw_name.count("/") != 1:
                 raise DockerEngineError("Shade container inventory has an invalid name")
@@ -528,7 +543,7 @@ class ShadeDockerEngine:
                 continue
             expires_at = float(int(expiry))
             if not math.isfinite(expires_at) or expires_at <= 0:
-                raise DockerEngineError("Shade network inventory has an invalid expiry")
+                continue
             previous = identities.get(digest)
             if previous is not None:
                 previous_expiry, previous_kinds = previous
