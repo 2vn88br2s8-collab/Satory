@@ -193,7 +193,9 @@ class Settings(BaseSettings):
             if urlsplit(self.shade_control_url).scheme != "https":
                 raise ValueError("production Shade controller URL must use HTTPS")
             if not self.shade_control_ca_file or not self.shade_control_client_cert_file:
-                raise ValueError("production Shade controller requires trusted CA and mTLS client identity")
+                raise ValueError(
+                    "production Shade controller requires trusted CA and mTLS client identity"
+                )
         if self.shade_control_url and not self.redis_url:
             raise ValueError("Shade public API requires shared Redis")
         if (
