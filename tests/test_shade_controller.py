@@ -220,7 +220,7 @@ async def test_controller_cleans_runtime_even_when_capability_already_expired():
 
 @pytest.mark.asyncio
 async def test_controller_passes_live_lease_guard_into_runtime_provisioning():
-    broker, orchestrator = FakeBroker(), FakeOrchestrator()
+    orchestrator = FakeOrchestrator()
     checks = []
 
     async def assert_owned():
@@ -291,7 +291,9 @@ async def test_controller_browser_calls_use_session_scoped_lease():
 
     assert await controller.browser_tabs("active-token") == {"tabs": []}
     assert broker.events[0] == ("session", "active-token")
-    assert broker.events.index(("validate", "active-token")) < broker.events.index(("tabs", "browser"))
+    validation_index = broker.events.index(("validate", "active-token"))
+    transport_index = broker.events.index(("tabs", "browser"))
+    assert validation_index < transport_index
     assert broker.events[-1] == "lease-exit"
 
 
