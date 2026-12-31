@@ -380,18 +380,16 @@ def create_shade_docker_gateway_app(
                 payload = json.loads(body)
             except (ValueError, UnicodeDecodeError) as exc:
                 raise HTTPException(400, "Container creation payload is invalid") from exc
-            allowed_names = {
+            expected_names = [
                 f"satori-shade-browser-{x_shade_session_digest[:24]}",
                 f"satori-shade-tor-{x_shade_session_digest[:24]}",
-            }
+            ]
             if (
                 not isinstance(payload, dict)
-                or route_query.get("name") not in ([next(iter(allowed_names))], [next(reversed(sorted(allowed_names)))])
+                or route_query.get("name") not in ([expected_names[0]], [expected_names[1]])
                 or not owned_labels(payload.get("Labels"))
             ):
-                name = route_query.get("name", [])
-                if not isinstance(payload, dict) or name != [f"satori-shade-browser-{x_shade_session_digest[:24]}"] and name != [f"satori-shade-tor-{x_shade_session_digest[:24]}"] or not owned_labels(payload.get("Labels") if isinstance(payload, dict) else None):
-                    raise HTTPException(403, "Container creation is outside this Shade session")
+                raise HTTPException(403, "Container creation is outside this Shade session")
         elif route_path == "/networks/create":
             try:
                 payload = json.loads(body)
