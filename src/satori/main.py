@@ -114,7 +114,7 @@ def live() -> dict[str, str]:
 
 
 @app.get("/health/ready", tags=["health"])
-def ready() -> dict[str, str]:
+async def ready() -> dict[str, str]:
     try:
         check_database()
     except SQLAlchemyError as exc:
@@ -139,7 +139,7 @@ def ready() -> dict[str, str]:
         from satori.shade_control_client import ShadeControlClientError
 
         try:
-            shade_control_client.ping()
+            await shade_control_client.ping()
         except ShadeControlClientError as exc:
             raise HTTPException(
                 status_code=503,
