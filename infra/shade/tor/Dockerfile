@@ -10,7 +10,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o debian-tor -g debian-tor /opt/shade
 
-COPY --chown=debian-tor:debian-tor torrc /etc/tor/torrc
+COPY --chown=debian-tor:debian-tor infra/shade/tor/torrc /etc/tor/torrc
 COPY --chown=debian-tor:debian-tor src/satori/shade_socks_guard.py /opt/shade/socks_guard.py
 COPY --chown=debian-tor:debian-tor src/satori/shade_tor_config.py /opt/shade/shade_tor_config.py
 COPY --chown=debian-tor:debian-tor infra/shade/tor/tor_entrypoint.py /opt/shade/tor_entrypoint.py
