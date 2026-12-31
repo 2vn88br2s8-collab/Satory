@@ -73,16 +73,17 @@ class ShadeDockerEngine:
         return container_id
 
     async def _upload_secret_file(self, container_id: str, filename: str,
-                                  secret: bytes) -> None:
+                                  secret: bytes, *, mode: int = 0o400,
+                                  uid: int = 10001, gid: int = 10001) -> None:
         """Inject a one-shot secret into a container tmpfs, never its Env metadata."""
         if filename not in {"bridges", "control.token"} or not secret or len(secret) > 16_384:
             raise DockerEngineError("Shade ephemeral secret payload is invalid")
         archive = io.BytesIO()
         info = tarfile.TarInfo(filename)
         info.size = len(secret)
-        info.mode = 0o400
-        info.uid = 0
-        info.gid = 0
+        info.mode = mode
+        info.uid = uid
+        info.gid = gid
         with tarfile.open(fileobj=archive, mode="w") as bundle:
             bundle.addfile(info, io.BytesIO(secret))
         path = (
@@ -135,7 +136,7 @@ class ShadeDockerEngine:
                     "RestartPolicy": {"Name": "no"},
                     "Tmpfs": {
                         "/tmp": "rw,noexec,nosuid,size=64m,mode=1777",
-                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0700,uid=10001,gid=10001",
+                        "/run/shade": "rw,noexec,nosuid,size=1m,mode=0755",
                     },
                     "Binds": [], "PortBindings": {}, "PublishAllPorts": False,
                 },
@@ -144,7 +145,8 @@ class ShadeDockerEngine:
         if bridge_lines:
             container_id = self._container_id(response)
             await self._upload_secret_file(
-                container_id, "bridges", ("\n".join(bridge_lines) + "\n").encode("ascii")
+                container_id, "bridges", ("\n".join(bridge_lines) + "\n").encode("ascii"),
+                mode=0o444, uid=0, gid=0,
             )
 
     async def connect_gateway(self, name: str, session_network: str) -> None:
