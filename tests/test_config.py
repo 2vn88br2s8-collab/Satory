@@ -144,3 +144,16 @@ def test_shade_controller_rejects_short_shared_secret():
             shade_control_url="https://shade.internal",
             shade_control_secret=SecretStr("too-short"),
         )
+
+
+def test_production_shade_controller_url_must_use_https():
+    from pydantic import SecretStr
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            redis_url="redis://localhost:6379/0",
+            shade_control_url="http://127.0.0.1:8081",
+            shade_control_secret=SecretStr("s" * 48),
+        )
