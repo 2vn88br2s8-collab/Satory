@@ -91,6 +91,7 @@ class ShadeSessionController:
                             async def assert_owned() -> None:
                                 await lease.assert_owned()
                                 await session_lease.assert_owned()
+                                await asyncio.to_thread(self._broker.validate, token)
 
                             await assert_owned()
                             runtime = await self._orchestrator.start(
@@ -152,6 +153,7 @@ class ShadeSessionController:
                                     await lease.assert_owned()
                                     await old_session_lease.assert_owned()
                                     await new_session_lease.assert_owned()
+                                    await asyncio.to_thread(self._broker.validate, new_token)
 
                                 await assert_owned()
                                 runtime = await self._orchestrator.replace_identity(
