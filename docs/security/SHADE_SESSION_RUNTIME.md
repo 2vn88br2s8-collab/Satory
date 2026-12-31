@@ -369,3 +369,11 @@ operations still do not enforce fencing tokens individually.
 - Regression-test commits: `47510f8cf83de06d6e68654ff39aa991b8497f14`, `c1f811ccf950f35fa6fb4249d1c06224b0bdd365`.
 - Ruff cleanup commits: `6a96f6de337912e5deeed8ed95b33d77e83d55eb`, `2d36fb2a227819afd6db4dfb05be066517bfa3b7`.
 - CI #1275 is pending on exact head `c1f811ccf950f35fa6fb4249d1c06224b0bdd365`; no test pass is claimed.
+
+## Provisioning expiry and container-state gate — 31 December 2026
+
+- Browser and Tor readiness now require both Docker container state `running` and health state `healthy`; a stale/inconsistent healthy marker on a stopped container is not accepted.
+- Runtime creation rejects non-finite expiry values and checks the capability expiry again after the final browser health gate. If the TTL elapsed while Docker resources were starting, provisioning fails and the existing rollback removes the browser, gateway and both networks rather than returning an already-expired capability.
+- Added regressions for NaN/infinite expiry, expiry during startup with full rollback, and a stopped container reporting a stale healthy state.
+- Commits: `8effc37093e44f5b6d2b568483b5e1b90fd3efbb`, `95cf7e809d46b96f08b482b68b77ba4f639bda27`, `29ae42ec3bffb72416050c4619a9b05271b53cd2`, `46a09c912920fe405aeb40eb302d9d51a7cdac80`.
+- Exact-head CI has not yet produced a completed run; earlier runs were cancelled by subsequent pushes. No test pass is claimed.
