@@ -411,3 +411,13 @@ operations still do not enforce fencing tokens individually.
 - Regression expectations were updated to require fail-closed inventory errors.
 - Commits: `85df549cc8dfc451da33bfbc33d90f63675b1514`, `b1a56c5ea788f0749ad70faea9abbe890395c22c`, `efd47b506142f6707922be94855dc9be58f149fb`, `76c65a20af736ca72b3a2eb4cb6ca6eaa677861c`, `46e43601120dc9c49fe3a7797351696f26c5351c`.
 - A new exact-head CI run has not yet appeared. No passing test result is claimed. PR #2 remains Draft and unmerged.
+
+
+## Docker boundary design review — 31 December 2026
+
+- Reviewed the official Docker Engine authorization-plugin contract before selecting a fencing mechanism: https://docs.docker.com/engine/extend/plugins_authorization/.
+- The authorization plugin sees the initial HTTP request, but Docker explicitly excludes upgraded/hijacked connections (including exec streaming) after the initial request. It also does not receive arbitrary non-JSON request bodies for enforcement. Therefore an AuthZ plugin alone cannot prove fencing for the full lifetime of browser exec/stream operations.
+- Do not treat a custom epoch header checked only by a Docker AuthZ plugin as complete fencing. It would leave an authorization gap after HTTP upgrade and for non-JSON body operations.
+- Preferred next design: a dedicated Docker Engine API gateway/proxy as the sole holder of the daemon socket, with the controller unable to access the socket directly. The proxy must validate a signed/opaque operation grant against a durable monotonic fencing authority, bind the grant to a session and exact resource IDs/actions, and keep the operation grant/lease active for the full lifetime of upgraded streams. Epoch transitions must drain or terminate active streams before a successor epoch is accepted.
+- The proxy must deny unrecognized routes/methods, reject redirects/ambient upstream routing, enforce bounded request/response sizes, and fail closed if the fencing authority is unavailable. Its Docker socket and control-plane credentials must not be mounted into the public API or browser containers.
+- This is a design constraint, not an implemented control. Current direct Docker-socket controller remains single-replica only; Redis preflight checks and process-local mutation serialization do not close the cross-process TOCTOU window.
