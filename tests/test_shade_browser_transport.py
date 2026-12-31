@@ -100,3 +100,42 @@ async def test_transport_cleanup_removes_staged_request_from_container(monkeypat
         )
     finally:
         await transport.aclose()
+
+
+@pytest.mark.asyncio
+async def test_transport_cleans_staged_request_when_exec_creation_fails(monkeypatch):
+    import httpx
+
+    class Response:
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+    class FailingExecClient:
+        def __init__(self, **kwargs):
+            self.calls = []
+
+        async def request(self, method, path, **kwargs):
+            self.calls.append((method, path))
+            if method == "PUT":
+                return Response(200)
+            if method == "POST":
+                return Response(500)
+            if method == "DELETE":
+                return Response(200)
+            raise AssertionError(f"unexpected request: {method}")
+
+        async def aclose(self):
+            return None
+
+    monkeypatch.setattr(httpx, "AsyncClient", FailingExecClient)
+    transport = ShadeDockerBrowserTransport()
+    try:
+        with pytest.raises(ShadeBrowserTransportError, match="rejected operation"):
+            await transport._call(
+                "abcdef123456", "POST", "/internal/v1/browser/tabs", {}
+            )
+        methods = [method for method, _ in transport._client.calls]
+        assert methods == ["PUT", "POST", "DELETE"]
+        assert "/archive?path=%2Frun%2Fshade%2Frequest-" in transport._client.calls[-1][1]
+    finally:
+        await transport.aclose()
