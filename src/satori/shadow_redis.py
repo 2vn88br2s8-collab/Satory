@@ -209,6 +209,16 @@ class RedisShadeControllerLease:
                 self._key, self._lease_value,
             )
 
+    @property
+    def lease_value(self) -> str | None:
+        """Exact Redis lease value used for per-operation fencing admission."""
+        return self._lease_value
+
+    @property
+    def lease_key(self) -> str:
+        """Redis key for this fencing domain; never expose the capability itself."""
+        return self._key
+
     async def __aenter__(self) -> "RedisShadeControllerLease":
         # Lease ownership and epoch allocation are one Redis operation. A stalled
         # caller cannot obtain a newer epoch after its lease has expired.
