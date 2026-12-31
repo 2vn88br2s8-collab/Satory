@@ -150,6 +150,48 @@ async def test_janitor_records_transient_failure_for_retry():
 
 
 @pytest.mark.asyncio
+async def test_janitor_marks_cancelled_cleanup_pass_as_failed():
+    started = asyncio.Event()
+
+    class BlockingOrchestrator(FakeOrchestrator):
+        async def cleanup_incomplete(
+            self, *, assert_owned=None, session_lease_provider=None, controller_lease=None
+        ):
+            started.set()
+            await asyncio.Event().wait()
+
+    janitor = ShadeRuntimeJanitor(
+        BlockingOrchestrator(), lease_provider, is_digest_active, interval_seconds=10
+    )
+    task = asyncio.create_task(janitor.run_once())
+    await asyncio.wait_for(started.wait(), timeout=1)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert janitor.last_pass_failed is True
+
+
+@pytest.mark.asyncio
+async def test_janitor_clears_failed_flag_after_successful_retry():
+    orchestrator = FakeOrchestrator(fail=True)
+    janitor = ShadeRuntimeJanitor(
+        orchestrator, lease_provider, is_digest_active, interval_seconds=10
+    )
+
+    with pytest.raises(RuntimeError, match="docker unavailable"):
+        await janitor.run_once()
+    assert janitor.last_pass_failed is True
+
+    orchestrator.fail = False
+    result = await janitor.run_once()
+
+    assert result.expired_runtimes_removed == 2
+    assert janitor.last_pass_failed is False
+
+
+@pytest.mark.asyncio
 async def test_janitor_requires_redis_digest_validator():
     with pytest.raises(ValueError):
         ShadeRuntimeJanitor(FakeOrchestrator(), lease_provider, None)
