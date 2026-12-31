@@ -246,6 +246,16 @@ def _owned_session_labels(labels: object, session_digest: str) -> bool:
     )
 
 
+def _filter_owned_listing(payload: object, session_digest: str) -> list[dict]:
+    """Prevent a session from enumerating another tenant's Docker resources."""
+    if not isinstance(payload, list):
+        raise ValueError("Docker resource listing is not an array")
+    return [
+        item for item in payload
+        if isinstance(item, dict) and _owned_session_labels(item.get("Labels"), session_digest)
+    ]
+
+
 def _safe_engine_target(method: str, raw_path: str) -> str:
     """Allow only the Docker API subset used by Shade; reject traversal/upgrades."""
     if method not in {"GET", "POST", "PUT", "DELETE"}:
@@ -575,13 +585,29 @@ def create_shade_docker_gateway_app(
             total = 0
             deadline = time.monotonic() + max_operation_seconds
             try:
-                async for chunk in upstream.aiter_bytes():
-                    if time.monotonic() > deadline:
-                        raise RuntimeError("Docker response deadline exceeded")
-                    total += len(chunk)
-                    if total > max_response_bytes:
-                        raise RuntimeError("Docker response exceeded configured limit")
-                    yield chunk
+                if route_path in {"/containers/json", "/networks"}:
+                    listing = bytearray()
+                    async for chunk in upstream.aiter_bytes():
+                        if time.monotonic() > deadline:
+                            raise RuntimeError("Docker response deadline exceeded")
+                        total += len(chunk)
+                        if total > max_response_bytes:
+                            raise RuntimeError("Docker response exceeded configured limit")
+                        listing.extend(chunk)
+                    try:
+                        resources = json.loads(listing)
+                        visible = _filter_owned_listing(resources, x_shade_session_digest)
+                    except (ValueError, UnicodeDecodeError) as exc:
+                        raise RuntimeError("Docker resource listing is invalid") from exc
+                    yield json.dumps(visible, separators=(",", ":")).encode("utf-8")
+                else:
+                    async for chunk in upstream.aiter_bytes():
+                        if time.monotonic() > deadline:
+                            raise RuntimeError("Docker response deadline exceeded")
+                        total += len(chunk)
+                        if total > max_response_bytes:
+                            raise RuntimeError("Docker response exceeded configured limit")
+                        yield chunk
             finally:
                 await upstream.aclose()
                 await redis.eval(_OPERATION_END, 2, controller_key + ":docker-active",
