@@ -26,7 +26,7 @@ docker compose exec -T db pg_restore --list - < "$temporary" >/dev/null
 (
   cd "$backup_dir"
   digest="$(sha256sum "$(basename "$temporary")" | awk '{print $1}')"
-  printf '%s  %s\\n' "$digest" "$filename" > "$(basename "$manifest_tmp")"
+  printf '%s  %s\n' "$digest" "$filename" > "$(basename "$manifest_tmp")"
 )
 chmod 600 "$temporary" "$manifest_tmp"
 mv "$temporary" "$target"
