@@ -179,10 +179,14 @@ class ShadeSessionController:
             raise ShadeControllerError("Shade browser operation failed") from exc
 
     async def browser_tabs(self, token: str) -> dict:
-        return await self._browser_call(token, lambda container, transport: transport.list_tabs(container))
+        return await self._browser_call(
+            token, lambda container, transport: transport.list_tabs(container)
+        )
 
     async def browser_create_tab(self, token: str) -> dict:
-        return await self._browser_call(token, lambda container, transport: transport.create_tab(container))
+        return await self._browser_call(
+            token, lambda container, transport: transport.create_tab(container)
+        )
 
     async def browser_navigate(self, token: str, target_id: str, url: str) -> dict:
         return await self._browser_call(
