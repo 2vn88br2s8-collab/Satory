@@ -266,3 +266,62 @@ async def test_docker_inventory_rejects_mismatched_expiry_metadata(engine):
 
     with pytest.raises(DockerEngineError, match="inconsistent expiry"):
         await engine.list_managed()
+
+
+
+@pytest.mark.asyncio
+async def test_docker_container_inventory_skips_malformed_label_types(engine):
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Names": ["/not-a-shade-container"],
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": 123,
+                    "io.satori.shade.kind": "gateway",
+                    "io.satori.shade.expires-at": "1900",
+                },
+            },
+            {
+                "Names": ["/not-a-shade-container"],
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": "a" * 64,
+                    "io.satori.shade.kind": ["gateway"],
+                    "io.satori.shade.expires-at": "1900",
+                },
+            },
+        ],
+    )
+
+    assert await engine.list_managed() == []
+
+
+@pytest.mark.asyncio
+async def test_docker_network_inventory_skips_malformed_label_types(engine):
+    engine._client.response = FakeResponse(
+        200,
+        [
+            {
+                "Name": "not-a-shade-network",
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": 123,
+                    "io.satori.shade.kind": "session",
+                    "io.satori.shade.expires-at": "1900",
+                },
+            },
+            {
+                "Name": "not-a-shade-network",
+                "Labels": {
+                    "io.satori.shade.managed": "true",
+                    "io.satori.shade.session": "b" * 64,
+                    "io.satori.shade.kind": ["session"],
+                    "io.satori.shade.expires-at": "1900",
+                },
+            },
+        ],
+    )
+
+    assert await engine.list_managed_networks() == []
