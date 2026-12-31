@@ -156,7 +156,8 @@ async def test_runtime_creates_private_network_gateway_and_browser():
     assert engine.started == [
         ("gateway", runtime.gateway_name),
         ("gateway-ready", runtime.gateway_name),
-        ("browser", runtime.browser_name)
+        ("browser", runtime.browser_name),
+        ("browser-ready", runtime.browser_name),
     ]
 
 
@@ -569,3 +570,32 @@ async def test_runtime_identity_rotation_checks_lease_before_replacing_old_runti
 
     assert old.browser_name in engine.browsers
     assert old.gateway_name in engine.gateways
+
+
+
+@pytest.mark.asyncio
+async def test_runtime_rolls_back_if_capability_expires_during_readiness():
+    now = [1000.0]
+
+    class SlowBrowserEngine(FakeEngine):
+        async def wait_browser_ready(self, name):
+            await super().wait_browser_ready(name)
+            now[0] = 1901.0
+
+    engine = SlowBrowserEngine()
+    orchestrator = make_orchestrator(engine, lambda: now[0])
+    with pytest.raises(ShadeRuntimeError, match="expired during runtime provisioning"):
+        await orchestrator.start("short-lived-capability", 1900.0)
+    assert engine.browsers == {}
+    assert engine.gateways == {}
+    assert engine.networks == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expiry", [float("nan"), float("inf"), float("-inf")])
+async def test_runtime_rejects_non_finite_capability_expiry(expiry):
+    engine = FakeEngine()
+    orchestrator = make_orchestrator(engine, lambda: 1000.0)
+    with pytest.raises(ShadeRuntimeError, match="already expired"):
+        await orchestrator.start("invalid-expiry", expiry)
+    assert engine.networks == {}
