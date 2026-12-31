@@ -320,3 +320,33 @@ async def test_controller_browser_call_fails_closed_when_session_lease_is_lost()
 
     with pytest.raises(ShadeControllerError, match="browser operation unavailable"):
         await controller.browser_tabs("active-token")
+
+
+@pytest.mark.asyncio
+async def test_controller_create_revokes_capability_and_preserves_task_cancellation():
+    import asyncio
+
+    class CancelledOrchestrator(FakeOrchestrator):
+        async def start(self, token, expires_at, *, assert_owned=None):
+            raise asyncio.CancelledError
+
+    broker = FakeBroker()
+    with pytest.raises(asyncio.CancelledError):
+        await ShadeSessionController(broker, CancelledOrchestrator()).create()
+    assert broker.revoked == ["new-token"]
+
+
+@pytest.mark.asyncio
+async def test_controller_identity_rotation_revokes_new_capability_on_cancellation():
+    import asyncio
+
+    class CancelledOrchestrator(FakeOrchestrator):
+        async def replace_identity(self, old_token, new_token, expires_at, *, assert_owned=None):
+            raise asyncio.CancelledError
+
+    broker = FakeBroker()
+    with pytest.raises(asyncio.CancelledError):
+        await ShadeSessionController(broker, CancelledOrchestrator()).replace_identity(
+            "old-token"
+        )
+    assert broker.revoked == ["new-token"]
