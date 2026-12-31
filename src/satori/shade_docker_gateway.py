@@ -992,10 +992,6 @@ def create_shade_docker_gateway_app(
                         timeout=_remaining_operation_time(operation_deadline),
                     )
                     data = inspected.json() if inspected.status_code == 200 else None
-                    labels = (
-                        data.get("Config", {}).get("Labels")
-                        if isinstance(data, dict) else None
-                    )
                 except Exception as exc:
                     raise HTTPException(503, "Docker resource ownership check failed") from exc
                 if not _container_matches_session_policy(
