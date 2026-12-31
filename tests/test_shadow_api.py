@@ -7,7 +7,12 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from satori.shade_control_client import ShadeControlClientError, ShadeControlSession
-from satori.shadow_api import COOKIE_NAME, COOKIE_PATH, create_shade_router
+from satori.shadow_api import (
+    COOKIE_NAME,
+    COOKIE_PATH,
+    LEGACY_COOKIE_NAME,
+    create_shade_router,
+)
 from satori.shadow_redis import ShadowSession, ShadowSessionError
 
 
@@ -226,3 +231,19 @@ def test_identity_replacement_clears_cookie_when_controller_rejects_expired_capa
     assert response.status_code == 401
     assert "max-age=0" in response.headers["set-cookie"].lower()
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_legacy_satory_cookie_is_migrated_to_satori_cookie():
+    token = "legacy-capability-" + "x" * 32
+    broker = FakeBroker(valid_tokens={token})
+    client = make_client(broker=broker)
+    client.cookies.set(
+        LEGACY_COOKIE_NAME, token, path=COOKIE_PATH, secure=True
+    )
+
+    response = client.get("/api/v1/shade/session")
+
+    assert response.status_code == 200
+    cookies = response.headers.get_list("set-cookie")
+    assert any(COOKIE_NAME in cookie and "max-age=900" in cookie for cookie in cookies)
+    assert any(LEGACY_COOKIE_NAME in cookie and "max-age=0" in cookie for cookie in cookies)
