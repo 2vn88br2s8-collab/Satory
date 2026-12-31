@@ -24,15 +24,15 @@ $COMPOSE up -d db redis
 echo "Waiting for database and Redis health..."
 attempt=0
 while [ "$attempt" -lt 60 ]; do
-  db_state=$($COMPOSE ps --format json db 2>/dev/null | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0].get("Health", "") if rows else "")' 2>/dev/null || true)
-  redis_state=$($COMPOSE ps --format json redis 2>/dev/null | python -c 'import json,sys; rows=json.load(sys.stdin); print(rows[0].get("Health", "") if rows else "")' 2>/dev/null || true)
-  if [ "$db_state" = healthy ] && [ "$redis_state" = healthy ]; then
+  if $COMPOSE exec -T db pg_isready >/dev/null 2>&1 &&
+     [ "$($COMPOSE exec -T redis redis-cli ping 2>/dev/null || true)" = "PONG" ]; then
     break
   fi
   attempt=$((attempt + 1))
   sleep 2
 done
-if [ "$db_state" != healthy ] || [ "$redis_state" != healthy ]; then
+if ! $COMPOSE exec -T db pg_isready >/dev/null 2>&1 ||
+   [ "$($COMPOSE exec -T redis redis-cli ping 2>/dev/null || true)" != "PONG" ]; then
   $COMPOSE ps
   $COMPOSE logs --tail=100 db redis
   echo "Database or Redis did not become healthy." >&2
