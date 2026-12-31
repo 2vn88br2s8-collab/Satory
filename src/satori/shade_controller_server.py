@@ -57,6 +57,9 @@ def create_shade_controller_app(
             config.shade_docker_gateway_secret.get_secret_value()
             if config.shade_docker_gateway_secret else None
         ),
+        gateway_ca_file=config.shade_docker_gateway_ca_file,
+        gateway_client_cert_file=config.shade_docker_gateway_client_cert_file,
+        gateway_client_key_file=config.shade_docker_gateway_client_key_file,
     )
     orchestrator = ShadeSessionOrchestrator(
         docker_engine,
