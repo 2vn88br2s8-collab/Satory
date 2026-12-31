@@ -125,9 +125,9 @@ class ShadeDockerEngine:
         except (AttributeError, ValueError) as exc:
             raise DockerEngineError("Docker Engine returned an invalid container identity") from exc
         if (
-                not isinstance(container_id, str)
-                or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
-            ):
+            not isinstance(container_id, str)
+            or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
+        ):
             raise DockerEngineError("Docker Engine returned an invalid container identity")
         return container_id
 
@@ -452,7 +452,9 @@ class ShadeDockerEngine:
                 not isinstance(container_id, str)
                 or not re.fullmatch(r"[0-9a-f]{12,64}", container_id)
             ):
-                raise DockerEngineError("Docker Engine inventory contains an invalid managed container ID")
+                raise DockerEngineError(
+                    "Docker Engine inventory contains an invalid managed container ID"
+                )
             item = grouped.get(digest)
             if item is None:
                 item = {
@@ -465,10 +467,14 @@ class ShadeDockerEngine:
                     "browser_running": False,
                 }
             elif item["expires_at"] != expires_at:
-                raise DockerEngineError("Docker Engine inventory contains inconsistent managed container expiry")
+                raise DockerEngineError(
+                    "Docker Engine inventory contains inconsistent managed container expiry"
+                )
             identity_key = "gateway_name" if kind == "gateway" else "browser_name"
             if item[identity_key]:
-                raise DockerEngineError("Docker Engine inventory contains a duplicate managed container identity")
+                raise DockerEngineError(
+                    "Docker Engine inventory contains a duplicate managed container identity"
+                )
             grouped.setdefault(digest, item)
             item[identity_key] = name
             item["gateway_id" if kind == "gateway" else "browser_id"] = container_id
@@ -552,13 +558,19 @@ class ShadeDockerEngine:
             if not math.isfinite(expires_at) or expires_at <= 0:
                 continue
             network_id = row.get("Id")
-            if not isinstance(network_id, str) or not re.fullmatch(r"[0-9a-f]{12,64}", network_id):
+            if (
+                not isinstance(network_id, str)
+                or not re.fullmatch(r"[0-9a-f]{12,64}", network_id)
+            ):
                 continue
             previous = identities.get(digest)
             if previous is not None:
                 previous_expiry, previous_kinds = previous
                 if previous_expiry != expires_at or kind in previous_kinds:
-                    raise DockerEngineError("Docker Engine inventory contains duplicate or inconsistent managed network identity")
+                    raise DockerEngineError(
+                        "Docker Engine inventory contains duplicate or inconsistent "
+                        "managed network identity"
+                    )
                 previous_kinds.add(kind)
             else:
                 identities[digest] = (expires_at, {kind})
