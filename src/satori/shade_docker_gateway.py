@@ -269,9 +269,6 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         raise HTTPException(400, "Invalid Docker target")
     if path.startswith("/v1.") or path.startswith("/_"):
         raise HTTPException(403, "Unversioned or caller-versioned Docker routes are blocked")
-    if re.search(r"/(exec|attach)(/|$)", path):
-        # Hijacked Docker streams need a dedicated bidirectional stream bridge.
-        raise HTTPException(501, "Docker hijacked streams are not supported by this gateway")
     if path == "/networks/create":
         allowed = method == "POST"
     elif path == "/networks":
@@ -326,6 +323,10 @@ def _safe_engine_target(method: str, raw_path: str) -> str:
         raise HTTPException(400, "Docker query parameter is not allowed")
     if len(pairs) > 16:
         raise HTTPException(400, "Too many Docker query parameters")
+    if path.endswith("/archive"):
+        archive_paths = [value for key, value in pairs if key == "path"]
+        if archive_paths != ["/run/shade"]:
+            raise HTTPException(403, "Docker archive access is restricted to Shade tmpfs")
     return path + (("?" + urlencode(pairs, doseq=True)) if pairs else "")
 
 
