@@ -234,7 +234,7 @@ async def test_close_tab_rejects_untrusted_browser_debug_endpoint(monkeypatch):
 @pytest.mark.parametrize(
     ("encoded", "expected_status"),
     [
-        ("\/9j/2Q==", 200),
+        ("/9j/2Q==", 200),
         ("bm90LWEtanBlZw==", 502),
         ("%%%invalid%%%", 502),
     ],
