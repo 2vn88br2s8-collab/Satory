@@ -11,6 +11,7 @@ Set these values in the uncommitted deployment environment:
 - `SATORI_SHADE_RUNTIME_GATEWAY_IMAGE`: immutable Tor image reference ending in `@sha256:<64 lowercase hex characters>`.
 - `SATORI_SHADE_GATEWAY_SECRET`: independently generated random secret of at least 32 characters. It is shared by the controller and Docker gateway only.
 - `SATORI_SHADE_CONTROL_SECRET`: separate random secret shared by the public API and Shade controller.
+- `SATORI_REDIS_PASSWORD`: unique Redis password (at least 32 random characters); production Compose enables Redis authentication and uses `appendfsync always` with `noeviction`.
 
 The TLS directory must contain:
 
@@ -47,7 +48,7 @@ docker compose \
   --profile shade up -d
 ```
 
-The gateway refuses to start in production without mTLS and SHA-256 digest-pinned browser/Tor images. The controller uses HTTPS with a client certificate; the Docker socket remains mounted only in the gateway service. Keep exactly one Shade controller replica until durable fencing authority and failover have been independently verified.
+The gateway refuses to start in production without mTLS and SHA-256 digest-pinned browser/Tor images. Production Redis requires `SATORI_REDIS_PASSWORD`; the gateway and controller use authenticated Redis URLs, and Redis uses AOF `appendfsync always` plus `noeviction`. The controller uses HTTPS with a client certificate; the Docker socket remains mounted only in the gateway service. Keep exactly one Shade controller replica until durable fencing authority and failover have been independently verified.
 
 ## Verification limits
 
