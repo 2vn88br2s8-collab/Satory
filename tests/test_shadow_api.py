@@ -107,7 +107,7 @@ def test_create_session_uses_private_controller_and_secure_cookie():
 def test_session_status_uses_redis_validation_and_does_not_cache():
     broker = FakeBroker(valid_tokens={"valid-" + "x" * 32})
     client = make_client(broker=broker)
-    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH, secure=True)
+    client.cookies.set(COOKIE_NAME, "valid-" + "x" * 32, path=COOKIE_PATH)
 
     response = client.get("/api/v1/shade/session")
 
