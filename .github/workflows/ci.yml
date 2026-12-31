@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/reintegrate-global-statistics]
   pull_request:
   workflow_dispatch:
 
