@@ -838,3 +838,78 @@ async def test_tmpfs_secret_upload_rejects_invalid_secret_bytes(engine, secret):
             mode=0o400, uid=10001, gid=10001,
         )
     assert engine._client.uploads == []
+
+
+@pytest.mark.asyncio
+async def test_docker_mutation_waits_for_inflight_request_before_propagating_cancellation(engine):
+    import asyncio
+
+    class DelayedClient(FakeClient):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+            self.completed = 0
+
+        async def request(self, method, path, json=None, content=None, headers=None):
+            self.calls.append((method, path, json))
+            self.started.set()
+            await self.release.wait()
+            self.completed += 1
+            return FakeResponse(201, {"Id": "a" * 64})
+
+    client = DelayedClient()
+    engine._client = client
+    first = asyncio.create_task(
+        engine.create_network("shade-first", "172.30.1.0/28", {}, internal=True)
+    )
+    await asyncio.wait_for(client.started.wait(), timeout=1)
+    first.cancel()
+    await asyncio.sleep(0)
+    assert not first.done()
+
+    second = asyncio.create_task(
+        engine.create_network("shade-second", "172.30.2.0/28", {}, internal=True)
+    )
+    await asyncio.sleep(0)
+    assert len(client.calls) == 1
+
+    client.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    await asyncio.wait_for(second, timeout=1)
+
+    assert client.completed == 2
+    assert [call[2]["Name"] for call in client.calls] == [
+        "shade-first", "shade-second"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_docker_mutation_lock_serializes_concurrent_engine_writes(engine):
+    import asyncio
+
+    class TrackingClient(FakeClient):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self.active = 0
+            self.max_active = 0
+
+        async def request(self, method, path, json=None, content=None, headers=None):
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+            self.calls.append((method, path, json))
+            await asyncio.sleep(0)
+            self.active -= 1
+            return FakeResponse(201, {"Id": "a" * 64})
+
+    client = TrackingClient()
+    engine._client = client
+    await asyncio.gather(
+        engine.create_network("shade-one", "172.30.1.0/28", {}, internal=True),
+        engine.create_network("shade-two", "172.30.2.0/28", {}, internal=True),
+        engine.create_network("shade-three", "172.30.3.0/28", {}, internal=True),
+    )
+
+    assert client.max_active == 1
+    assert len(client.calls) == 3
