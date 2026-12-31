@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -222,7 +224,7 @@ async def test_control_client_forwards_browser_operations_with_capability_in_bod
         for call in calls:
             assert token not in str(call.url)
             assert call.headers["authorization"] == "Bearer " + "s" * 48
-            assert call.json()["capability"] == token
+            assert json.loads(call.read().decode())["capability"] == token
     finally:
         await client.aclose()
 
