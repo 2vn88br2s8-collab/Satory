@@ -43,6 +43,8 @@ class FakeClient:
             return FakeResponse(204, {})
         if method == "POST" and "/containers/create?" in path:
             return FakeResponse(201, {"Id": "a" * 64})
+        if method == "POST" and path.endswith("/networks/create"):
+            return FakeResponse(201, {"Id": "b" * 64})
         return FakeResponse(200, {})
 
     async def aclose(self):
