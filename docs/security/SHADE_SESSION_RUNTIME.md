@@ -336,3 +336,14 @@ operations still do not enforce fencing tokens individually.
 - Streaming implementation and tests: `07547d25dea34458b93342c41ba772519f993abb`, `da3d855bd42e61f2ed0ee2f6d3d5ef45756443a1`, `9905569fb3ea641e6c3225d1c89098493bcb4adf`, `241649b25778a09cfc9ae3e9d95f287faef3a597`.
 
 - Follow-up implementation: `07547d25dea34458b93342c41ba772519f993abb`; streaming-client test adaptation: `da3d855bd42e61f2ed0ee2f6d3d5ef45756443a1`.
+
+
+## Tor bridge-file loading hardening — 31 December 2026
+
+- The Tor entrypoint opens `/run/shade/bridges` with `O_NOFOLLOW` and validates the opened descriptor using `fstat`: it must be a regular file, root-owned, not group/world writable, and at most 8 KiB.
+- Reads are bounded to 8 KiB plus one detection byte. Invalid ASCII, symlinks, unexpected paths, unsafe ownership/mode, and oversized files fail closed.
+- Cleanup is constrained to the fixed `/run/shade/bridges` path; an environment override cannot cause an unrelated file to be unlinked.
+- The gateway `/run/shade` tmpfs directory is no longer world-writable (mode `0755`); the injected bridge file remains root-owned and read-only.
+- Regression assertions cover no-follow loading, descriptor validation, the size cap, fixed-path cleanup and tmpfs mode.
+- Commits: 7d88baa552c6c565fbe8c42f78080a96ecd6ccf8, c7d8a3ef6f1f0771ba8e11c575c6b24d238e1756, c03a00be659693f6d727c53bde68bcfad065a5bd, 751f7f1276bb5e8bdd44c5cb4bc8fe66471d84f7, 1ccf4de10628d32ddc87f5646e04f11d09ef65e4, 9dbf9ad80ffd93c307022c188fd399dcb26b07e8.
+- CI run #1250 was pending at the latest check; no test pass is claimed.
