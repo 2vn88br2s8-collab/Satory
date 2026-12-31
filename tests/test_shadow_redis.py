@@ -125,26 +125,23 @@ class FakeLeaseRedis:
         self.counter = 0
         self.acquired = acquired
 
-    def set(self, key, value, *, nx, px):
-        self.calls.append(("set", key, nx, px))
-        if not self.acquired or key in self.values:
-            return None
-        self.values[key] = value
-        return True
-
-    def incr(self, key):
-        self.counter += 1
-        self.values[key] = self.counter
-        return self.counter
-
-    def eval(self, script, count, key, token, *args):
-        self.calls.append(("eval", key, token))
+    def eval(self, script, count, *args):
+        self.calls.append(("eval", script, *args))
+        if "redis.call('EXISTS'" in script:
+            key, fence_key, token, ttl = args
+            if not self.acquired or key in self.values:
+                return [0, 0]
+            self.counter += 1
+            self.values[fence_key] = self.counter
+            self.values[key] = f"{token}:{self.counter}"
+            return [1, self.counter]
+        key, lease_value, *rest = args
         if "PEXPIRE" in script:
-            return int(self.values.get(key) == token)
-        if "return 1" in script:
-            return int(self.values.get(key) == token)
+            return int(self.values.get(key) == lease_value)
+        if "PTTL" in script:
+            return int(self.values.get(key) == lease_value)
         if "redis.call('DEL'" in script:
-            if self.values.get(key) != token:
+            if self.values.get(key) != lease_value:
                 return 0
             del self.values[key]
             return 1
@@ -227,33 +224,27 @@ def test_redis_shadow_session_lease_is_scoped_to_capability_digest(monkeypatch):
         "satory:shadow:test:sessions:v1:session:"
         + sha256(b"opaque-session-capability").hexdigest()
     )
-    # Fencing generations use one shared counter; no permanent per-session key.
-    assert lease._fence_key == "satory:shadow:test:sessions:v1:controller-lease:fence"
+    # Session operations use an independent fencing domain.
+    assert lease._fence_key == (
+        "satory:shadow:test:sessions:v1:session:"
+        + sha256(b"opaque-session-capability").hexdigest() + ":fence"
+    )
 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("cancel_during", ["set", "incr"])
-async def test_controller_lease_cancellation_during_acquisition_releases_owned_key(
-    cancel_during,
-):
+async def test_controller_lease_cancellation_during_atomic_acquisition():
     from satori.shadow_redis import RedisShadeControllerLease
 
     entered = threading.Event()
     resume = threading.Event()
 
     class BlockingRedis(FakeLeaseRedis):
-        def set(self, key, value, *, nx, px):
-            if cancel_during == "set":
+        def eval(self, script, count, *args):
+            if "redis.call('EXISTS'" in script:
                 entered.set()
                 assert resume.wait(timeout=2)
-            return super().set(key, value, nx=nx, px=px)
-
-        def incr(self, key):
-            if cancel_during == "incr":
-                entered.set()
-                assert resume.wait(timeout=2)
-            return super().incr(key)
+            return super().eval(script, count, *args)
 
     client = BlockingRedis()
     lease = RedisShadeControllerLease(client, "shade:controller", ttl_ms=30_000)
