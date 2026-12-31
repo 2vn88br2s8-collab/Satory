@@ -191,8 +191,12 @@ async def main() -> None:
     if network.version != 4 or not network.is_private or network.prefixlen != 28:
         raise SystemExit("SHADE_SESSION_CIDR must be a private IPv4 /28 session network")
 
+    torrc_path = os.environ.get("SHADE_TORRC_PATH", "/etc/tor/torrc")
+    if not torrc_path.startswith("/"):
+        raise SystemExit("SHADE_TORRC_PATH must be an absolute path")
+
     tor = await asyncio.create_subprocess_exec(
-        "tor", "-f", "/etc/tor/torrc",
+        "tor", "-f", torrc_path,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
     )
