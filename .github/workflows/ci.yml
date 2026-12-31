@@ -101,7 +101,14 @@ jobs:
             fi
             sleep 2
           done
-          docker exec shade-browser-ci python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"
+          if ! docker exec shade-browser-ci python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"; then
+            echo "::group::Shade browser container diagnostics"
+            docker logs --tail 200 shade-browser-ci || true
+            docker inspect shade-browser-ci --format '{{json .State}}' || true
+            docker inspect shade-browser-ci --format '{{json .Mounts}}' || true
+            echo "::endgroup::"
+            exit 1
+          fi
           docker cp scripts/verify-shade-egress.py shade-browser-ci:/tmp/verify-shade-egress.py
           docker exec shade-browser-ci python /tmp/verify-shade-egress.py
       - name: Clean up Shade integration containers
