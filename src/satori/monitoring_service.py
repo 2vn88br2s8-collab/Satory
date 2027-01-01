@@ -12,12 +12,10 @@ import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Callable
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import text
-
-from satori.core.config import get_settings
 
 logger = logging.getLogger("satori.monitoring")
 
@@ -35,7 +33,7 @@ def configure_structured_logging(level: int = logging.INFO) -> None:
 class _JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "msg": record.getMessage(),
@@ -135,11 +133,23 @@ class MonitoringEngine:
             elif query_kind == "source_health":
                 candidates = self._eval_source_health(query_spec)
             else:
-                logger.warning("unknown query_kind", extra={"rule_id": rule_id, "query_kind": query_kind})
+                logger.warning(
+                    "unknown query_kind",
+                    extra={"rule_id": rule_id, "query_kind": query_kind},
+                )
         except Exception as exc:  # fail-closed
-            logger.exception("rule evaluation failed", extra={"rule_id": rule_id, "error": str(exc)})
-            metric_inc("monitoring_rule_errors_total", labels={"rule_id": rule_id, "kind": query_kind})
-        metric_inc("monitoring_rule_evaluations_total", labels={"rule_id": rule_id, "kind": query_kind})
+            logger.exception(
+                "rule evaluation failed",
+                extra={"rule_id": rule_id, "error": str(exc)},
+            )
+            metric_inc(
+                "monitoring_rule_errors_total",
+                labels={"rule_id": rule_id, "kind": query_kind},
+            )
+        metric_inc(
+            "monitoring_rule_evaluations_total",
+            labels={"rule_id": rule_id, "kind": query_kind},
+        )
         metric_gauge("monitoring_rule_last_evaluation", time.time(), labels={"rule_id": rule_id})
         return candidates[:5]
 
@@ -159,7 +169,11 @@ class MonitoringEngine:
             {"window": window_minutes},
         ).scalar_one()
         cnt = int(row or 0)
-        metric_gauge("monitoring_news_volume_count", float(cnt), labels={"window_minutes": str(window_minutes)})
+        metric_gauge(
+            "monitoring_news_volume_count",
+            float(cnt),
+            labels={"window_minutes": str(window_minutes)},
+        )
         if cnt > threshold:
             return [AlertCandidate(
                 severity="medium",

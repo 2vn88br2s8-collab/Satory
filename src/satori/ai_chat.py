@@ -100,24 +100,5 @@ async def ai_chat(
     ).model_dump()
 
 
-@router.get("/providers", tags=["ai"])
-def list_ai_providers(
-    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
-) -> dict[str, Any]:
-    """List configured AI providers (metadata only, no credentials)."""
-    _require_active_user(request)
-
-    providers = []
-    for provider_id in _settings.ai_providers:
-        providers.append(
-            {
-                "provider_id": provider_id,
-                "enabled": True,
-                "requires_credentials": True,
-            }
-        )
-
-    return {
-        "providers": providers,
-        "zero_cost": _settings.ai_zero_cost,
-    }
+# AI providers catalog is served by main.app (/api/v1/ai/providers) using
+# AIProviderRegistry; this module keeps only the chat endpoint.

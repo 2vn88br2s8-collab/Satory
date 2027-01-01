@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -19,7 +19,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 
 from satori.auth import AuthenticatedRequest, get_request_context
-from satori.monitoring_service import MonitoringEngine, configure_structured_logging, metric_gauge, metric_inc, metrics
+from satori.monitoring_service import (
+    MonitoringEngine,
+    configure_structured_logging,
+    metric_gauge,
+    metric_inc,
+    metrics,
+)
 from satori.schemas import AlertResolve, MonitoringRuleCreate
 
 configure_structured_logging()
@@ -197,7 +203,7 @@ def evaluate_monitoring_rule(
     )
 
     created_alerts = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for candidate in candidates:
         row = request.connection.execute(
             text(
@@ -352,7 +358,10 @@ def resolve_alert(
 ) -> dict[str, Any]:
     """Resolve (dismiss) an alert — human action only."""
     _require_active_user(request)
-    metric_inc("monitoring_alerts_resolved_total", labels={"workspace_id": str(request.workspace_id)})
+    metric_inc(
+        "monitoring_alerts_resolved_total",
+        labels={"workspace_id": str(request.workspace_id)},
+    )
 
     alert = request.connection.execute(
         text(
@@ -396,7 +405,7 @@ def resolve_alert(
         ),
         {
             "alert_id": alert_id,
-            "now": datetime.now(timezone.utc),
+            "now": datetime.now(UTC),
             "resolved_by": request.user_id,
             "resolution_note": resolution_note,
         },
@@ -414,7 +423,7 @@ def resolve_alert(
     return {
         "alert_id": str(alert_id),
         "status": "resolved",
-        "resolved_at": datetime.now(timezone.utc).isoformat(),
+        "resolved_at": datetime.now(UTC).isoformat(),
         "resolved_by": str(request.user_id),
         "note": "Alerts are review items. Resolving an alert does not change any source data.",
     }
