@@ -15,6 +15,11 @@ import { mountMenuUX } from "./menu-ux";
 import { mountAnalyticsPanel } from "./analytics";
 import { clearNewsMap, mountNewsPanel } from "./news";
 import { mountShadeLanding } from "./shade-home";
+import { mountMonitoringPanel } from "./monitoring";
+import { mountAIChatPanel } from "./ai-chat";
+import { mountScenariosPanel } from "./scenarios-panel";
+import { mountPlanningPanel } from "./planning-panel";
+import { mountResearchPanel } from "./research-panel";
 
 type LayerId = "earthquakes" | "weather-alerts" | "industrial-sites" | "mineral-resources" | "economic-zones" | "government-institutions" | "places-and-landmarks" | "telephone-directory";
 const active: Record<LayerId, boolean> = {
@@ -48,6 +53,18 @@ app.innerHTML =
 mountCommunityPanel();
 mountMenuUX();
 mountAnalyticsPanel();
+
+// Монтируем панели функциональности (каждая в своём контейнере, не блокируют globe).
+const mountPanel = (mountFn: (root?: HTMLElement) => void): void => {
+  const wrapper = document.createElement("div");
+  document.body.appendChild(wrapper);
+  mountFn(wrapper);
+};
+mountPanel(mountMonitoringPanel);
+mountPanel(mountAIChatPanel);
+mountPanel(mountScenariosPanel);
+mountPanel(mountPlanningPanel);
+mountPanel(mountResearchPanel);
 
 const globeElement = document.querySelector<HTMLDivElement>("#globe");
 if (!globeElement) throw new Error("Globe container is missing");

@@ -1,4 +1,5 @@
-"""Monitoring and alerting API.
+"""Monitoring and alerting API with structured logging, Prometheus metrics,
+and user-defined rule evaluation.
 
 Rules are defined by the user. Change detections and alerts are review
 candidates only — the system never acts autonomously on an alert.
@@ -6,7 +7,11 @@ Alerts are fail-closed: if delivery fails, the alert remains in the
 store for manual review.
 """
 
-from datetime import datetime
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timezone
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -14,7 +19,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import text
 
 from satori.auth import AuthenticatedRequest, get_request_context
+from satori.monitoring_service import MonitoringEngine, configure_structured_logging, metric_gauge, metric_inc, metrics
 from satori.schemas import AlertResolve, MonitoringRuleCreate
+
+configure_structured_logging()
+
+_log = logging.getLogger("satori.monitoring")
 
 router = APIRouter(prefix="/api/v1/monitoring", tags=["monitoring"])
 
@@ -36,6 +46,7 @@ def list_monitoring_rules(
 ) -> dict[str, Any]:
     """List monitoring rules visible in the current workspace."""
     _require_active_user(request)
+    metric_inc("monitoring_rules_listed_total", labels={"workspace_id": str(request.workspace_id)})
     rows = request.connection.execute(
         text(
             """
@@ -98,6 +109,15 @@ def create_monitoring_rule(
 ) -> dict[str, Any]:
     """Create a new monitoring rule (user-defined)."""
     _require_active_user(request)
+    metric_inc("monitoring_rules_created_total", labels={"workspace_id": str(request.workspace_id)})
+    _log.info(
+        "monitoring rule created",
+        extra={
+            "workspace_id": str(request.workspace_id),
+            "user_id": str(request.user_id),
+            "query_kind": payload.query_kind,
+        },
+    )
 
     row = request.connection.execute(
         text(
@@ -119,10 +139,10 @@ def create_monitoring_rule(
             "workspace_id": request.workspace_id,
             "created_by": request.user_id,
             "name": payload.name.strip(),
-            "description": payload.description,
+            "description": payload.description or "",
             "query_kind": payload.query_kind,
             "query_spec": str(payload.query_spec),
-            "schedule_cron": payload.schedule_cron,
+            "schedule_cron": payload.schedule_cron or "*/15 * * * *",
         },
     ).mappings().first()
 
@@ -134,6 +154,135 @@ def create_monitoring_rule(
     }
 
 
+@router.post("/rules/{rule_id}/evaluate", tags=["monitoring"])
+def evaluate_monitoring_rule(
+    rule_id: UUID,
+    request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
+) -> dict[str, Any]:
+    """Evaluate one rule on demand and persist alert candidates (human review only)."""
+    _require_active_user(request)
+
+    rule = request.connection.execute(
+        text(
+            """
+            SELECT id, workspace_id, query_kind, query_spec, enabled
+            FROM osint.monitoring_rules
+            WHERE id = :rule_id
+            """
+        ),
+        {"rule_id": rule_id},
+    ).mappings().first()
+
+    if rule is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Monitoring rule not found",
+        )
+    if rule["workspace_id"] != request.workspace_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Rule belongs to a different workspace",
+        )
+    if not rule["enabled"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Rule is disabled",
+        )
+
+    engine = MonitoringEngine(request.connection)
+    candidates = engine.evaluate_rule(
+        rule_id=str(rule_id),
+        query_kind=rule["query_kind"],
+        query_spec=rule["query_spec"] if isinstance(rule["query_spec"], dict) else {},
+    )
+
+    created_alerts = []
+    now = datetime.now(timezone.utc)
+    for candidate in candidates:
+        row = request.connection.execute(
+            text(
+                """
+                INSERT INTO osint.alerts (
+                    rule_id, workspace_id, severity, status,
+                    detected_at, summary, evidence_refs
+                )
+                VALUES (
+                    :rule_id, :workspace_id, :severity, 'open',
+                    :detected_at, :summary, :evidence_refs
+                )
+                RETURNING id, detected_at
+                """
+            ),
+            {
+                "rule_id": rule_id,
+                "workspace_id": request.workspace_id,
+                "severity": candidate.severity,
+                "detected_at": now,
+                "summary": candidate.summary,
+                "evidence_refs": json.dumps(candidate.evidence_refs),
+            },
+        ).mappings().first()
+
+        metric_inc(
+            "monitoring_alerts_created_total",
+            labels={
+                "rule_id": str(rule_id),
+                "severity": candidate.severity,
+                "workspace_id": str(request.workspace_id),
+            },
+        )
+        _log.info(
+            "monitoring alert created",
+            extra={
+                "alert_id": str(row["id"]),
+                "rule_id": str(rule_id),
+                "workspace_id": str(request.workspace_id),
+                "severity": candidate.severity,
+            },
+        )
+
+        created_alerts.append(
+            {
+                "alert_id": str(row["id"]),
+                "severity": candidate.severity,
+                "summary": candidate.summary,
+                "detected_at": row["detected_at"].isoformat(),
+            }
+        )
+
+    # update last_run_at
+    request.connection.execute(
+        text(
+            """
+            UPDATE osint.monitoring_rules
+            SET last_run_at = :now, updated_at = :now
+            WHERE id = :rule_id
+            """
+        ),
+        {"now": now, "rule_id": rule_id},
+    )
+
+    metric_gauge(
+        "monitoring_rule_last_evaluation",
+        now.timestamp(),
+        labels={"rule_id": str(rule_id)},
+    )
+
+    return {
+        "rule_id": str(rule_id),
+        "evaluated_at": now.isoformat(),
+        "alerts_created": len(created_alerts),
+        "alerts": created_alerts,
+        "note": "Alerts are review candidates. A human must review and resolve them.",
+    }
+
+
+@router.get("/metrics", tags=["monitoring"])
+def monitoring_metrics() -> dict[str, str]:
+    """Expose Prometheus-compatible metrics text."""
+    return {"content_type": "text/plain; version=0.0.4", "body": metrics().render()}
+
+
 @router.get("/alerts", tags=["monitoring"])
 def list_alerts(
     request: Annotated[AuthenticatedRequest, Depends(get_request_context)],
@@ -142,6 +291,7 @@ def list_alerts(
 ) -> dict[str, Any]:
     """List alerts visible in the current workspace."""
     _require_active_user(request)
+    metric_inc("monitoring_alerts_listed_total", labels={"workspace_id": str(request.workspace_id)})
     rows = request.connection.execute(
         text(
             """
@@ -202,6 +352,7 @@ def resolve_alert(
 ) -> dict[str, Any]:
     """Resolve (dismiss) an alert — human action only."""
     _require_active_user(request)
+    metric_inc("monitoring_alerts_resolved_total", labels={"workspace_id": str(request.workspace_id)})
 
     alert = request.connection.execute(
         text(
@@ -245,16 +396,25 @@ def resolve_alert(
         ),
         {
             "alert_id": alert_id,
-            "now": datetime.utcnow(),
+            "now": datetime.now(timezone.utc),
             "resolved_by": request.user_id,
             "resolution_note": resolution_note,
+        },
+    )
+
+    _log.info(
+        "monitoring alert resolved",
+        extra={
+            "alert_id": str(alert_id),
+            "workspace_id": str(request.workspace_id),
+            "resolved_by": str(request.user_id),
         },
     )
 
     return {
         "alert_id": str(alert_id),
         "status": "resolved",
-        "resolved_at": datetime.utcnow().isoformat(),
+        "resolved_at": datetime.now(timezone.utc).isoformat(),
         "resolved_by": str(request.user_id),
         "note": "Alerts are review items. Resolving an alert does not change any source data.",
     }
