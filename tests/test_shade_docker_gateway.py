@@ -871,7 +871,10 @@ def test_gateway_requires_tor_firewall_cidr_to_match_actual_session_network():
         "Attachable": False,
         "EnableIPv6": False,
         "Labels": labels,
-        "IPAM": {"Config": [{"Subnet": "172.30.0.0/28", "Gateway": "172.30.0.1"}]},
+        "IPAM": {
+            "Driver": "default",
+            "Config": [{"Subnet": "172.30.0.0/28", "Gateway": "172.30.0.1"}],
+        },
     }
     assert _gateway_cidr_matches_session_network(
         payload, network, session_digest=digest
