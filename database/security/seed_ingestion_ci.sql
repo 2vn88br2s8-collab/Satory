@@ -1,7 +1,7 @@
 INSERT INTO osint.sources (id, name, source_type, status)
 VALUES (
     '00000000-0000-4000-8000-000000000100',
-    'Satory CI RSS integration source',
+    'Satori CI RSS integration source',
     'news',
     'active'
 )
@@ -39,7 +39,7 @@ VALUES (
 INSERT INTO osint.sources (id, name, source_type, status)
 VALUES (
     '00000000-0000-4000-8000-000000000110',
-    'Satory CI unreviewed source',
+    'Satori CI unreviewed source',
     'news',
     'active'
 )
@@ -63,7 +63,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO osint.sources (id, name, source_type, status)
 VALUES (
     '00000000-0000-4000-8000-000000000120',
-    'Satory CI approved article source',
+    'Satori CI approved article source',
     'news',
     'active'
 )
@@ -121,7 +121,7 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO osint.sources (id, name, source_type, status)
 VALUES (
     '00000000-0000-4000-8000-000000000140',
-    'Satory CI GeoJSON map source',
+    'Satori CI GeoJSON map source',
     'news',
     'active'
 )

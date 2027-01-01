@@ -1,4 +1,4 @@
-"""Create the initial Satory PostgreSQL schema.
+"""Create the initial Satori PostgreSQL schema.
 
 Revision ID: 0001_initial_schema
 Revises:
@@ -27,5 +27,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     raise RuntimeError(
         "The initial schema is a forward-only baseline. Restore a database backup "
-        "instead of automatically dropping the Satory schema."
+        "instead of automatically dropping the Satori schema."
     )

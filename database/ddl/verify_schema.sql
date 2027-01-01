@@ -80,7 +80,7 @@ BEGIN
         RAISE EXCEPTION 'Application role lacks AI credential management privileges';
     END IF;
 
-    RAISE NOTICE 'Satory schema check passed: % tables; required extensions present.', table_count;
+    RAISE NOTICE 'Satori schema check passed: % tables; required extensions present.', table_count;
 END
 $$;
 

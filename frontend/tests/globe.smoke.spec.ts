@@ -45,7 +45,7 @@ test("regional OSM layers enforce zoom bounds and can be disabled cleanly", asyn
   }
 });
 
-test("OSM map requests use the authenticated Satory API, not public Overpass", async ({ page }) => {
+test("OSM map requests use the authenticated Satori API, not public Overpass", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createSatoryMapRequest } = await import("/src/satory-map.ts");

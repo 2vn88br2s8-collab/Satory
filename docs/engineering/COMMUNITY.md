@@ -22,7 +22,7 @@ Migration `0016_community_moderation_audit` adds an append-only moderation audit
 - New posts/comments remain pending and do not appear publicly until approved.
 
 ## Platform-admin moderation API
-Moderator endpoints require both a verified OIDC-backed Satory identity and membership in the explicit `SATORY_PLATFORM_ADMIN_USER_IDS` UUID allowlist. Workspace owner/admin roles and model/provider claims never grant platform-admin access. The allowlist is empty by default.
+Moderator endpoints require both a verified OIDC-backed Satori identity and membership in the explicit `SATORY_PLATFORM_ADMIN_USER_IDS` UUID allowlist. Workspace owner/admin roles and model/provider claims never grant platform-admin access. The allowlist is empty by default.
 
 Queues:
 - `GET /api/v1/community/moderation/posts` — pending/visible/hidden/removed posts and comments.
@@ -39,7 +39,7 @@ Every successful action and state transition is recorded in `osint.community_mod
 ## Required configuration
 - `SATORY_COMMUNITY_SESSION_SECRET`: at least 32 characters.
 - `SATORY_REDIS_URL`: shared Redis service.
-- `SATORY_PLATFORM_ADMIN_USER_IDS`: JSON array of verified, provisioned Satory user UUIDs. Keep `[]` until the owner's and Irisha's identities have been confirmed.
+- `SATORY_PLATFORM_ADMIN_USER_IDS`: JSON array of verified, provisioned Satori user UUIDs. Keep `[]` until the owner's and Irisha's identities have been confirmed.
 
 ## Frontend
 

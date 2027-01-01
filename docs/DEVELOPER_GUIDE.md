@@ -44,7 +44,7 @@ Satori — платформа для глобальной аналитики и 
 ```bash
 # Клонировать репозиторий
 git clone <repository-url>
-cd Satory
+cd Satori
 
 # Скопировать шаблон окружения
 cp .env.example .env
