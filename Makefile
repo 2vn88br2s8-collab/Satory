@@ -1,7 +1,10 @@
-.PHONY: up down logs db-init test lint backup restore deploy-prod verify-prod monitor-prod
+.PHONY: up down logs db-init test lint backup restore deploy-prod verify-prod monitor-prod seed-dev
 
 up:
 	docker compose up -d --build
+
+seed-dev:
+	sh scripts/seed-dev.sh
 
 down:
 	docker compose down

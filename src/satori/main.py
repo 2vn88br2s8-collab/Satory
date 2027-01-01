@@ -12,6 +12,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from satori.ai_chat import router as ai_chat_router
 from satori.ai_credentials import AICredentialInput, AICredentialVault, CredentialVaultError
 from satori.ai_gateway import AIProviderRegistry
 from satori.auth import AuthenticatedRequest, get_request_context
@@ -22,10 +23,14 @@ from satori.factcheck_api import router as factcheck_router
 from satori.ingestion.embeddings import HttpEmbeddingProvider
 from satori.ingestion.models import SourceFetchError
 from satori.map import PostgresMapService
+from satori.monitoring import router as monitoring_router
 from satori.news_api import router as news_router
 from satori.overpass import OverpassService, RedisOverpassResponseCache
+from satori.planning import router as planning_router
 from satori.rate_limit import SlidingWindowRateLimiter
 from satori.redis_rate_limit import RedisSlidingWindowRateLimiter
+from satori.research import router as research_router
+from satori.scenarios import router as scenarios_router
 from satori.search import BGE_M3_MODEL_KEY, PostgresSearchService
 from satori.shade_control_client import ShadeControlClient, ShadeControlClientError
 from satori.shadow_api import create_shade_router
@@ -72,6 +77,11 @@ app = FastAPI(
 app.include_router(community_router)
 app.include_router(news_router)
 app.include_router(factcheck_router)
+app.include_router(scenarios_router)
+app.include_router(planning_router)
+app.include_router(research_router)
+app.include_router(monitoring_router)
+app.include_router(ai_chat_router)
 if shadow_session_broker is not None and shade_control_client is not None:
     app.include_router(
         create_shade_router(
