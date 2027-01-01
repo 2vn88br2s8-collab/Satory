@@ -97,9 +97,9 @@ export function mountMenuUX(): void {
   mobileToggle.type = "button";
   mobileToggle.className = "menu-mobile-toggle";
   mobileToggle.textContent = "Слои";
-  mobileToggle.setAttribute("aria-controls", "satory-sidebar");
+  mobileToggle.setAttribute("aria-controls", "satori-sidebar");
   mobileToggle.setAttribute("aria-expanded", "false");
-  sidebar.id = "satory-sidebar";
+  sidebar.id = "satori-sidebar";
   header.insertBefore(mobileToggle, header.querySelector(".community-trigger, #sign-in"));
   const closeMobile = (): void => {
     sidebar.classList.remove("is-open");

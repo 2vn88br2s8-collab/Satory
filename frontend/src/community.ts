@@ -255,9 +255,9 @@ export function mountCommunityPanel(): void {
   panel = document.createElement("section");
   panel.className = "community-panel";
   panel.hidden = true;
-  panel.setAttribute("aria-label", "Сообщество Satory");
+  panel.setAttribute("aria-label", "Сообщество Satori");
   panel.innerHTML = `
-    <header class="community-header"><div><span class="community-kicker">SATORY / COMMUNITY</span><h2>Сообщество</h2></div>
+    <header class="community-header"><div><span class="community-kicker">SATORI / COMMUNITY</span><h2>Сообщество</h2></div>
       <button type="button" class="community-close" aria-label="Закрыть">×</button></header>
     <div class="community-tabs" role="tablist">
       <button type="button" role="tab" aria-selected="true" data-tab="board">Обсуждения</button>
@@ -279,7 +279,7 @@ export function mountCommunityPanel(): void {
         <label>Сообщение<textarea name="message" maxlength="8000" required></textarea></label>
         <button type="submit">Отправить отзыв</button>
       </form>
-      <p class="community-muted">Отзыв доступен только команде Satory. Контактные данные не требуются.</p>
+      <p class="community-muted">Отзыв доступен только команде Satori. Контактные данные не требуются.</p>
     </section>
     <section data-view="moderation" hidden><div data-moderation hidden></div></section>`;
   document.querySelector(".shell")?.append(panel);

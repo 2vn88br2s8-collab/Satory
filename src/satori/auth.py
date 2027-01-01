@@ -40,7 +40,7 @@ def require_platform_admin(
     if request.user_id not in configured.platform_admin_user_ids:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Satory platform administrator privileges are required",
+            detail="Satori platform administrator privileges are required",
         )
     return request
 
@@ -105,7 +105,7 @@ def get_request_context(
         if user_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="authenticated identity is not provisioned in Satory",
+                detail="authenticated identity is not provisioned in Satori",
             )
 
         set_rls_context(
@@ -126,7 +126,7 @@ def get_request_context(
         if user is None or user["status"] != "active":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Satory user is disabled or unavailable",
+                detail="Satori user is disabled or unavailable",
             )
 
         role = None

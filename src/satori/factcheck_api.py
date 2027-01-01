@@ -1,7 +1,7 @@
 """Read-only integration with the Google Fact Check Tools Claim Search API.
 
 Google aggregates ClaimReview records from independent fact-check publishers. Returned
-ratings are publisher-authored labels and are deliberately not converted into a Satory
+ratings are publisher-authored labels and are deliberately not converted into a Satori
 truth verdict.
 """
 
@@ -233,7 +233,7 @@ async def search_fact_checks(
     page_size: Annotated[int, Query(ge=1, le=50)] = 20,
     page_token: Annotated[str | None, Query(max_length=500)] = None,
 ) -> dict[str, Any]:
-    """Search independent ClaimReview publications; does not issue a Satory verdict."""
+    """Search independent ClaimReview publications; does not issue a Satori verdict."""
     del request  # Authentication is required; the endpoint is read-only.
     query = q.strip() if q and q.strip() else None
     site = publisher_site.strip().lower() if publisher_site else None
@@ -282,7 +282,7 @@ async def search_fact_checks(
         "verdict": None,
         "notice": (
             "Оценки принадлежат указанным фактчекинговым организациям. "
-            "Satory не объединяет их в единый вердикт; отсутствие проверки не означает "
+            "Satori не объединяет их в единый вердикт; отсутствие проверки не означает "
             "подтверждение утверждения."
         ),
     }
@@ -470,6 +470,6 @@ async def fact_checks_for_event(
         "notice": (
             "Проверки найдены по текстовому сходству с событием. Расхождение показывается "
             "только для одинакового нормализованного текста утверждения и явно "
-            "противоположных оценок разных издателей. Это не вердикт Satory."
+            "противоположных оценок разных издателей. Это не вердикт Satori."
         ),
     }

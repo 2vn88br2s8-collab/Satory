@@ -32,7 +32,7 @@ if (window.location.pathname === "/shade" || window.location.pathname === "/shad
 } else {
 
 app.innerHTML =
-  '<main class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SATORY</strong><small>GLOBAL INTELLIGENCE</small></div></div><div class="top-status"><span class="live-dot"></span> DATA PLATFORM <span class="status-muted">/ GLOBE PREVIEW</span></div><button class="auth-button" id="sign-in" type="button">Войти</button><button class="icon-button" id="home-view" aria-label="Вернуться к глобусу">◎</button></header>' +
+  '<main class="shell"><header class="topbar"><div class="brand"><span class="brand-mark">S</span><div><strong>SATORI</strong><small>GLOBAL INTELLIGENCE</small></div></div><div class="top-status"><span class="live-dot"></span> DATA PLATFORM <span class="status-muted">/ GLOBE PREVIEW</span></div><button class="auth-button" id="sign-in" type="button">Войти</button><button class="icon-button" id="home-view" aria-label="Вернуться к глобусу">◎</button></header>' +
   '<section class="workspace"><aside class="sidebar"><div class="eyebrow">GLOBAL MONITORING</div><h1>Слои планеты</h1><p class="intro">Независимые тематические слои. Источник, дата и точность данных сохраняются отдельно.</p>' +
   '<div class="section-title">ПРИРОДНЫЕ ЯВЛЕНИЯ</div>' +
   '<label class="layer-row"><span class="layer-icon quake">⌁</span><span><b>Землетрясения</b><small>USGS · GeoJSON · Global</small></span><input type="checkbox" data-layer="earthquakes"></label>' +
@@ -108,7 +108,7 @@ async function fetchSatoryOsm(
   signal: AbortSignal,
 ): Promise<{ payload: OverpassPayload; cacheHit: boolean } | null> {
   const token = getAccessToken();
-  if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satory.");
+  if (!token) throw new Error("Для загрузки данных OpenStreetMap войдите в Satori.");
 
   const cacheKey = layer + ":" + bbox;
   const cached = overpassResponseCache.get(cacheKey);
@@ -131,15 +131,15 @@ async function fetchSatoryOsm(
     throw new Error("Сессия истекла или токен отклонён. Войдите снова.");
   }
   if (response.status === 403) {
-    throw new Error("У этой учётной записи нет доступа к Satory.");
+    throw new Error("У этой учётной записи нет доступа к Satori.");
   }
   if (!response.ok) {
-    throw new Error("Satory API: HTTP " + response.status);
+    throw new Error("Satori API: HTTP " + response.status);
   }
   const payload = await readMapPayload<OverpassPayload>(response, signal);
   if (!payload) return null;
   if (!payload || !Array.isArray(payload.elements)) {
-    throw new Error("Satory API вернул некорректный список объектов.");
+    throw new Error("Satori API вернул некорректный список объектов.");
   }
   const byteSize = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
   overpassResponseCache.set(cacheKey, payload, byteSize);
@@ -361,7 +361,7 @@ if (signInButton) {
       void clearNewsMap(viewer);
       signInButton.textContent = "Войти";
       signInButton.title = "Локальная сессия завершена";
-      status("Вы вышли из Satory на этом устройстве.");
+      status("Вы вышли из Satori на этом устройстве.");
       return;
     }
     void beginSignIn().catch((error: unknown) =>
@@ -371,7 +371,7 @@ if (signInButton) {
 void completeSignIn().then((signedIn) => {
   if (signedIn && signInButton) {
     signInButton.textContent = "Выйти";
-    signInButton.title = "Завершить локальную сессию Satory";
+    signInButton.title = "Завершить локальную сессию Satori";
   }
 }).catch((error: unknown) => {
   status("Ошибка OIDC callback: " + (error instanceof Error ? error.message : "Unknown error"), true);

@@ -197,7 +197,7 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 - Added independent Cesium toggles for industrial facilities, critical mineral resources and special economic zones.
 - Industrial facilities are fetched from Overpass for the current regional viewport (maximum 18 degrees); two public instances are tried sequentially. Ways/relations are shown at centre points.
 - USGS mineral points and World Bank SEZ points are loaded only when enabled.
-- Frontend requests are a prototype. Production should use Satory ingestion, caching, PostGIS viewport queries and provider-specific freshness/licence metadata. Browser/CORS and performance validation remain required.
+- Frontend requests are a prototype. Production should use Satori ingestion, caching, PostGIS viewport queries and provider-specific freshness/licence metadata. Browser/CORS and performance validation remain required.
 
 ## 10. Government institutions and Wikimapia-like place discovery
 
@@ -239,7 +239,7 @@ These are candidate/live map sources, not a claim of complete global coverage. P
 
 ### Individual personal phone numbers — conditional, source-gated
 
-Personal numbers are not categorically excluded from the architecture. They may be ingested only when the record is explicitly published for this type of reuse with a documented lawful basis (for example, informed opt-in consent covering Satory's directory and stated purpose, or a specific statutory/public-register disclosure rule permitting the reuse). Public accessibility alone is insufficient.
+Personal numbers are not categorically excluded from the architecture. They may be ingested only when the record is explicitly published for this type of reuse with a documented lawful basis (for example, informed opt-in consent covering Satori's directory and stated purpose, or a specific statutory/public-register disclosure rule permitting the reuse). Public accessibility alone is insufficient.
 
 | Source class | Candidate data | Admission rule |
 |---|---|---|
@@ -260,6 +260,6 @@ Official/legal references: [Ukraine Law 2297-VI, Personal Data Protection](https
 
 - Correct version selector: `+` for the latest dataflow version, yielding `/data/dataflow/{agency}/{dataflow}/+/{key}`. A current, reproducible IMF SDMX 3.0 client constructs the observation path with `version="+"`; the earlier `~` change was incorrect and has been reverted.
 - Replaced the retired legacy `IFS` CI fixture with the current `IMF.STA/CPI` dataflow and documented sample key `USA.CPI._T.IX.M`. Its dimensions are `COUNTRY`, `INDEX_TYPE`, `COICOP_1999`, `TYPE_OF_TRANSFORMATION`, and `FREQUENCY`; the CI config maps country and indicator dimensions explicitly.
-- IMF API documentation confirms SDMX 2.1/3.0 access. The current example client documents the CPI key and raw data request. These references establish request construction, not a live IMF payload received by Satory.
+- IMF API documentation confirms SDMX 2.1/3.0 access. The current example client documents the CPI key and raw data request. These references establish request construction, not a live IMF payload received by Satori.
 - References: [IMF API](https://data.imf.org/en/Resource-Pages/IMF-API); [IMF CPI data example and dimensions](https://github.com/pedrobtz/imf.data/blob/main/vignettes/getting-started.Rmd); [client request construction](https://github.com/pedrobtz/imf.data/blob/main/R/sdmx_api.R).
 - A bounded live request to the official IMF endpoint and normalization of its actual response remain required before production activation.

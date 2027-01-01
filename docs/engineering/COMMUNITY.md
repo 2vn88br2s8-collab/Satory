@@ -3,7 +3,7 @@
 Updated: 2026-12-30
 
 ## Scope
-The first data-model slice supports anonymous discussion threads and comments, reports on posts, and separate Satory product feedback (bugs, ideas, general feedback). No Satory account is required to read or submit. Anonymous tokens are stored only as SHA-256 digests; raw IP addresses are not part of the schema.
+The first data-model slice supports anonymous discussion threads and comments, reports on posts, and separate Satori product feedback (bugs, ideas, general feedback). No Satori account is required to read or submit. Anonymous tokens are stored only as SHA-256 digests; raw IP addresses are not part of the schema.
 
 ## Data model
 Migration `0015_community_feedback` adds:

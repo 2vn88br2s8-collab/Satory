@@ -98,7 +98,7 @@ async function loadNews(viewer: Viewer, apiBaseUrl: string): Promise<void> {
   requestController = controller;
   const token = getAccessToken();
   if (!token) {
-    setStatus("Для новостной ленты войдите в Satory.", true);
+    setStatus("Для новостной ленты войдите в Satori.", true);
     renderItems([], viewer, apiBaseUrl);
     await clearNewsMap(viewer);
     return;
@@ -153,7 +153,7 @@ async function loadFactChecks(apiBaseUrl: string): Promise<void> {
   factCheckController = controller;
   const token = getAccessToken();
   if (!token) {
-    status.textContent = "Для проверки утверждений войдите в Satory.";
+    status.textContent = "Для проверки утверждений войдите в Satori.";
     output.replaceChildren();
     return;
   }
@@ -203,7 +203,7 @@ async function loadFactChecks(apiBaseUrl: string): Promise<void> {
         '</article>';
     }).join("") : '<p class="news-empty">Совпадающих проверок не найдено.</p>';
     status.textContent = "Найдено проверок: " + payload.count +
-      ". Оценки принадлежат самим издателям; единого вердикта Satory нет.";
+      ". Оценки принадлежат самим издателям; единого вердикта Satori нет.";
   } catch (error) {
     if (controller.signal.aborted) return;
     status.textContent = error instanceof Error ? error.message : "Ошибка поиска фактчеков.";
@@ -216,7 +216,7 @@ async function loadEventCoverage(eventId: string, apiBaseUrl: string, offset = 0
   const controller = new AbortController();
   coverageController = controller;
   const token = getAccessToken();
-  if (!token) { output.textContent = "Для просмотра источников войдите в Satory."; return; }
+  if (!token) { output.textContent = "Для просмотра источников войдите в Satori."; return; }
   output.textContent = "Собираем публикации, дубликаты и связи происхождения…";
   try {
     const response = await fetch(apiBaseUrl + "/api/v1/news/events/" +
@@ -340,7 +340,7 @@ export function mountNewsPanel(viewer: Viewer, apiBaseUrl: string): void {
   panel.hidden = true;
   panel.setAttribute("aria-label", "Новости и события");
   panel.innerHTML = `
-    <header class="news-header"><div><span class="news-kicker">SATORY / NEWS INTELLIGENCE</span><h2>Новости и события</h2></div>
+    <header class="news-header"><div><span class="news-kicker">SATORI / NEWS INTELLIGENCE</span><h2>Новости и события</h2></div>
       <button type="button" class="news-close" aria-label="Закрыть новости">×</button></header>
     <form class="news-filters" data-news-filters>
       <label>Поиск<input name="q" type="search" placeholder="Событие, место, организация…" maxlength="300"></label>

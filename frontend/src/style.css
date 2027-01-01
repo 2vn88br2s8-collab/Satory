@@ -172,7 +172,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(max-width:700px){.news-panel{top:72px;right:6px;bottom:7px;width:calc(100vw - 12px)}.news-filter-grid{grid-template-columns:1fr 1fr}.news-trigger{margin-right:5px;padding:7px 9px}}
 
 
-/* Independent fact-check results remain visually distinct from Satory event confidence. */
+/* Independent fact-check results remain visually distinct from Satori event confidence. */
 .news-factcheck {
   margin: 14px 0;
   padding: 14px;

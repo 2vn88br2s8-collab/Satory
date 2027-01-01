@@ -1,13 +1,13 @@
-# Satory — developer handoff
+# Satori — developer handoff
 
 > Snapshot: 2027-01-01  
-> Repository: `2vn88br2s8-collab/Satory`  
+> Repository: `2vn88br2s8-collab/Satori`  
 > Branch targeted by this handoff: `feature/reintegrate-global-statistics`  
 > Status: engineering handoff, not a production-readiness declaration.
 
 ## 1. Product and engineering direction
 
-Satory is a global intelligence and situational-awareness platform. It is intended to build an evidence-grounded, continuously updated picture of events, institutions, entities, risks and change over time from open sources and structured datasets.
+Satori is a global intelligence and situational-awareness platform. It is intended to build an evidence-grounded, continuously updated picture of events, institutions, entities, risks and change over time from open sources and structured datasets.
 
 Core principles:
 
@@ -119,7 +119,7 @@ The current README documents the following implemented or partially implemented 
 - GeoJSON event map API backed by PostGIS.
 - Shared Redis-backed rate limiting for the authenticated OSM map path.
 - Statistical provider inventory and bounded ILOSTAT / FAOSTAT adapters; candidate status does not mean approved or enabled ingestion.
-- Read-only fact-check candidate lookup with explicit similarity limitations; it does not produce a Satory truth verdict.
+- Read-only fact-check candidate lookup with explicit similarity limitations; it does not produce a Satori truth verdict.
 - AI provider registry and router; BYO credentials are stored encrypted, but the README says user-key resolution is not yet wired into chat execution.
 - Satori Shade controller/browser/Tor building blocks, with significant deployment and isolation gaps described below.
 

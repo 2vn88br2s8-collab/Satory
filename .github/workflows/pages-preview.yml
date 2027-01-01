@@ -32,7 +32,7 @@ jobs:
       - name: Build static globe preview
         working-directory: frontend
         env:
-          VITE_BASE_PATH: /Satory/
+          VITE_BASE_PATH: /Satori/
         run: npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
