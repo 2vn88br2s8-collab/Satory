@@ -44,10 +44,8 @@ async function requestJson<T>(
   return response.json() as Promise<T>;
 }
 
-export function mountScenariosPanel(root?: HTMLElement): void {
-  const container = root ?? document.createElement("div");
-  if (!root) document.body.appendChild(container);
-  container.innerHTML = `
+export function mountScenariosPanel(root: HTMLElement): void {
+  root.innerHTML = `
     <section class="scenarios-panel" aria-label="Satori сценарии">
       <header class="scenarios-header">
         <h1>Сценарии</h1>
@@ -114,11 +112,12 @@ export function mountScenariosPanel(root?: HTMLElement): void {
   const result = root.querySelector<HTMLElement>("#scenario-result");
 
   async function loadScenarios(): Promise<void> {
+    if (!list) return;
     try {
       const data = await requestJson<{ items: Scenario[] }>("/api/v1/scenarios");
-      list!.innerHTML = "";
+      list.innerHTML = "";
       if (data.items.length === 0) {
-        list!.innerHTML = '<p class="scenario-empty">Сценариев нет.</p>';
+        list.innerHTML = '<p class="scenario-empty">Сценариев нет.</p>';
         return;
       }
       for (const s of data.items) {
@@ -129,18 +128,20 @@ export function mountScenariosPanel(root?: HTMLElement): void {
           <p>Статус: <strong>${escapeHtml(s.status)}</strong> · Создан: ${new Date(s.created_at).toLocaleString()}</p>
           <p class="meta">Автор: ${escapeHtml(s.requested_by_name ?? "—")}</p>
         `;
-        list!.appendChild(item);
+        list.appendChild(item);
       }
     } catch (error) {
-      list!.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
+      list.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
     }
   }
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const questionInput = document.getElementById("scenario-question") as HTMLInputElement;
-    const startInput = document.getElementById("scenario-horizon-start") as HTMLInputElement;
-    const endInput = document.getElementById("scenario-horizon-end") as HTMLInputElement;
+    if (!list || !result) return;
+    const questionInput = root.querySelector<HTMLInputElement>("#scenario-question");
+    const startInput = root.querySelector<HTMLInputElement>("#scenario-horizon-start");
+    const endInput = root.querySelector<HTMLInputElement>("#scenario-horizon-end");
+    if (!questionInput || !startInput || !endInput) return;
     try {
       const data = await requestJson<{ scenario_id: string; status: string }>("/api/v1/scenarios", {
         method: "POST",
@@ -151,7 +152,7 @@ export function mountScenariosPanel(root?: HTMLElement): void {
           horizon_end: endInput.value || null,
         }),
       });
-      result!.innerHTML = `<p>Сценарий создан: <strong>${escapeHtml(data.scenario_id)}</strong> (${escapeHtml(data.status)})</p>`;
+      result.innerHTML = `<p>Сценарий создан: <strong>${escapeHtml(data.scenario_id)}</strong> (${escapeHtml(data.status)})</p>`;
       form.reset();
       await loadScenarios();
     } catch (error) {

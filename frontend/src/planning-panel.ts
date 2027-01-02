@@ -96,11 +96,12 @@ export function mountPlanningPanel(root: HTMLElement): void {
   const result = root.querySelector<HTMLElement>("#planning-result");
 
   async function loadPlans(): Promise<void> {
+    if (!list) return;
     try {
       const data = await requestJson<{ items: Array<{ planning_id: string; title: string; objective: string; status: string; created_at: string; requested_by_name: string | null }> }>("/api/v1/planning");
-      list!.innerHTML = "";
+      list.innerHTML = "";
       if (data.items.length === 0) {
-        list!.innerHTML = '<p class="plan-empty">Планов нет.</p>';
+        list.innerHTML = '<p class="plan-empty">Планов нет.</p>';
         return;
       }
       for (const p of data.items) {
@@ -111,17 +112,19 @@ export function mountPlanningPanel(root: HTMLElement): void {
           <p>${escapeHtml(p.objective)}</p>
           <p class="meta">Статус: ${escapeHtml(p.status)} · Создан: ${new Date(p.created_at).toLocaleString()} · Автор: ${escapeHtml(p.requested_by_name ?? "—")}</p>
         `;
-        list!.appendChild(item);
+        list.appendChild(item);
       }
     } catch (error) {
-      list!.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
+      list.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
     }
   }
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const titleInput = document.getElementById("planning-title") as HTMLInputElement;
-    const objectiveInput = document.getElementById("planning-objective") as HTMLInputElement;
+    if (!list || !result) return;
+    const titleInput = root.querySelector<HTMLInputElement>("#planning-title");
+    const objectiveInput = root.querySelector<HTMLInputElement>("#planning-objective");
+    if (!titleInput || !objectiveInput) return;
     try {
       const data = await requestJson<{ planning_id: string; status: string }>("/api/v1/planning", {
         method: "POST",
@@ -133,7 +136,7 @@ export function mountPlanningPanel(root: HTMLElement): void {
           constraints: [],
         }),
       });
-      result!.innerHTML = `<p>План создан: <strong>${escapeHtml(data.planning_id)}</strong> (${escapeHtml(data.status)})</p>`;
+      result.innerHTML = `<p>План создан: <strong>${escapeHtml(data.planning_id)}</strong> (${escapeHtml(data.status)})</p>`;
       form.reset();
       await loadPlans();
     } catch (error) {

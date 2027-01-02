@@ -13,3 +13,7 @@ build/
 .vscode/
 .DS_Store
 backups/
+
+# Node.js
+frontend/node_modules/
+frontend/package-lock.json

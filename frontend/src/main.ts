@@ -55,7 +55,7 @@ mountMenuUX();
 mountAnalyticsPanel();
 
 // Монтируем панели функциональности (каждая в своём контейнере, не блокируют globe).
-const mountPanel = (mountFn: (root?: HTMLElement) => void): void => {
+const mountPanel = (mountFn: (root: HTMLElement) => void): void => {
   const wrapper = document.createElement("div");
   document.body.appendChild(wrapper);
   mountFn(wrapper);

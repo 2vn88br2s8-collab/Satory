@@ -116,51 +116,56 @@ export function mountAIChatPanel(root: HTMLElement): void {
   const statusEl = root.querySelector<HTMLElement>("#ai-chat-status");
 
   async function loadProviders(): Promise<void> {
+    if (!providersList || !providerSelect) return;
     try {
       const data = await requestJson<{ providers: AIProvider[]; zero_cost: boolean }>("/api/v1/ai/providers");
-      providersList!.innerHTML = "";
-      providerSelect!.innerHTML = '<option value="">Авто</option>';
+      providersList.innerHTML = "";
+      providerSelect.innerHTML = '<option value="">Авто</option>';
       for (const p of data.providers) {
         const item = document.createElement("div");
         item.className = "ai-provider-item " + (p.enabled ? "enabled" : "disabled");
         item.innerHTML = `<strong>${escapeHtml(p.provider_id)}</strong><br><span style="font-size:0.75rem;color:#6b7280">${p.requires_credentials ? "требуется ключ API" : "без ключа"} · ${p.enabled ? "включён" : "выключен"}</span>`;
-        providersList!.appendChild(item);
+        providersList.appendChild(item);
         const option = document.createElement("option");
         option.value = p.provider_id;
         option.textContent = p.provider_id;
-        providerSelect!.appendChild(option);
+        providerSelect.appendChild(option);
       }
     } catch (error) {
-      providersList!.innerHTML = `<p style="color:#ef4444">Ошибка: ${error instanceof Error ? error.message : String(error)}</p>`;
+      if (providersList) {
+        providersList.innerHTML = `<p style="color:#ef4444">Ошибка: ${error instanceof Error ? error.message : String(error)}</p>`;
+      }
     }
   }
 
   function addMessage(role: AIMessage["role"], content: string): void {
+    if (!messagesContainer) return;
     const bubble = document.createElement("div");
     bubble.className = `ai-message ${role}`;
     bubble.innerHTML = `
       <div class="ai-message-bubble">${escapeHtml(content)}</div>
       <div class="ai-message-meta">${role === "user" ? "Вы" : "Ассистент"} · ${new Date().toLocaleTimeString()}</div>
     `;
-    messagesContainer!.appendChild(bubble);
-    messagesContainer!.scrollTop = messagesContainer!.scrollHeight;
+    messagesContainer.appendChild(bubble);
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
   }
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const message = input!.value.trim();
+    if (!input || !sendButton || !statusEl || !messagesContainer || !form) return;
+    const message = input.value.trim();
     if (!message) return;
-    input!.disabled = true;
-    sendButton!.disabled = true;
-    statusEl!.textContent = "Отправка…";
+    input.disabled = true;
+    sendButton.disabled = true;
+    statusEl.textContent = "Отправка…";
     addMessage("user", message);
-    messagesContainer!.innerHTML = messagesContainer!.innerHTML.replace(
+    messagesContainer.innerHTML = messagesContainer.innerHTML.replace(
       '<div class="ai-chat-empty">Напишите первое сообщение.</div>',
       "",
     );
     try {
       const payload: { provider_id: string; messages: AIMessage[] } = {
-        provider_id: providerSelect!.value || "",
+        provider_id: providerSelect?.value || "",
         messages: [
           { role: "user", content: message },
         ],
@@ -170,15 +175,15 @@ export function mountAIChatPanel(root: HTMLElement): void {
         body: JSON.stringify(payload),
       });
       addMessage("assistant", data.content);
-      statusEl!.textContent = `Модель: ${data.provider_id} / ${data.model} · токены: ${data.usage.total_tokens}`;
+      statusEl.textContent = `Модель: ${data.provider_id} / ${data.model} · токены: ${data.usage.total_tokens}`;
     } catch (error) {
-      statusEl!.textContent = "Ошибка: " + (error instanceof Error ? error.message : String(error));
-      statusEl!.style.color = "#ef4444";
+      statusEl.textContent = "Ошибка: " + (error instanceof Error ? error.message : String(error));
+      statusEl.style.color = "#ef4444";
     } finally {
-      input!.disabled = false;
-      sendButton!.disabled = false;
-      input!.value = "";
-      input!.focus();
+      input.disabled = false;
+      sendButton.disabled = false;
+      input.value = "";
+      input.focus();
     }
   });
 

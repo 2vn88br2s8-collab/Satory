@@ -150,10 +150,8 @@ function renderAlerts(
   }
 }
 
-export function mountMonitoringPanel(root?: HTMLElement): void {
-  const container = root ?? document.createElement("div");
-  if (!root) document.body.appendChild(container);
-  container.innerHTML = `
+export function mountMonitoringPanel(root: HTMLElement): void {
+  root.innerHTML = `
     <section class="monitoring-panel" aria-label="Satori мониторинг и алерты">
       <header class="monitoring-header">
         <h1>Мониторинг и алерты</h1>
@@ -256,41 +254,45 @@ export function mountMonitoringPanel(root?: HTMLElement): void {
   const rulesList = root.querySelector<HTMLElement>("#monitoring-rules-list");
   const alertsList = root.querySelector<HTMLElement>("#monitoring-alerts-list");
   const metricsBody = root.querySelector<HTMLElement>("#monitoring-metrics-body");
-  const refreshMetrics = root.querySelector<HTMLButtonElement>("#monitoring-metrics-body")?.parentElement?.querySelector<HTMLButtonElement>(".btn-refresh-metrics");
+  const refreshMetricsButton = root.querySelector<HTMLButtonElement>(".btn-refresh-metrics");
 
   async function loadRules(): Promise<void> {
+    if (!rulesList) return;
     try {
       const data = await requestJson<{ items: MonitoringRule[] }>("/api/v1/monitoring/rules");
-      renderRules(rulesList!, data.items);
+      renderRules(rulesList, data.items);
     } catch (error) {
-      rulesList!.innerHTML = `<p class="monitoring-empty" style="color:#ef4444">Ошибка загрузки правил: ${error instanceof Error ? error.message : String(error)}</p>`;
+      rulesList.innerHTML = `<p class="monitoring-empty" style="color:#ef4444">Ошибка загрузки правил: ${error instanceof Error ? error.message : String(error)}</p>`;
     }
   }
 
   async function loadAlerts(): Promise<void> {
+    if (!alertsList) return;
     try {
       const data = await requestJson<{ items: MonitoringAlert[] }>("/api/v1/monitoring/alerts");
-      renderAlerts(alertsList!, data.items);
+      renderAlerts(alertsList, data.items);
     } catch (error) {
-      alertsList!.innerHTML = `<p class="monitoring-empty" style="color:#ef4444">Ошибка загрузки алертов: ${error instanceof Error ? error.message : String(error)}</p>`;
+      alertsList.innerHTML = `<p class="monitoring-empty" style="color:#ef4444">Ошибка загрузки алертов: ${error instanceof Error ? error.message : String(error)}</p>`;
     }
   }
 
   async function loadMetrics(): Promise<void> {
+    if (!metricsBody) return;
     try {
       const data = await requestJson<{ body: string }>("/api/v1/monitoring/metrics");
-      metricsBody!.textContent = data.body || "нет метрик";
+      metricsBody.textContent = data.body || "нет метрик";
     } catch (error) {
-      metricsBody!.textContent = "Ошибка загрузки метрик: " + (error instanceof Error ? error.message : String(error));
+      metricsBody.textContent = "Ошибка загрузки метрик: " + (error instanceof Error ? error.message : String(error));
     }
   }
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const nameInput = form.elements.namedItem("rule-name") as HTMLInputElement | undefined ?? document.getElementById("rule-name") as HTMLInputElement;
-    const descInput = document.getElementById("rule-description") as HTMLInputElement;
-    const kindInput = document.getElementById("rule-kind") as HTMLSelectElement;
-    const cronInput = document.getElementById("rule-cron") as HTMLInputElement;
+    const nameInput = root.querySelector<HTMLInputElement>("#rule-name");
+    const descInput = root.querySelector<HTMLInputElement>("#rule-description");
+    const kindInput = root.querySelector<HTMLSelectElement>("#rule-kind");
+    const cronInput = root.querySelector<HTMLInputElement>("#rule-cron");
+    if (!nameInput || !descInput || !kindInput || !cronInput) return;
     try {
       await requestJson("/api/v1/monitoring/rules", {
         method: "POST",
@@ -311,12 +313,12 @@ export function mountMonitoringPanel(root?: HTMLElement): void {
 
   rulesList?.addEventListener("click", async (event) => {
     const target = event.target as HTMLButtonElement | null;
-    if (!target) return;
+    if (!target || !rulesList) return;
     const ruleId = target.dataset.ruleId;
     if (!ruleId) return;
     if (target.classList.contains("btn-evaluate")) {
       try {
-        const result = await requestJson(`/api/v1/monitoring/rules/${ruleId}/evaluate`, { method: "POST" });
+        const result = await requestJson<{ alerts_created: number }>(`/api/v1/monitoring/rules/${ruleId}/evaluate`, { method: "POST" });
         alert(`Оценка завершена. Создано алертов: ${result.alerts_created}`);
         await loadRules();
         await loadAlerts();
@@ -335,7 +337,8 @@ export function mountMonitoringPanel(root?: HTMLElement): void {
 
   alertsList?.addEventListener("click", async (event) => {
     const target = event.target as HTMLButtonElement | null;
-    if (!target || !target.classList.contains("btn-resolve")) return;
+    if (!target || !alertsList) return;
+    if (!target.classList.contains("btn-resolve")) return;
     const alertId = target.dataset.alertId;
     if (!alertId) return;
     if (!confirm("Разрешить этот алерт?")) return;
@@ -347,7 +350,7 @@ export function mountMonitoringPanel(root?: HTMLElement): void {
     }
   });
 
-  refreshMetrics?.addEventListener("click", () => void loadMetrics());
+  refreshMetricsButton?.addEventListener("click", () => void loadMetrics());
 
   void loadRules();
   void loadAlerts();

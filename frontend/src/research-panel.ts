@@ -97,11 +97,12 @@ export function mountResearchPanel(root: HTMLElement): void {
   const result = root.querySelector<HTMLElement>("#research-result");
 
   async function loadResearch(): Promise<void> {
+    if (!list) return;
     try {
       const data = await requestJson<{ items: Array<{ research_id: string; title: string; objective: string; status: string; created_at: string; created_by_name: string | null }> }>("/api/v1/research");
-      list!.innerHTML = "";
+      list.innerHTML = "";
       if (data.items.length === 0) {
-        list!.innerHTML = '<p class="research-empty">Исследований нет.</p>';
+        list.innerHTML = '<p class="research-empty">Исследований нет.</p>';
         return;
       }
       for (const r of data.items) {
@@ -112,17 +113,19 @@ export function mountResearchPanel(root: HTMLElement): void {
           <p>${escapeHtml(r.objective)}</p>
           <p class="meta">Статус: ${escapeHtml(r.status)} · Создан: ${new Date(r.created_at).toLocaleString()} · Автор: ${escapeHtml(r.created_by_name ?? "—")}</p>
         `;
-        list!.appendChild(item);
+        list.appendChild(item);
       }
     } catch (error) {
-      list!.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
+      list.innerHTML = `<p style="color:#ef4444">Ошибка загрузки: ${error instanceof Error ? error.message : String(error)}</p>`;
     }
   }
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const titleInput = document.getElementById("research-title") as HTMLInputElement;
-    const objectiveInput = document.getElementById("research-objective") as HTMLInputElement;
+    if (!list || !result) return;
+    const titleInput = root.querySelector<HTMLInputElement>("#research-title");
+    const objectiveInput = root.querySelector<HTMLInputElement>("#research-objective");
+    if (!titleInput || !objectiveInput) return;
     try {
       const data = await requestJson<{ research_id: string; status: string }>("/api/v1/research", {
         method: "POST",
@@ -132,7 +135,7 @@ export function mountResearchPanel(root: HTMLElement): void {
           scope: {},
         }),
       });
-      result!.innerHTML = `<p>Исследование создано: <strong>${escapeHtml(data.research_id)}</strong> (${escapeHtml(data.status)})</p>`;
+      result.innerHTML = `<p>Исследование создано: <strong>${escapeHtml(data.research_id)}</strong> (${escapeHtml(data.status)})</p>`;
       form.reset();
       await loadResearch();
     } catch (error) {
